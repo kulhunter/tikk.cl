@@ -27,4 +27,4 @@ The order is created server-side before redirecting to Flow. Only a server-verif
 - Confirm the exact Flow signature algorithm and endpoint version against the merchant's current Flow documentation and test credentials.
 - Add rate limiting, bot protection, email delivery and operational alerts before broad advertising.
 - Publish terms, refund/cancellation policy and privacy notice that match the actual business.
-- The current static creator is not yet wired to this checkout API. Do not enable sales or claim payment completion until that client integration and end-to-end tests are deployed.
+- The browser creator is wired to this API and sends the finished experience payload to the server before redirecting to Flow. The API itself is not deployed or reachable until the Cloudflare Worker, D1 binding, DNS route and Flow credentials are configured. Do not enable live sales before end-to-end tests pass.

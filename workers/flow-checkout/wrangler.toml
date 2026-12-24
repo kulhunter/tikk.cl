@@ -6,7 +6,6 @@ compatibility_date = "2026-12-24"
 binding = "DB"
 database_name = "tikk-orders"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
-migrations_dir = "migrations"
 
 [vars]
 FLOW_API_BASE = "https://www.flow.cl/api"

@@ -1,7 +1,6 @@
 const ORIGIN = "https://tikk.cl";
 const PRODUCTS = {
-  single: { amount: 2990, subject: "Tikk · Experiencia digital individual" },
-  pack3: { amount: 6990, subject: "Tikk · Pack de tres experiencias" }
+  single: { amount: 2990, subject: "Tikk · Experiencia digital individual" }
 };
 const json = (data, status=200) => new Response(JSON.stringify(data), {status,headers:{"content-type":"application/json; charset=utf-8","access-control-allow-origin":ORIGIN,"access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"content-type"}});
 async function sign(params, secret) {

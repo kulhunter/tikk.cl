@@ -14,7 +14,7 @@ The subdomain landing pages are prepared in `/jueguitos/` and `/invitaciones/` a
 Aventura Pixel, Carta sorpresa, Nuestra historia, Calendario sorpresa, ¿Cuánto me conoces?, Invitación interactiva and Mazo Rompehielo.
 
 ## Current state and sales readiness
-The static creator still supports preview and legacy link generation. It does not yet use the checkout API. The Cloudflare Worker + D1 + Flow backend scaffold is under `workers/flow-checkout/`; it requires Cloudflare account deployment, Flow merchant credentials, DNS routing and end-to-end verification. Do not accept payments until the browser creator is connected to the API and successful, failed, duplicate and webhook flows are tested.
+The creator now sends completed experience payloads to the checkout API and redirects to Flow. The API is not yet deployed or reachable: the Cloudflare Worker + D1 backend scaffold is under `workers/flow-checkout/` and still requires Cloudflare account deployment, Flow merchant credentials, DNS routing and end-to-end verification. Do not accept live payments until the API is deployed and successful, failed, duplicate and webhook flows are tested.
 
 Proposed launch pricing in the storefront: CLP $2,990 per experience and CLP $6,990 for a 3-pack. Confirm before making these prices chargeable.
 
