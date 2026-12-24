@@ -1,7 +1,7 @@
 name: Validate Tikk
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
   workflow_dispatch:
 jobs:
   validate:
@@ -13,7 +13,7 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: |
-          node --check app.js
+          node --check app.js\n          node --check adventure-engine.js
           node --check audio.js
           node --check pixel-character.js
           node --check workers/flow-checkout/src/index.js
