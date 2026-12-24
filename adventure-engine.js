@@ -2,7 +2,7 @@
    Large continuous world, camera follow, biome regions, NPCs and collectibles.
    No third-party game code or art assets are bundled. */
 (() => {
-  const WORLD = { w: 1024, h: 1024, viewW: 24, viewH: 12 };
+  const WORLD = { viewW: 24, viewH: 12, chunkSize: 32 };
   const rooms = [
     { x: 12, y: 12, icon: '⌂', name: 'Campamento', color: '#e9c77d' },
     { x: 180, y: 140, icon: '✦', name: 'Bosque susurrante', color: '#75b96d' },
@@ -22,18 +22,21 @@
   let canvas, ctx, host, player = { x: 12, y: 12, face: 'down', moving: false }, keys = {}, last = 0, frame = 0, mounted = false, bubbleTimer = 0;
   const state = () => window.tikkGameState || { room: 0, items: [], done: {} };
   const canVisit = i => i < 4 || (i === 4 && state().items.length >= 3) || (i === 5 && state().items.length >= 3 && !!state().done.guardian && !!state().surpriseSeen);
-  const hash = (x,y) => (x*374761393 + y*668265263) ^ ((x+y)*1274126177);
-  const rand = (x,y) => (Math.abs(hash(x,y)) % 1000) / 1000;
-  const lakes = [{x:360,y:280,rx:34,ry:22},{x:120,y:420,rx:24,ry:38},{x:720,y:330,rx:42,ry:27},{x:850,y:800,rx:30,ry:35},{x:510,y:720,rx:22,ry:18}];
-  const inWater = (x,y) => lakes.some(l=>((x-l.x)/l.rx)**2+((y-l.y)/l.ry)**2<1) || (x>440&&x<448&&y>160&&y<780);
+  const hash = (x,y) => { let h=Math.imul(x|0,374761393)^Math.imul(y|0,668265263);h=Math.imul(h^(h>>>13),1274126177);return (h^(h>>>16))>>>0; };
+  const rand = (x,y,s=0) => hash(x+s*1013,y-s*7919)/4294967295;
+  const chunkSeed=(cx,cy)=>hash(cx,cy);
+  const regionAt=(x,y)=>{const cx=Math.floor(x/128),cy=Math.floor(y/128),v=chunkSeed(cx,cy)%100;return v<23?'city':v<39?'forest':v<52?'desert':v<64?'waterlands':v<76?'industrial':v<88?'suburbs':'countryside';};
+  const roadAt=(x,y)=>{const cx=Math.floor(x/64),cy=Math.floor(y/64),lx=((x%64)+64)%64,ly=((y%64)+64)%64,seed=chunkSeed(cx,cy);return lx===8+(seed%8)||ly===8+((seed>>>8)%8)||((regionAt(x,y)==='city')&&(lx%16<2||ly%16<2));};
+  const buildingAt=(x,y)=>{const region=regionAt(x,y);if(!['city','industrial','suburbs'].includes(region)||roadAt(x,y))return false;const lx=((x%64)+64)%64,ly=((y%64)+64)%64;const bx=lx%16,by=ly%16;return bx>=3&&bx<=12&&by>=3&&by<=12&&rand(Math.floor(x/4),Math.floor(y/4),17)>.18;};
+  const inWater=(x,y)=>regionAt(x,y)==='waterlands'&&rand(Math.floor(x/3),Math.floor(y/3),4)>.35;
+  
   const isTree = (x,y) => {
-    if (x<1 || y<1 || x>=WORLD.w-1 || y>=WORLD.h-1) return false;
     if (rooms.some(r=>Math.abs(r.x-x)<2 && Math.abs(r.y-y)<2) || npcs.some(n=>Math.abs(n.x-x)<1 && Math.abs(n.y-y)<1)) return false;
-    return rand(x,y) > .89 && !inWater(x,y) && !isSettlement(x,y);
+    return ['forest','countryside'].includes(regionAt(x,y)) && rand(x,y) > .91 && !inWater(x,y) && !roadAt(x,y) && !buildingAt(x,y);
   };
   const isSettlement = (x,y) => rooms.some(r=>Math.abs(r.x-x)<7&&Math.abs(r.y-y)<7);
   const blocked = (x,y) => {
-    if (x<0 || y<0 || x>=WORLD.w || y>=WORLD.h || inWater(x,y)) return true;
+    if (inWater(x,y) || buildingAt(Math.floor(x),Math.floor(y))) return true;
     if (isTree(Math.floor(x),Math.floor(y))) return true;
     return false;
   };
@@ -43,7 +46,7 @@
     mounted = true;
     const wrap = document.createElement('section');
     wrap.className = 'tikk-live-world';
-    wrap.innerHTML = '<div class="tikk-live-top"><span>🗺️ MUNDO ABIERTO · 1024 × 1024</span><span id="tikkLiveHint">Explora libremente · A / E para interactuar</span></div><div class="tikk-world-frame"><canvas class="tikk-live-canvas" id="tikkLiveCanvas" aria-label="Mundo abierto en 8 bits. Usa flechas o WASD para explorar."></canvas><div class="tikk-world-bubble" id="tikkWorldBubble" hidden></div></div><div class="tikk-touch-pad" aria-label="Controles táctiles"><button data-dir="up" aria-label="Arriba">▲</button><div><button data-dir="left" aria-label="Izquierda">◀</button><button data-act="interact" aria-label="Interactuar">A</button><button data-dir="right" aria-label="Derecha">▶</button></div><button data-dir="down" aria-label="Abajo">▼</button></div><p class="tikk-live-help">Flechas / WASD para caminar · E o A para hablar, descubrir y recoger · Recorre el mundo sin rutas obligatorias</p>';
+    wrap.innerHTML = '<div class="tikk-live-top"><span>🗺️ MUNDO ABIERTO · GENERACIÓN INFINITA</span><span id="tikkLiveHint">Explora libremente · A / E para interactuar</span></div><div class="tikk-world-frame"><canvas class="tikk-live-canvas" id="tikkLiveCanvas" aria-label="Mundo abierto en 8 bits. Usa flechas o WASD para explorar."></canvas><div class="tikk-world-bubble" id="tikkWorldBubble" hidden></div></div><div class="tikk-touch-pad" aria-label="Controles táctiles"><button data-dir="up" aria-label="Arriba">▲</button><div><button data-dir="left" aria-label="Izquierda">◀</button><button data-act="interact" aria-label="Interactuar">A</button><button data-dir="right" aria-label="Derecha">▶</button></div><button data-dir="down" aria-label="Abajo">▼</button></div><p class="tikk-live-help">Flechas / WASD para caminar · E o A para hablar, descubrir y recoger · Recorre el mundo sin rutas obligatorias</p>';
     const map = document.getElementById('gameMap');
     host.insertBefore(wrap, map);
     canvas = wrap.querySelector('canvas'); ctx = canvas.getContext('2d');
@@ -92,24 +95,18 @@
     window.selectTikkRoom?.(nearest.i);window.interactTikkGame?.();
     if(hint)hint.textContent='Lugar descubierto · '+nearest.r.name;
   }
-  const collectibles = Array.from({length:320},(_,i)=>{ const x=18+((i*7919+Math.floor(i/7)*137)%980), y=20+((i*3571+Math.floor(i/5)*251)%980); return {x,y,name:['estrella antigua','gema verde','flor luminosa','moneda pixel','fragmento de mapa','cristal azul'][i%6],found:false}; });
-  function biomeAt(x,y) {
-    if(y<115 && x>470) return 'snow';
-    if(x>500 && y<440) return 'desert';
-    if(x<280 && y<360) return 'forest';
-    if(x<300 && y>600) return 'autumn';
-    if(x>720 && y>650) return 'mystic';
-    if(x>250 && x<520 && y>570) return 'swamp';
-    return 'meadow';
-  }
+  const collectibles = [];
+  const collectibleAt=(x,y)=>rand(x,y,31)>.9985&&!roadAt(x,y)&&!buildingAt(x,y)&&!inWater(x,y);
+  function biomeAt(x,y) { return regionAt(x,y); }
   function drawTile(x,y) {
-    const biome=biomeAt(x,y), water=inWater(x,y);
-    const palette={forest:'#5e9b59',desert:'#c9a66d',snow:'#c4d8d8',autumn:'#a8784f',mystic:'#557e78',swamp:'#648b69',meadow:'#83bd70'};
-    ctx.fillStyle=water?'#4fadd0':palette[biome];ctx.fillRect(x,y,1,1);
-    const r=rand(x,y);
-    if(water){ctx.fillStyle='#80d3e4';if(r>.55)ctx.fillRect(x+.18,y+.25,.45,.08);if(r>.82)ctx.fillRect(x+.55,y+.65,.25,.08);}
-    else if(r>.72){ctx.fillStyle=biome==='desert'?'#d8bd83':biome==='snow'?'#eef6ed':'#a1d185';ctx.fillRect(x+.2,y+.22,.12,.12);}
-    else if(r<.08){ctx.fillStyle=biome==='desert'?'#aa8b59':biome==='snow'?'#8baeb4':'#4f9254';ctx.fillRect(x+.68,y+.68,.12,.12);}
+    const biome=biomeAt(x,y),water=inWater(x,y),road=roadAt(x,y),building=buildingAt(x,y);
+    const palette={forest:'#5e9b59',desert:'#c9a66d',waterlands:'#5a9dba',industrial:'#777b82',suburbs:'#79a96c',countryside:'#83bd70',city:'#7d9a70'};
+    ctx.fillStyle=water?'#397fa8':road?'#77716b':building?'#8b7770':palette[biome]||'#83bd70';ctx.fillRect(x,y,1,1);
+    const r=rand(x,y,9);
+    if(road){ctx.fillStyle='#c6bda1';if(Math.abs((x%16+16)%16-8)<.12||Math.abs((y%16+16)%16-8)<.12)ctx.fillRect(x+.45,y+.45,.12,.12);}
+    else if(building){ctx.fillStyle='#b49a82';ctx.fillRect(x+.08,y+.08,.84,.84);ctx.fillStyle='#4c5969';ctx.fillRect(x+.22,y+.22,.18,.2);ctx.fillRect(x+.6,y+.22,.18,.2);ctx.fillStyle='#463a36';ctx.fillRect(x+.42,y+.58,.18,.34);}
+    else if(water){ctx.fillStyle='#78c4dc';if(r>.4)ctx.fillRect(x+.18,y+.25,.45,.08);}
+    else if(r>.82){ctx.fillStyle=biome==='desert'?'#d8bd83':'#a1d185';ctx.fillRect(x+.2,y+.22,.12,.12);}
   }
   function drawTree(x,y) {
     ctx.fillStyle='#68462f';ctx.fillRect(x+.39,y+.53,.23,.43);
@@ -130,8 +127,8 @@
   function draw() {
     const sx=canvas.width/(WORLD.viewW*tile), sy=canvas.height/(WORLD.viewH*tile);
     ctx.setTransform(sx,0,0,sy,0,0);
-    const camX=Math.max(0,Math.min(WORLD.w-WORLD.viewW,player.x-WORLD.viewW/2));
-    const camY=Math.max(0,Math.min(WORLD.h-WORLD.viewH,player.y-WORLD.viewH/2));
+    const camX=player.x-WORLD.viewW/2;
+    const camY=player.y-WORLD.viewH/2;
     ctx.clearRect(0,0,WORLD.viewW,WORLD.viewH);
     ctx.save();ctx.translate(-Math.floor(camX),-Math.floor(camY));
     const x0=Math.floor(camX),y0=Math.floor(camY);
@@ -140,20 +137,20 @@
     ctx.fillStyle='#d7bd86';
     for(let x=x0;x<x0+WORLD.viewW+1;x++){const y=Math.round(20-Math.sin(x*.018)*45+Math.sin(x*.007)*25);if(Math.abs(y-player.y)<WORLD.viewH+3)ctx.fillRect(x-.22,y-.18,.52,.38);}
     // Shoreline and stepping stones.
-    ctx.fillStyle='#d9c28c';[[25,25],[25,26],[26,27],[34,27],[34,28],[33,29]].forEach(([x,y])=>ctx.fillRect(x,y,.8,.55));
+    
     for(let y=y0;y<y0+WORLD.viewH+1;y++)for(let x=x0;x<x0+WORLD.viewW+1;x++)if(isTree(x,y))drawTree(x,y);
     // Ruined columns in the eastern desert.
-    [[43,7],[46,7],[43,11],[46,11],[45,9]].forEach(([x,y])=>{ctx.fillStyle='#8b755b';ctx.fillRect(x,y,.8,1);ctx.fillStyle='#e2c99a';ctx.fillRect(x-.08,y,.96,.18);});
-    rooms.forEach((r,i)=>{ctx.fillStyle=r.color;ctx.fillRect(r.x-.42,r.y-.42,.84,.84);ctx.strokeStyle='#30243a';ctx.lineWidth=.09;ctx.strokeRect(r.x-.42,r.y-.42,.84,.84);ctx.fillStyle='#21172b';ctx.font='.58px monospace';ctx.textAlign='center';ctx.fillText(r.icon,r.x,r.y+.18);});
-    npcs.forEach(n=>{ctx.fillStyle='#f3d98b';ctx.fillRect(n.x-.18,n.y-.88,.36,.22);drawCharacter(n.x-.5,n.y-.5,'#70c5e9','#fff1a4',0);});
-    collectibles.forEach(c=>{if(!c.found){ctx.fillStyle='#fff1a4';ctx.fillRect(c.x-.12,c.y-.22,.24,.24);ctx.fillStyle='#ffdf54';ctx.fillRect(c.x-.2,c.y-.12,.4,.4);}});
+    
+    rooms.forEach((r,i)=>{if(Math.hypot(r.x-player.x,r.y-player.y)<18){ctx.fillStyle=r.color;ctx.fillRect(r.x-.42,r.y-.42,.84,.84);ctx.strokeStyle='#30243a';ctx.lineWidth=.09;ctx.strokeRect(r.x-.42,r.y-.42,.84,.84);ctx.fillStyle='#21172b';ctx.font='.58px monospace';ctx.textAlign='center';ctx.fillText(r.icon,r.x,r.y+.18);}});
+    npcs.forEach(n=>{if(Math.hypot(n.x-player.x,n.y-player.y)<18){ctx.fillStyle='#f3d98b';ctx.fillRect(n.x-.18,n.y-.88,.36,.22);drawCharacter(n.x-.5,n.y-.5,'#70c5e9','#fff1a4',0);}});
+    for(let y=y0;y<y0+WORLD.viewH+1;y++)for(let x=x0;x<x0+WORLD.viewW+1;x++)if(collectibleAt(x,y)){ctx.fillStyle='#ffdf54';ctx.fillRect(x+.3,y+.3,.35,.35);}
     drawCharacter(player.x-.5,player.y-.5,'#ff4b78','#ffd34e',Math.floor(frame*9));
     ctx.restore();
     // Minimal pixel minimap, showing explored scale and player position.
     ctx.fillStyle='rgba(20,24,35,.8)';ctx.fillRect(.35,.35,4.1,1.2);
     ctx.fillStyle='#8ac879';ctx.fillRect(.48,.48,3.84,.94);
-    ctx.fillStyle='#ffd34e';ctx.fillRect(.48+(player.x/WORLD.w)*3.84,.48+(player.y/WORLD.h)*.94,.12,.12);
-    ctx.fillStyle='#fff';ctx.font='.22px monospace';ctx.textAlign='left';ctx.fillText('1.048.576 CASILLAS',.58,1.48);
+    ctx.fillStyle='#ffd34e';ctx.fillRect(2.35, .88, .12,.12);
+    ctx.fillStyle='#fff';ctx.font='.22px monospace';ctx.textAlign='left';ctx.fillText('MUNDO PROCEDURAL · INFINITO',.58,1.48);
   }
   function loop(now) {
     if(!canvas||!canvas.isConnected){mounted=false;return;}
@@ -166,5 +163,5 @@
     if(hint&&player.moving)hint.textContent='Explorando · '+Math.floor(player.x)+', '+Math.floor(player.y);
     draw();requestAnimationFrame(loop);
   }
-  window.TikkAdventureEngine={mount,setDestination(i){const r=rooms[i];if(r&&canVisit(i)){player.x=r.x;player.y=r.y;draw();}}};
+  window.TikkAdventureEngine={mount,setDestination(i){const r=rooms[i];if(r&&canVisit(i)){player.x=r.x;player.y=r.y;draw();}},getPosition(){return {x:Math.floor(player.x),y:Math.floor(player.y),region:regionAt(player.x,player.y)}}};
 })();
