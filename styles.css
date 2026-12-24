@@ -115,3 +115,15 @@ footer{border-top:2px solid var(--line);padding:24px 0 36px;color:#b9adc5;font-s
 .tikk-touch-pad button:active{transform:translateY(3px);box-shadow:none}
 .tikk-live-help{margin:8px 0 0;text-align:center;color:#cfe2ce;font-size:12px}
 @media(min-width:760px){.tikk-touch-pad{display:none}.tikk-live-world{padding:16px}.tikk-live-canvas{max-height:390px}}
+
+
+/* Tikk Aventura — open 8-bit world */
+.tikk-world-frame{position:relative;overflow:hidden;border:3px solid #08070b;background:#4f8e58}
+.tikk-live-canvas{display:block;width:100%;aspect-ratio:2/1;image-rendering:pixelated;touch-action:none}
+.tikk-world-bubble{position:absolute;left:10px;right:10px;bottom:10px;padding:12px 14px;background:#211b36ee;border:3px solid #f4d98c;box-shadow:4px 4px #09070e;color:#fff7e6;pointer-events:none}
+.tikk-world-bubble strong,.tikk-world-bubble span,.tikk-world-bubble small{display:block}
+.tikk-world-bubble strong{font:9px/1.7 'Press Start 2P',monospace;color:#ffe28b;margin-bottom:6px}
+.tikk-world-bubble span{font-size:13px;line-height:1.45}
+.tikk-world-bubble small{font-size:10px;color:#c8bdd1;margin-top:6px}
+.tikk-live-world{background:#182d25}
+@media(max-width:520px){.tikk-live-world{padding:8px}.tikk-world-bubble{left:6px;right:6px;bottom:6px;padding:9px}.tikk-world-bubble strong{font-size:8px}}
