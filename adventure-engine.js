@@ -19,7 +19,7 @@
     return obstacles.some(([ox,oy]) => ox === x && oy === y);
   };
   const state = () => window.tikkGameState || { room: 0, items: [], done: {} };
-  const canVisit = i => i < 4 || (i === 4 && state().items.length >= 3) || (i === 5 && state().items.length >= 3 && !!state().done.guardian);
+  const canVisit = i => i < 4 || (i === 4 && state().items.length >= 3) || (i === 5 && state().items.length >= 3 && !!state().done.guardian && !!state().surpriseSeen);
   function mount() {
     const host = document.getElementById('gameWorld');
     if (!host || mounted) return;
