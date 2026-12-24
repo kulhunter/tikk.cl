@@ -102,7 +102,7 @@ const cloudMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,transp
 const player={x:0,z:0,yaw:0,pitch:0,vy:0,onGround:true,speed:7.2};camera.position.set(0,heightAt(0,0)+1.72,0);
 const keys={};let locked=false,started=false,last=performance.now(),walkClock=0;
 function setLook(dx,dy){player.yaw-=dx*.0022;player.pitch-=dy*.0022;player.pitch=THREE.MathUtils.clamp(player.pitch,-1.35,1.35)}
-renderer.domElement.addEventListener('click',()=>{if(started&&!matchMedia('(pointer:coarse)').matches)renderer.domElement.requestPointerLock?.()});
+renderer.domElement.addEventListener('click',()=>{if(!started)return;if(!matchMedia('(pointer:coarse)').matches){if(!locked)renderer.domElement.requestPointerLock?.();else useWeapon()}});
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement});
 document.addEventListener('mousemove',e=>{if(locked)setLook(e.movementX,e.movementY)});
 addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='KeyE')interact();if(e.code==='KeyF')useWeapon()});
