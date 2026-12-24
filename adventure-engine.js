@@ -146,7 +146,7 @@
     for(let y=y0;y<y0+WORLD.viewH+1;y++)for(let x=x0;x<x0+WORLD.viewW+1;x++)drawTile(x,y);
     // A winding trail crosses biomes and links discoveries without fencing exploration.
     ctx.fillStyle='#d7bd86';
-    for(let x=x0;x<x0+WORLD.viewW+1;x++){const y=Math.round(20-Math.sin(x*.018)*45+Math.sin(x*.007)*25);if(Math.abs(y-player.y)<WORLD.viewH+3)ctx.fillRect(x-.22,y-.18,.52,.38);}
+    
     // Shoreline and stepping stones.
     
     for(let y=y0;y<y0+WORLD.viewH+1;y++)for(let x=x0;x<x0+WORLD.viewW+1;x++)if(isTree(x,y))drawTree(x,y);
