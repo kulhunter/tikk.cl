@@ -85,9 +85,10 @@
   }
   function interact() {
     const hint=document.getElementById('tikkLiveHint');
-    const npc=npcs.map((n,i)=>({n,i,d:Math.hypot(player.x-n.x,player.y-n.y)})).sort((a,b)=>a.d-b.d)[0];
+    const nearbyNpcs=[...npcs,...generatedNpcsNear(player.x,player.y)];
+    const npc=nearbyNpcs.map((n,i)=>({n,i,d:Math.hypot(player.x-n.x,player.y-n.y)})).sort((a,b)=>a.d-b.d)[0];
     if(npc && npc.d<1.55){const line=npc.n.lines[Math.floor(frame/5)%npc.n.lines.length];say(npc.n.name,line);if(hint)hint.textContent='Has encontrado a '+npc.n.name;return;}
-    const collectible=collectibles.find(c=>!c.found&&Math.hypot(player.x-c.x,player.y-c.y)<1.25);
+    const collectible=collectibles.find(c=>!c.found&&Math.hypot(player.x-c.x,player.y-c.y)<1.25) || nearbyCollectible(player.x,player.y);
     if(collectible){collectible.found=true;window.tikkGameState&&(window.tikkGameState.score=(window.tikkGameState.score||0)+25);say('Objeto encontrado','Encontraste '+collectible.name+'. ¡Una pequeña recompensa para tu aventura!');if(hint)hint.textContent='Objeto recogido · +25 puntos';return;}
     const nearest=rooms.map((r,i)=>({r,i,d:Math.hypot(player.x-r.x,player.y-r.y)})).sort((a,b)=>a.d-b.d)[0];
     if(!nearest||nearest.d>2){if(hint)hint.textContent='No hay nada cerca. Sigue explorando, hay caminos por descubrir.';return;}
@@ -97,6 +98,15 @@
   }
   const collectibles = [];
   const collectibleAt=(x,y)=>rand(x,y,31)>.9985&&!roadAt(x,y)&&!buildingAt(x,y)&&!inWater(x,y);
+  const nearbyCollectible=(x,y)=>{for(let yy=Math.floor(y)-1;yy<=Math.floor(y)+1;yy++)for(let xx=Math.floor(x)-1;xx<=Math.floor(x)+1;xx++)if(collectibleAt(xx,yy))return {x:xx,y:yy,name:'objeto encontrado',found:false};return null;};
+  function generatedNpcsNear(x,y){
+    const out=[],cx=Math.floor(x/32),cy=Math.floor(y/32);
+    for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){
+      const gx=cx+ox,gy=cy+oy,seed=chunkSeed(gx,gy);
+      if(seed%3===0){const nx=gx*32+4+(seed%22),ny=gy*32+5+((seed>>>8)%20);if(!buildingAt(nx,ny)&&!inWater(nx,ny))out.push({x:nx,y:ny,name:['Vecina','Repartidor','Mecánico','Viajera','Músico callejero'][seed%5],lines:['¡Qué bueno verte por aquí!','Este barrio siempre tiene algo nuevo.','Sigue la calle principal, nunca sabes qué vas a encontrar.']});}
+    }
+    return out;
+  }
   function biomeAt(x,y) { return regionAt(x,y); }
   function drawTile(x,y) {
     const biome=biomeAt(x,y),water=inWater(x,y),road=roadAt(x,y),building=buildingAt(x,y);
@@ -142,7 +152,13 @@
     // Ruined columns in the eastern desert.
     
     rooms.forEach((r,i)=>{if(Math.hypot(r.x-player.x,r.y-player.y)<18){ctx.fillStyle=r.color;ctx.fillRect(r.x-.42,r.y-.42,.84,.84);ctx.strokeStyle='#30243a';ctx.lineWidth=.09;ctx.strokeRect(r.x-.42,r.y-.42,.84,.84);ctx.fillStyle='#21172b';ctx.font='.58px monospace';ctx.textAlign='center';ctx.fillText(r.icon,r.x,r.y+.18);}});
-    npcs.forEach(n=>{if(Math.hypot(n.x-player.x,n.y-player.y)<18){ctx.fillStyle='#f3d98b';ctx.fillRect(n.x-.18,n.y-.88,.36,.22);drawCharacter(n.x-.5,n.y-.5,'#70c5e9','#fff1a4',0);}});
+    [...npcs,...generatedNpcsNear(player.x,player.y)].forEach(n=>{if(Math.hypot(n.x-player.x,n.y-player.y)<18){ctx.fillStyle='#f3d98b';ctx.fillRect(n.x-.18,n.y-.88,.36,.22);drawCharacter(n.x-.5,n.y-.5,'#70c5e9','#fff1a4',0);}});
+    // Traffic is generated per nearby chunk and only rendered inside the camera.
+    const cx0=Math.floor(x0/32),cy0=Math.floor(y0/32);
+    for(let cy=cy0-1;cy<=cy0+1;cy++)for(let cx=cx0-1;cx<=cx0+1;cx++){
+      const seed=chunkSeed(cx,cy),vx=cx*32+((seed>>>4)%28)+2,vy=cy*32+((seed>>>12)%28)+2;
+      if(roadAt(vx,vy)){ctx.fillStyle=['#d94e54','#e9c84c','#4c86c9','#e8e8df'][seed%4];ctx.fillRect(vx-.35,vy-.55,.7,1.1);ctx.fillStyle='#202a38';ctx.fillRect(vx-.22,vy-.3,.44,.3);}
+    }
     for(let y=y0;y<y0+WORLD.viewH+1;y++)for(let x=x0;x<x0+WORLD.viewW+1;x++)if(collectibleAt(x,y)){ctx.fillStyle='#ffdf54';ctx.fillRect(x+.3,y+.3,.35,.35);}
     drawCharacter(player.x-.5,player.y-.5,'#ff4b78','#ffd34e',Math.floor(frame*9));
     ctx.restore();
