@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#0e0c0d"/>
-  <text x="64" y="88" font-family="'Inter Tight', -apple-system, sans-serif" font-weight="900" font-size="82" fill="#fbfbfb" text-anchor="middle">T</text>
-  <circle cx="96" cy="34" r="10" fill="#d5ff69"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" shape-rendering="crispEdges"><rect width="64" height="64" fill="#100b1c"/><path fill="#ff4b78" d="M16 12h12v8H16zm20 0h12v8H36zM8 20h48v28H8z"/><path fill="#ffd34e" d="M16 28h32v12H16zM24 40h16v8H24z"/><path fill="#fff7e6" d="M28 20h8v8h-8z"/><path fill="#241a2c" d="M28 28h8v8h-8z"/></svg>
