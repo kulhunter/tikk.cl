@@ -1,41 +1,28 @@
 # Tikk
 
-Tikk is a Spanish-language product for creating personalized digital gifts and sharing them through a link. The visual identity is an original 8-bit / pixel-art system, with readable body typography and mobile-first layouts.
+Tikk is a Chile-first platform for personalized digital gifts, games and invitations. Main domain: https://tikk.cl.
 
-## Gift experiences
-- Aventura Pixel: a branching mini-adventure with choices and a personalized ending.
-- Carta sorpresa: a personal digital letter with recipient, sender, message, optional public image URL and closing.
-- Nuestra historia: a timeline of memories and chapters.
-- Calendario sorpresa: daily surprises that unlock from a selected start date.
-- ¿Cuánto me conoces?: a custom question-and-answer challenge.
-- Invitación interactiva: date, place, message and WhatsApp RSVP.
-- Mazo Rompehielo: a question deck for couples and people getting to know each other, adapted from the separate Rompehielo repository.
+## Product architecture
+- `tikk.cl`: main storefront and discovery hub.
+- `jueguitos.tikk.cl`: games and interactive experiences.
+- `invitaciones.tikk.cl`: invitations and RSVPs.
+- Recipient segments: couples, family, friends and pets.
 
-## Current publishing model
-The site is static and deploys through GitHub Pages. Gift content is encoded into the URL fragment (#regalo=), so the recipient can open the experience without an account or server-side database. This keeps the initial product lightweight, but means:
-- Anyone with the complete link can view the gift.
-- Gift content is not encrypted.
-- Very large payloads can create long URLs.
-- A changed gift requires a newly generated link.
-- There is no account, cloud backup, gift-management dashboard or private server storage yet.
-- Images are referenced by public HTTPS URL; image files are not uploaded to Tikk.
+The subdomain landing pages are prepared in `/jueguitos/` and `/invitaciones/` as path-based previews. GitHub Pages on this repository currently publishes only the apex custom domain. To activate true subdomains, configure DNS and separate Cloudflare Pages/Workers hosting (or another host) for each subdomain; do not assume a GitHub Pages folder automatically becomes a subdomain.
 
-Do not use the current static generator for sensitive information.
+## Experiences
+Aventura Pixel, Carta sorpresa, Nuestra historia, Calendario sorpresa, ¿Cuánto me conoces?, Invitación interactiva and Mazo Rompehielo.
 
-## Payment
-No payment provider is connected yet. The product architecture should retain the on-site creator and use a hosted checkout (initial recommendation: Mercado Pago Checkout Pro for Chile; Flow is an alternative). Configure a merchant account and payment return/notification flow before enabling paid activation. Do not show a purchase button that implies payment has been processed until that integration exists.
+## Current state and sales readiness
+The static creator still supports preview and legacy link generation. It does not yet use the checkout API. The Cloudflare Worker + D1 + Flow backend scaffold is under `workers/flow-checkout/`; it requires Cloudflare account deployment, Flow merchant credentials, DNS routing and end-to-end verification. Do not accept payments until the browser creator is connected to the API and successful, failed, duplicate and webhook flows are tested.
 
-## SEO
-Included: Spanish metadata and canonical URLs; robots.txt; XML sitemap; llms.txt; an informational page for AI discovery; landing pages for digital gifts, digital letters, birthday gifts, couple questions, invitations and surprise calendars; JSON-LD WebSite / Organization / WebPage markup.
+Proposed launch pricing in the storefront: CLP $2,990 per experience and CLP $6,990 for a 3-pack. Confirm before making these prices chargeable.
 
-When a custom domain is selected, update all canonical URLs, sitemap URLs, llms.txt, Open Graph URLs and robots.txt.
+## Security
+Legacy `#regalo=` links encode content in the URL and are not encrypted. Paid gifts should use opaque gift IDs and the API's paid-only read endpoint. Never place payment secrets in client-side code.
 
-## Local development
-Open index.html through a local static server (not file://) so the Rompehielo JSON data can load:
+## Development
+Serve locally with `python3 -m http.server 8000`.
 
-    python3 -m http.server 8000
-
-Then visit http://localhost:8000.
-
-## Source and attribution
-The curated question data in data/rompehielo.json is adapted from kulhunter/Rompehielo. See THIRD_PARTY_NOTICES.md for the MIT attribution.
+## Assets and attribution
+See THIRD_PARTY_NOTICES.md.

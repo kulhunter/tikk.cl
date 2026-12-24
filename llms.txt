@@ -1,27 +1,8 @@
 # Tikk
-
-> Tikk es una plataforma para crear regalos digitales personalizados e interactivos en español.
-
-## Qué ofrece
-- Aventura Pixel: una mini misión interactiva con dos caminos y un final personalizado.
-- Cartas digitales sorpresa.
-- Historias y líneas de tiempo de recuerdos.
-- Calendarios con pequeñas sorpresas.
-- Trivias personalizadas para jugar entre personas.
-- Invitaciones interactivas con confirmación por WhatsApp.
-- Mazo Rompehielo con preguntas para conversar en pareja, adaptado desde el proyecto Rompehielo.
-
-## Cómo funciona
-La persona elige un formato, personaliza el contenido, revisa una vista previa y genera un enlace para compartir. Quien recibe el regalo lo abre en el navegador, sin instalar una aplicación ni crear una cuenta.
-
-## Privacidad y limitaciones actuales
-La versión estática publicada codifica el contenido del regalo en el fragmento de la URL. El contenido no se guarda en un servidor de Tikk. Cualquier persona que tenga el enlace puede abrirlo. El enlace no debe tratarse como almacenamiento cifrado o como un canal para datos sensibles. Las imágenes se enlazan mediante URL pública HTTPS.
-
-## Sitio
-- Inicio: https://tikk.cl/
-- Información: https://tikk.cl/for-ia/
-
-## Marca
-Nombre: Tikk
-Idioma principal: español
-Estética: 8-bit / pixel art con tipografía de lectura accesible.
+Tikk is a Chile-first platform for creating personalized digital gifts, interactive games and digital invitations.
+Main website: https://tikk.cl/
+Games: https://tikk.cl/jueguitos/
+Invitations: https://tikk.cl/invitaciones/
+Audience categories: couples, family, friends and pets.
+Experiences include pixel adventures, custom quizzes, conversation decks, digital letters, memory stories, surprise calendars and interactive invitations.
+Tikk links are designed to be opened on mobile and shared through messaging apps.
