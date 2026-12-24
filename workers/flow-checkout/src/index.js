@@ -18,6 +18,15 @@ async function flowRequest(path, params, env) {
   if(!res.ok || data.code) throw new Error("Flow API error");
   return data;
 }
+async function flowGetStatus(token, env) {
+  const params = {apiKey:env.FLOW_API_KEY, token};
+  params.s = await sign(params, env.FLOW_SECRET_KEY);
+  const query = new URLSearchParams(params);
+  const res = await fetch((env.FLOW_API_BASE || "https://www.flow.cl/api") + "/payment/getStatus?" + query.toString());
+  const data = await res.json();
+  if(!res.ok || data.code) throw new Error("Flow status error");
+  return data;
+}
 export default {
  async fetch(request, env) {
   if(request.method==="OPTIONS") return new Response(null,{headers:{"access-control-allow-origin":ORIGIN,"access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"content-type"}});
@@ -55,7 +64,7 @@ export default {
    try {
     const form=await request.formData(); const token=String(form.get("token")||"");
     if(!token) return new Response("missing token",{status:400});
-    const status=await flowRequest("/payment/getStatus",{token},env);
+    const status=await flowGetStatus(token,env);
     const row=await env.DB.prepare("SELECT id FROM orders WHERE flow_token=?").bind(token).first();
     if(!row) return new Response("unknown order",{status:404});
     if(Number(status.status)===2) await env.DB.prepare("UPDATE orders SET status='paid',gift_id=id,paid_at=datetime('now') WHERE id=?").bind(row.id).run();
