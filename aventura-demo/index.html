@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#182d25">
+<title>Tikk Aventura · Mundo abierto</title>
+<meta name="description" content="Entra directamente al mundo abierto 8-bit de Tikk Aventura. Explora ciudades, bosques y territorios generados proceduralmente.">
+<link rel="stylesheet" href="../styles.css">
+<style>
+body{background:#100e19;color:#fff7e6}.demo-wrap{max-width:1000px;margin:auto;padding:14px}.demo-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0}.demo-head a{color:#ffe28b;text-decoration:none}.demo-title{font:clamp(13px,2.5vw,20px)/1.6 'Press Start 2P',monospace;color:#ffe28b;margin:14px 0}.demo-sub{color:#d5d0e3;font-size:14px;line-height:1.5}.game-shell{max-width:none;margin:12px 0}.game-world{display:block!important}.game-map{display:none}.demo-panel{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;margin:12px 0;padding:12px;background:#22233d;border:2px solid #77759b}.demo-panel h2{font:10px/1.7 'Press Start 2P',monospace;margin:0 0 6px}.demo-panel p{margin:0;font-size:13px;color:#e0d9eb}.demo-panel .btn{white-space:nowrap}.demo-foot{text-align:center;color:#a9a2bb;font-size:11px;padding:20px 0}@media(max-width:560px){.demo-wrap{padding:9px}.demo-panel{grid-template-columns:1fr}.demo-panel .btn{width:100%}.tikk-live-top{font-size:8px}}
+</style>
+</head>
+<body>
+<main class="demo-wrap">
+<header class="demo-head"><a href="https://tikk.cl/">← TIKK</a><span class="header-note">MODO EXPLORACIÓN · DEMO</span></header>
+<div class="eyebrow">SIN FORMULARIOS · SIN REGISTRO · ENTRA Y JUEGA</div>
+<h1 class="demo-title">TIKK AVENTURA: MUNDO ABIERTO</h1>
+<p class="demo-sub">Explora libremente. El mundo se genera a medida que avanzas: barrios, ciudades, bosques, desiertos, zonas industriales y caminos. Usa WASD o las flechas; en celular, usa la cruceta.</p>
+<section class="game-shell">
+<div class="game-hud">
+<div><small>INVENTARIO</small><strong id="gameInventory">0 / 3 ✦</strong></div>
+<div><small>PROGRESO</small><strong id="gameProgress">0%</strong></div>
+<div><small>PUNTOS</small><strong id="gameScore">✦ 0</strong></div>
+</div>
+<div class="game-world" id="gameWorld">
+<div class="demo-panel"><div><h2 id="gameLocationTitle">CAMPAMENTO</h2><p id="gameObjective">MISIÓN: explora el mundo</p></div><button class="btn yellow" id="gameAction" onclick="interactTikkGame()">INTERACTUAR</button></div>
+<div class="game-event" id="gameEvent"><b>BIENVENIDO AL MUNDO ABIERTO</b><p>Camina, descubre personajes y explora todo lo que aparece en pantalla. Acércate a un lugar y pulsa A o E para interactuar.</p></div>
+<div class="game-map" id="gameMap"></div>
+</div>
+</section>
+<p class="demo-foot">Tikk Aventura · Prototipo jugable 2D 8-bit · Mundo procedural infinito</p>
+</main>
+<script src="../app.js"></script>
+<script src="../adventure-engine.js"></script>
+<script>
+window.lastGiftPayload={type:'aventura',data:{title:'Mundo abierto',to:'Explorador',from:'Tikk',mission:'Explora este mundo sin límites. Encuentra lugares, conversa con sus habitantes y descubre sus secretos.',quiz:'¿Te atreves a seguir explorando?',correct:'Sí',wrong1:'No',wrong2:'Quizás',surprise:'El verdadero regalo es todo lo que todavía queda por descubrir.',choice1:'Seguir explorando',choice2:'Volver al campamento',choice1result:'El mundo sigue creciendo a cada paso.',choice2result:'Siempre puedes comenzar otra aventura.',ending:'La aventura continúa más allá del horizonte.',letter:'Gracias por explorar este mundo de Tikk.'}};
+window.addEventListener('DOMContentLoaded',()=>{window.tikkGameState={room:0,items:[],done:{},score:0,answers:[],choice:null,surpriseSeen:false};startTikkGame();});
+</script>
+</body>
+</html>
