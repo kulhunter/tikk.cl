@@ -2,34 +2,36 @@
    Large continuous world, camera follow, biome regions, NPCs and collectibles.
    No third-party game code or art assets are bundled. */
 (() => {
-  const WORLD = { w: 64, h: 40, viewW: 24, viewH: 12 };
+  const WORLD = { w: 1024, h: 1024, viewW: 24, viewH: 12 };
   const rooms = [
-    { x: 5, y: 20, icon: '⌂', name: 'Campamento', color: '#e9c77d' },
-    { x: 17, y: 8, icon: '✦', name: 'Bosque susurrante', color: '#75b96d' },
-    { x: 29, y: 27, icon: '≈', name: 'Lago espejo', color: '#68b9d2' },
-    { x: 44, y: 9, icon: '▦', name: 'Ruinas antiguas', color: '#c5a477' },
-    { x: 52, y: 28, icon: '♜', name: 'Guardián', color: '#a88be0' },
-    { x: 60, y: 19, icon: '◇', name: 'Portal de los recuerdos', color: '#f2d66b' }
+    { x: 12, y: 12, icon: '⌂', name: 'Campamento', color: '#e9c77d' },
+    { x: 180, y: 140, icon: '✦', name: 'Bosque susurrante', color: '#75b96d' },
+    { x: 360, y: 280, icon: '≈', name: 'Lago espejo', color: '#68b9d2' },
+    { x: 590, y: 150, icon: '▦', name: 'Ruinas antiguas', color: '#c5a477' },
+    { x: 820, y: 540, icon: '♜', name: 'Guardián', color: '#a88be0' },
+    { x: 970, y: 930, icon: '◇', name: 'Portal de los recuerdos', color: '#f2d66b' }
   ];
   const roomIds = ['plaza','forest','lake','ruins','guardian','portal'];
   const npcs = [
-    { x: 8, y: 18, name: 'Ludi, guía del camino', lines: ['¡Hola, aventurero! Este mundo es mucho más grande de lo que parece.', 'Explora sin apuro. Los senderos esconden recuerdos y pequeñas sorpresas.', 'Acércate a los lugares brillantes y pulsa A para descubrir qué guardan.'] },
-    { x: 22, y: 13, name: 'Guardabosques', lines: ['El bosque cambia de color cuando alguien recuerda algo importante.', 'Busca destellos entre los árboles. Algunos objetos solo esperan que alguien los encuentre.'] },
-    { x: 34, y: 24, name: 'Pescador del lago', lines: ['El agua refleja lo que llevas en el corazón.', 'Dicen que hay una ruta escondida al otro lado de la orilla.'] },
-    { x: 46, y: 13, name: 'Exploradora de ruinas', lines: ['Estas piedras son más antiguas que cualquier mapa.', 'No todo se abre con fuerza. A veces hay que elegir con cuidado.'] }
+    { x: 18, y: 15, name: 'Ludi, guía del camino', lines: ['¡Hola, aventurero! Este mundo es mucho más grande de lo que parece.', 'Explora sin apuro. Los senderos esconden recuerdos y pequeñas sorpresas.', 'Acércate a los lugares brillantes y pulsa A para descubrir qué guardan.'] },
+    { x: 190, y: 145, name: 'Guardabosques', lines: ['El bosque cambia de color cuando alguien recuerda algo importante.', 'Busca destellos entre los árboles. Algunos objetos solo esperan que alguien los encuentre.'] },
+    { x: 370, y: 275, name: 'Pescador del lago', lines: ['El agua refleja lo que llevas en el corazón.', 'Dicen que hay una ruta escondida al otro lado de la orilla.'] },
+    { x: 600, y: 155, name: 'Exploradora de ruinas', lines: ['Estas piedras son más antiguas que cualquier mapa.', 'No todo se abre con fuerza. A veces hay que elegir con cuidado.'] }
   ];
   const tile = 16;
-  let canvas, ctx, host, player = { x: 5, y: 20, face: 'down', moving: false }, keys = {}, last = 0, frame = 0, mounted = false, bubbleTimer = 0;
+  let canvas, ctx, host, player = { x: 12, y: 12, face: 'down', moving: false }, keys = {}, last = 0, frame = 0, mounted = false, bubbleTimer = 0;
   const state = () => window.tikkGameState || { room: 0, items: [], done: {} };
   const canVisit = i => i < 4 || (i === 4 && state().items.length >= 3) || (i === 5 && state().items.length >= 3 && !!state().done.guardian && !!state().surpriseSeen);
   const hash = (x,y) => (x*374761393 + y*668265263) ^ ((x+y)*1274126177);
   const rand = (x,y) => (Math.abs(hash(x,y)) % 1000) / 1000;
-  const inWater = (x,y) => (x>25 && x<34 && y>24 && y<31) || (x>27 && x<31 && y>21 && y<25);
+  const lakes = [{x:360,y:280,rx:34,ry:22},{x:120,y:420,rx:24,ry:38},{x:720,y:330,rx:42,ry:27},{x:850,y:800,rx:30,ry:35},{x:510,y:720,rx:22,ry:18}];
+  const inWater = (x,y) => lakes.some(l=>((x-l.x)/l.rx)**2+((y-l.y)/l.ry)**2<1) || (x>440&&x<448&&y>160&&y<780);
   const isTree = (x,y) => {
     if (x<1 || y<1 || x>=WORLD.w-1 || y>=WORLD.h-1) return false;
     if (rooms.some(r=>Math.abs(r.x-x)<2 && Math.abs(r.y-y)<2) || npcs.some(n=>Math.abs(n.x-x)<1 && Math.abs(n.y-y)<1)) return false;
-    return rand(x,y) > .91 && !inWater(x,y) && !(x>39 && y>5 && y<17);
+    return rand(x,y) > .89 && !inWater(x,y) && !isSettlement(x,y);
   };
+  const isSettlement = (x,y) => rooms.some(r=>Math.abs(r.x-x)<7&&Math.abs(r.y-y)<7);
   const blocked = (x,y) => {
     if (x<0 || y<0 || x>=WORLD.w || y>=WORLD.h || inWater(x,y)) return true;
     if (isTree(Math.floor(x),Math.floor(y))) return true;
@@ -90,10 +92,7 @@
     window.selectTikkRoom?.(nearest.i);window.interactTikkGame?.();
     if(hint)hint.textContent='Lugar descubierto · '+nearest.r.name;
   }
-  const collectibles = Array.from({length:18},(_,i)=>{
-    const spots=[[11,7],[14,17],[19,25],[24,5],[31,18],[37,33],[41,23],[48,5],[55,12],[58,31],[7,31],[16,33],[25,11],[36,8],[43,31],[51,19],[60,7],[3,5]];
-    return {x:spots[i][0],y:spots[i][1],name:['estrella antigua','gema verde','flor luminosa','moneda pixel','fragmento de mapa','cristal azul'][i%6],found:false};
-  });
+  const collectibles = Array.from({length:320},(_,i)=>{ const x=18+((i*7919+Math.floor(i/7)*137)%980), y=20+((i*3571+Math.floor(i/5)*251)%980); return {x,y,name:['estrella antigua','gema verde','flor luminosa','moneda pixel','fragmento de mapa','cristal azul'][i%6],found:false}; });
   function drawTile(x,y) {
     const desert=x>39&&y>5&&y<18, forest=x<25, water=inWater(x,y), base=water?'#4fadd0':desert?'#c9a66d':forest?'#68a85f':'#83bd70';
     ctx.fillStyle=base;ctx.fillRect(x,y,1,1);
