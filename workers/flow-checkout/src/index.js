@@ -36,7 +36,7 @@ export default {
     await env.DB.prepare("INSERT INTO orders (id, product_id, amount, email, payload, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', datetime('now'))").bind(orderId,input.productId,product.amount,email,payload).run();
     const p=await flowRequest("/payment/create",{commerceOrder:orderId,subject:product.subject,currency:"CLP",amount:String(product.amount),email,urlConfirmation:"https://api.tikk.cl/flow/confirm",urlReturn:"https://api.tikk.cl/flow/return"},env);
     await env.DB.prepare("UPDATE orders SET flow_token=? WHERE id=?").bind(p.token,orderId).run();
-    return json({paymentUrl:p.url+"?token_ws="+encodeURIComponent(p.token),orderId});
+    return json({paymentUrl:p.url+"?token="+encodeURIComponent(p.token),orderId});
    } catch(e) { return json({error:"No pudimos iniciar el pago. Intenta nuevamente."},502); }
   }
   if(request.method==="GET" && url.pathname.startsWith("/gifts/")) {
