@@ -167,8 +167,26 @@ function createHuman(group,x,z,cx,cz,index){
  const nose=new THREE.Mesh(new THREE.ConeGeometry(.045,.12,8),skin);nose.rotation.x=-Math.PI/2;nose.position.set(0,-.005,.19);head.add(nose);
  for(const side of [-1,1]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.025,8,6),eyeMat);eye.position.set(side*.073,.045,.178);head.add(eye);const brow=new THREE.Mesh(new THREE.BoxGeometry(.07,.018,.025),hair);brow.position.set(side*.073,.09,.177);head.add(brow);const ear=new THREE.Mesh(new THREE.SphereGeometry(.045,8,6),skin);ear.scale.set(.55,1,.6);ear.position.set(side*.19,-.01,0);head.add(ear)}
  const mouth=new THREE.Mesh(new THREE.BoxGeometry(.075,.012,.018),mouthMat);mouth.position.set(0,-.105,.164);head.add(mouth);
- const hairCap=new THREE.Mesh(new THREE.SphereGeometry(.208,12,8,0,Math.PI*2,0,Math.PI*.55),hair);hairCap.scale.set(.96,.88,1);hairCap.position.y=.105;head.add(hairCap);
- const hairBack=new THREE.Mesh(new THREE.SphereGeometry(.18,10,8),hair);hairBack.scale.set(.98,.9,.65);hairBack.position.set(0,-.01,-.105);head.add(hairBack);
+ // Face details: eye whites, irises, eyelids, cheek volume and individualized hair silhouette.
+ for(const side of [-1,1]){
+   const white=new THREE.Mesh(new THREE.SphereGeometry(.031,12,8),mat(0xe8dfd1,.32));white.scale.set(1,.72,.5);white.position.set(side*.073,.045,.174);head.add(white);
+   const iris=new THREE.Mesh(new THREE.SphereGeometry(.013,10,8),mat(seeded(seed,side+12,31)>.5?0x594638:0x354b4b,.28));iris.position.set(side*.073,.044,.191);head.add(iris);
+   const lid=new THREE.Mesh(new THREE.TorusGeometry(.031,.006,5,12,Math.PI),skin);lid.position.set(side*.073,.046,.177);lid.rotation.z=Math.PI;head.add(lid);
+   const cheek=new THREE.Mesh(new THREE.SphereGeometry(.065,10,8),skin);cheek.scale.set(1,.55,.42);cheek.position.set(side*.105,-.055,.12);head.add(cheek);
+ }
+ const hairCap=new THREE.Mesh(new THREE.SphereGeometry(.211,18,12,0,Math.PI*2,0,Math.PI*.58),hair);hairCap.scale.set(.98,.9,1);hairCap.position.y=.105;head.add(hairCap);
+ const hairBack=new THREE.Mesh(new THREE.SphereGeometry(.18,14,10),hair);hairBack.scale.set(.98,.9,.65);hairBack.position.set(0,-.01,-.105);head.add(hairBack);
+ // Individual hairline, sideburns and ears make silhouettes less mannequin-like.
+ for(const side of [-1,1]){const sideburn=new THREE.Mesh(new THREE.BoxGeometry(.045,.12,.075),hair);sideburn.position.set(side*.17,-.045,.075);head.add(sideburn)}
+ if(seeded(seed,13,14)>.58){const fringe=new THREE.Mesh(new THREE.SphereGeometry(.115,12,8),hair);fringe.scale.set(1,.34,.7);fringe.position.set(0,.105,.16);head.add(fringe)}
+ // Subtle garment structure: shoulders, sleeves, cuffs, pockets, buttons and belt buckle.
+ const shoulder=new THREE.Mesh(new THREE.SphereGeometry(.16,12,9),shirt);shoulder.scale.set(1,.7,.82);shoulder.position.set(0,1.39,0);rig.add(shoulder);
+ for(const side of [-1,1]){
+   const cuff=new THREE.Mesh(new THREE.CylinderGeometry(.067,.071,.055,10),mat(0xbbb2a0,.8));cuff.position.set(side*.36,.91,0);cuff.rotation.z=side*.08;rig.add(cuff);
+   const pocket=new THREE.Mesh(new THREE.BoxGeometry(.105,.12,.018),shirt);pocket.position.set(side*.15,1.18,.267);rig.add(pocket);
+ }
+ const buckle=new THREE.Mesh(new THREE.BoxGeometry(.085,.065,.025),mat(0xb69a61,.35,{metalness:.5}));buckle.position.set(0,.83,.155);rig.add(buckle);
+ const buttons=new THREE.Group();for(let by of [1.29,1.19,1.09]){const b=new THREE.Mesh(new THREE.SphereGeometry(.012,6,5),mat(0xd0c5ad));b.position.set(0,by,.285);buttons.add(b)}rig.add(buttons);
  const armPivots=[],legPivots=[];
  for(const side of [-1,1]){
    const arm=new THREE.Group();arm.position.set(side*.36,1.38,0);rig.add(arm);armPivots.push(arm);
@@ -188,7 +206,7 @@ function createHuman(group,x,z,cx,cz,index){
  const nameplate=new THREE.Mesh(new THREE.BoxGeometry(.09,.045,.015),mat(0xd5c18c,.4,{metalness:.3}));nameplate.position.set(-.13,1.25,.275);rig.add(nameplate);
  const names=['MATEO','VALENTINA','RODRIGO','CAMILA','TOMÁS','SOFÍA','MARTÍN','ISIDORA','BENJAMÍN','ANTONIA'];
  const jobs=['AGRICULTOR','MECÁNICA','VECINO','GUARDABOSQUES','COMERCIANTE'];
- const npc={root,rig,head,armPivots,legPivots,x,z,cx,cz,phase:seeded(seed,7,8)*6.28,name:names[Math.floor(seeded(seed,8,9)*names.length)],job:jobs[Math.floor(seeded(seed,9,10)*jobs.length)],state:'idle',timer:seeded(seed,10,11)*4,goalX:x,goalZ:z,alert:0,conversation:0,walk:0,homeX:x,homeZ:z};
+ const npc={root,rig,head,armPivots,legPivots,x,z,cx,cz,phase:seeded(seed,7,8)*6.28,name:names[Math.floor(seeded(seed,8,9)*names.length)],job:jobs[Math.floor(seeded(seed,9,10)*jobs.length)],state:'idle',timer:seeded(seed,10,11)*4,goalX:x,goalZ:z,alert:0,conversation:0,walk:0,homeX:x,homeZ:z,trust:0,fear:0,socialCooldown:seeded(seed,15,16)*8,lookTimer:2+seeded(seed,17,18)*4,lookX:x,lookZ:z,workX:x+(seeded(seed,19,20)-.5)*9,workZ:z+(seeded(seed,20,21)-.5)*9,dayMood:seeded(seed,22,23)};
  root.userData.npc=npc;npcs.push(npc);return npc;
 }
 function npcSay(npc){
@@ -220,7 +238,72 @@ $('fire').addEventListener('click',useWeapon);renderer.domElement.addEventListen
 function interact(){const person=nearestNPC(4.5);if(person){talkToNPC();return}let best=null,dist=8;for(const p of interactables){const d=Math.hypot(player.x-p.x,player.z-p.z);if(d<dist){dist=d;best=p}}if(best){if(best.kind==='crate'&&!best.used){best.used=true;ammo+=8;$('ammo').textContent=ammo+' · CARGADOR';updateEnergy(10);toast('Suministros encontrados: +8 municiones y +10 energía.')}else if(best.kind==='campfire'){updateEnergy(22);toast('Descansas junto al fuego. +22 energía.')}else if(best.kind==='sign')toast('Señal del explorador: sigue el camino, descubre el valle y cuida tu energía.');else toast('Ya revisaste este objeto.');return}const p=landmarks.map(l=>({...l,d:Math.hypot(player.x-l.x,player.z-l.z)})).sort((a,b)=>a.d-b.d)[0];if(p&&p.d<9)toast(p.name+' — '+p.desc);else toast('No hay nada cerca para interactuar. Acércate a objetos, fogatas o cajas.')}
 const clock=new THREE.Clock();
 function animate(now){requestAnimationFrame(animate);const dt=Math.min(.04,(now-last)/1000);last=now;if(started){const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-stick.y;const strafe=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+stick.x;const len=Math.hypot(forward,strafe)||1;const run=keys.ShiftLeft||keys.ShiftRight;const speed=player.speed*(run?1.65:1);const fx=-Math.sin(player.yaw),fz=-Math.cos(player.yaw),rx=Math.cos(player.yaw),rz=-Math.sin(player.yaw);player.x+=(fx*forward+rx*strafe)/len*speed*dt;player.z+=(fz*forward+rz*strafe)/len*speed*dt;if(keys.Space)jump();const ground=heightAt(player.x,player.z)+1.72;player.vy-=18*dt;camera.position.y+=player.vy*dt;if(camera.position.y<ground){camera.position.y=ground;player.vy=0;player.onGround=true}else player.onGround=false;const moving=Math.abs(forward)+Math.abs(strafe)>.1;walkClock+=moving?dt*speed:0;camera.position.x=player.x;camera.position.z=player.z;camera.position.y+=moving&&player.onGround?Math.sin(walkClock*1.8)*.025:0;camera.rotation.set(player.pitch,player.yaw,0);updateChunks();$('coords').textContent=Math.round(player.x)+' · '+Math.round(player.z);$('region').innerHTML='REGIÓN <b>'+biomeAt(player.x,player.z)+'</b>';const near=interactables.some(p=>Math.hypot(player.x-p.x,player.z-p.z)<8)||landmarks.some(l=>Math.hypot(player.x-l.x,player.z-l.z)<9),person=nearestNPC(5);$('hint').style.opacity=near||person?'1':'0';$('hint').textContent=person?'E · HABLAR CON '+person.name:near?'E · INTERACTUAR':'CLICK / F · USAR ARMA';if(shotCooldown>0)shotCooldown-=dt;weaponKick=Math.max(0,weaponKick-dt*.7);weapon.position.z=-.62+weaponKick;weapon.position.y=-.34+Math.sin(walkClock*2)*.008;
-for(const n of npcs){if(!n.root.parent)continue;const dist=Math.hypot(player.x-n.x,player.z-n.z);n.timer-=dt;if(n.alert>0)n.alert=Math.max(0,n.alert-dt);if(n.state==='flee'&&n.alert<=0)n.state='return';if(dist<10&&n.alert<=0&&n.state==='idle'&&Math.random()<dt*.12)n.state='curious';if(n.state==='curious'){n.goalX=player.x+(Math.random()-.5)*7;n.goalZ=player.z+(Math.random()-.5)*7;n.state='approach'}if(n.state==='idle'&&n.timer<=0){const angle=n.phase+Math.random()*6.28,r=3+Math.random()*9;n.goalX=n.homeX+Math.cos(angle)*r;n.goalZ=n.homeZ+Math.sin(angle)*r;n.state='walk';n.timer=3+Math.random()*6}if(n.state==='walk'||n.state==='approach'||n.state==='flee'||n.state==='return'){const dx=n.goalX-n.x,dz=n.goalZ-n.z,len=Math.hypot(dx,dz);if(len<.7){n.state=n.state==='return'?'idle':'idle';n.timer=2+Math.random()*4;n.goalX=n.homeX;n.goalZ=n.homeZ}else{const v=n.state==='flee'?3.8:n.state==='approach'?1.2:0.85;n.x+=dx/len*v*dt;n.z+=dz/len*v*dt;n.walk+=dt*v;n.root.position.x=n.x-n.cx*chunkSize;n.root.position.z=n.z-n.cz*chunkSize;n.root.rotation.y=Math.atan2(dx,dz);}}else if(n.state==='talk'){n.root.lookAt(player.x-n.cx*chunkSize,n.root.position.y,player.z-n.cz*chunkSize);if(n.timer<=0){n.state='idle';$('npc-dialog').style.opacity='0'}}const swing=Math.sin(n.walk*4.4);const moving=['walk','approach','flee','return'].includes(n.state);n.legPivots[0].rotation.x=moving?swing*.62:0;n.legPivots[1].rotation.x=moving?-swing*.62:0;n.armPivots[0].rotation.x=moving?-swing*.45:Math.sin(now*.001+n.phase)*.035;n.armPivots[1].rotation.x=moving?swing*.45:Math.sin(now*.0014+n.phase)*.035;n.head.rotation.y=n.state==='talk'?0:Math.sin(now*.0008+n.phase)*.08;n.rig.position.y=Math.abs(Math.sin(n.walk*4.4))*.035;}
+for(const n of npcs){
+ if(!n.root.parent)continue;
+ const dist=Math.hypot(player.x-n.x,player.z-n.z);
+ n.timer-=dt;n.socialCooldown-=dt;n.lookTimer-=dt;
+ if(n.alert>0)n.alert=Math.max(0,n.alert-dt);
+ if(n.fear>0)n.fear=Math.max(0,n.fear-dt);
+ // Ambient attention: residents notice the player, wildlife and nearby neighbours.
+ if(n.lookTimer<=0){n.lookTimer=2.5+Math.random()*5;n.lookX=n.x+(Math.random()-.5)*12;n.lookZ=n.z+(Math.random()-.5)*12}
+ if(n.state==='flee'&&n.alert<=0){n.state='return';n.goalX=n.homeX;n.goalZ=n.homeZ}
+ if(n.state==='idle'||n.state==='work'||n.state==='rest'){
+   if(dist<13&&n.alert<=0&&Math.random()<dt*.075){n.state='approach';n.trust=Math.min(1,n.trust+.04)}
+   else if(n.socialCooldown<=0&&Math.random()<dt*.045){
+     let mate=null,md=7;
+     for(const other of npcs){if(other===n||!other.root.parent||other.state==='flee'||other.state==='talk')continue;const d=Math.hypot(other.x-n.x,other.z-n.z);if(d<md){md=d;mate=other}}
+     if(mate){n.state='social';n.socialMate=mate;n.timer=3+Math.random()*4;n.goalX=mate.x;n.goalZ=mate.z;mate.state='social';mate.socialMate=n;mate.timer=n.timer}
+     else {n.state='walk';const a=n.phase+Math.random()*6.28,r=3+Math.random()*10;n.goalX=n.homeX+Math.cos(a)*r;n.goalZ=n.homeZ+Math.sin(a)*r;n.timer=4+Math.random()*7}
+   }else if(n.timer<=0&&n.state==='idle'){
+     // Work/rest cycles differ by occupation and drift gently around each resident's home.
+     const night=(Math.sin(now*.00012)<-.35);
+     n.state=night?'rest':(n.job==='AGRICULTOR'||n.job==='MECÁNICA'||n.job==='COMERCIANTE'?'work':'walk');
+     n.goalX=night?n.homeX:n.workX;n.goalZ=night?n.homeZ:n.workZ;n.timer=7+Math.random()*12;
+   }
+ }
+ if(n.state==='approach'){
+   const dx=player.x-n.x,dz=player.z-n.z,len=Math.hypot(dx,dz)||1;
+   if(dist>4.2){n.goalX=player.x-dx/len*3.2;n.goalZ=player.z-dz/len*3.2}
+   else {n.state='idle';n.timer=4+Math.random()*5;n.socialCooldown=12;n.trust=Math.min(1,n.trust+.12)}
+ }
+ if(n.state==='social'&&n.socialMate&&n.socialMate.root.parent){
+   n.goalX=n.socialMate.x+(n===n.socialMate?0:(n.phase%2?1:-1));n.goalZ=n.socialMate.z+2;
+   if(n.timer<=0){n.state='idle';n.socialMate=null;n.socialCooldown=14+Math.random()*12;n.timer=3+Math.random()*4}
+ }
+ if(n.state==='talk'){
+   n.goalX=n.x;n.goalZ=n.z;n.root.lookAt(player.x-n.cx*chunkSize,n.root.position.y,player.z-n.cz*chunkSize);
+   if(n.timer<=0){n.state='idle';n.timer=3+Math.random()*5;$('npc-dialog').style.opacity='0'}
+ }
+ const moving=['walk','work','approach','flee','return','social'].includes(n.state);
+ if(moving){
+   // Simple local steering keeps residents from stacking on top of one another.
+   let dx=n.goalX-n.x,dz=n.goalZ-n.z,len=Math.hypot(dx,dz);
+   if(len<.8){
+     if(n.state==='return'||n.state==='work'||n.state==='walk'){n.state='idle';n.timer=3+Math.random()*6}
+     else if(n.state==='social'){n.state='idle';n.timer=2+Math.random()*3}
+   }else{
+     let ax=0,az=0;
+     for(const other of npcs){if(other===n||!other.root.parent)continue;const ox=n.x-other.x,oz=n.z-other.z,od=Math.hypot(ox,oz);if(od>0&&od<1.35){ax+=ox/od*(1.35-od);az+=oz/od*(1.35-od)}}
+     dx+=ax*2.4;dz+=az*2.4;len=Math.hypot(dx,dz)||1;
+     const v=n.state==='flee'?4.8:n.state==='approach'?1.05:n.state==='social'?.52:n.state==='work'?.68:.82;
+     n.x+=dx/len*v*dt;n.z+=dz/len*v*dt;n.walk+=dt*v;
+     n.root.position.x=n.x-n.cx*chunkSize;n.root.position.z=n.z-n.cz*chunkSize;
+     n.root.rotation.y=Math.atan2(dx,dz);
+   }
+ }else if(n.state==='rest'){
+   n.root.rotation.y+=Math.sin(now*.0006+n.phase)*dt*.12;
+ }
+ if(n.state!=='talk'&&n.state!=='social'&&!moving){n.root.rotation.y=THREE.MathUtils.damp(n.root.rotation.y,Math.atan2(n.lookX-n.x,n.lookZ-n.z),dt*.8)}
+ const swing=Math.sin(n.walk*4.8),isMoving=moving&&n.state!=='rest';
+ n.legPivots[0].rotation.x=isMoving?swing*.68:THREE.MathUtils.damp(n.legPivots[0].rotation.x,0,dt*5);
+ n.legPivots[1].rotation.x=isMoving?-swing*.68:THREE.MathUtils.damp(n.legPivots[1].rotation.x,0,dt*5);
+ n.armPivots[0].rotation.x=isMoving?-swing*.48:Math.sin(now*.001+n.phase)*.045;
+ n.armPivots[1].rotation.x=isMoving?swing*.48:Math.sin(now*.0014+n.phase)*.045;
+ n.armPivots[0].rotation.z=n.state==='talk'?.12:0;n.armPivots[1].rotation.z=n.state==='talk'?.-0.08:0;
+ n.head.rotation.y=n.state==='talk'?THREE.MathUtils.damp(n.head.rotation.y,0,dt*4):Math.sin(now*.0008+n.phase)*.11;
+ n.head.rotation.x=n.state==='talk'?Math.sin(now*.003+n.phase)*.035:Math.sin(now*.001+n.phase)*.025;
+ n.rig.position.y=Math.abs(Math.sin(n.walk*4.8))*(isMoving?.045:0);
+}
 for(const a of wildlife){if(!a.userData.alive)continue;const u=a.userData;u.phase+=dt*(u.type==='bird'?1.8:.7);if(u.type==='bird'){a.position.y=heightAt(u.homeX,u.homeZ)+17+Math.sin(u.phase)*2.4;a.position.x+=Math.sin(u.phase*.31)*dt*1.8;a.position.z+=Math.cos(u.phase*.27)*dt*1.8;if(u.wing)u.wing.rotation.z=Math.sin(u.phase*7)*.48;}else{a.position.x=u.homeX+Math.sin(u.phase*.35)*1.8;a.position.z=u.homeZ+Math.cos(u.phase*.28)*1.8;a.position.y=heightAt(u.homeX,u.homeZ);a.rotation.y=Math.sin(u.phase*.35)*.5;}}}clouds.position.x=Math.sin(now*.000025)*10;renderer.render(scene,camera)}
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.75))}
 addEventListener('resize',resize);
