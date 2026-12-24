@@ -43,7 +43,7 @@
     mounted = true;
     const wrap = document.createElement('section');
     wrap.className = 'tikk-live-world';
-    wrap.innerHTML = '<div class="tikk-live-top"><span>🗺️ MUNDO ABIERTO · 8-BIT</span><span id="tikkLiveHint">Explora libremente · A / E para interactuar</span></div><div class="tikk-world-frame"><canvas class="tikk-live-canvas" id="tikkLiveCanvas" aria-label="Mundo abierto en 8 bits. Usa flechas o WASD para explorar."></canvas><div class="tikk-world-bubble" id="tikkWorldBubble" hidden></div></div><div class="tikk-touch-pad" aria-label="Controles táctiles"><button data-dir="up" aria-label="Arriba">▲</button><div><button data-dir="left" aria-label="Izquierda">◀</button><button data-act="interact" aria-label="Interactuar">A</button><button data-dir="right" aria-label="Derecha">▶</button></div><button data-dir="down" aria-label="Abajo">▼</button></div><p class="tikk-live-help">Flechas / WASD para caminar · E o A para hablar, descubrir y recoger · Recorre el mundo sin rutas obligatorias</p>';
+    wrap.innerHTML = '<div class="tikk-live-top"><span>🗺️ MUNDO ABIERTO · 1024 × 1024</span><span id="tikkLiveHint">Explora libremente · A / E para interactuar</span></div><div class="tikk-world-frame"><canvas class="tikk-live-canvas" id="tikkLiveCanvas" aria-label="Mundo abierto en 8 bits. Usa flechas o WASD para explorar."></canvas><div class="tikk-world-bubble" id="tikkWorldBubble" hidden></div></div><div class="tikk-touch-pad" aria-label="Controles táctiles"><button data-dir="up" aria-label="Arriba">▲</button><div><button data-dir="left" aria-label="Izquierda">◀</button><button data-act="interact" aria-label="Interactuar">A</button><button data-dir="right" aria-label="Derecha">▶</button></div><button data-dir="down" aria-label="Abajo">▼</button></div><p class="tikk-live-help">Flechas / WASD para caminar · E o A para hablar, descubrir y recoger · Recorre el mundo sin rutas obligatorias</p>';
     const map = document.getElementById('gameMap');
     host.insertBefore(wrap, map);
     canvas = wrap.querySelector('canvas'); ctx = canvas.getContext('2d');
@@ -93,13 +93,23 @@
     if(hint)hint.textContent='Lugar descubierto · '+nearest.r.name;
   }
   const collectibles = Array.from({length:320},(_,i)=>{ const x=18+((i*7919+Math.floor(i/7)*137)%980), y=20+((i*3571+Math.floor(i/5)*251)%980); return {x,y,name:['estrella antigua','gema verde','flor luminosa','moneda pixel','fragmento de mapa','cristal azul'][i%6],found:false}; });
+  function biomeAt(x,y) {
+    if(y<115 && x>470) return 'snow';
+    if(x>500 && y<440) return 'desert';
+    if(x<280 && y<360) return 'forest';
+    if(x<300 && y>600) return 'autumn';
+    if(x>720 && y>650) return 'mystic';
+    if(x>250 && x<520 && y>570) return 'swamp';
+    return 'meadow';
+  }
   function drawTile(x,y) {
-    const desert=x>39&&y>5&&y<18, forest=x<25, water=inWater(x,y), base=water?'#4fadd0':desert?'#c9a66d':forest?'#68a85f':'#83bd70';
-    ctx.fillStyle=base;ctx.fillRect(x,y,1,1);
+    const biome=biomeAt(x,y), water=inWater(x,y);
+    const palette={forest:'#5e9b59',desert:'#c9a66d',snow:'#c4d8d8',autumn:'#a8784f',mystic:'#557e78',swamp:'#648b69',meadow:'#83bd70'};
+    ctx.fillStyle=water?'#4fadd0':palette[biome];ctx.fillRect(x,y,1,1);
     const r=rand(x,y);
     if(water){ctx.fillStyle='#80d3e4';if(r>.55)ctx.fillRect(x+.18,y+.25,.45,.08);if(r>.82)ctx.fillRect(x+.55,y+.65,.25,.08);}
-    else if(r>.72){ctx.fillStyle=desert?'#d8bd83':'#91ce78';ctx.fillRect(x+.2,y+.22,.12,.12);}
-    else if(r<.08){ctx.fillStyle=desert?'#aa8b59':'#4f9254';ctx.fillRect(x+.68,y+.68,.12,.12);}
+    else if(r>.72){ctx.fillStyle=biome==='desert'?'#d8bd83':biome==='snow'?'#eef6ed':'#a1d185';ctx.fillRect(x+.2,y+.22,.12,.12);}
+    else if(r<.08){ctx.fillStyle=biome==='desert'?'#aa8b59':biome==='snow'?'#8baeb4':'#4f9254';ctx.fillRect(x+.68,y+.68,.12,.12);}
   }
   function drawTree(x,y) {
     ctx.fillStyle='#68462f';ctx.fillRect(x+.39,y+.53,.23,.43);
@@ -128,7 +138,7 @@
     for(let y=y0;y<y0+WORLD.viewH+1;y++)for(let x=x0;x<x0+WORLD.viewW+1;x++)drawTile(x,y);
     // A winding trail crosses biomes and links discoveries without fencing exploration.
     ctx.fillStyle='#d7bd86';
-    for(let x=4;x<61;x++){const y=Math.round(20-Math.sin(x*.18)*5+Math.sin(x*.07)*3);ctx.fillRect(x-.22,y-.18,.52,.38);}
+    for(let x=x0;x<x0+WORLD.viewW+1;x++){const y=Math.round(20-Math.sin(x*.018)*45+Math.sin(x*.007)*25);if(Math.abs(y-player.y)<WORLD.viewH+3)ctx.fillRect(x-.22,y-.18,.52,.38);}
     // Shoreline and stepping stones.
     ctx.fillStyle='#d9c28c';[[25,25],[25,26],[26,27],[34,27],[34,28],[33,29]].forEach(([x,y])=>ctx.fillRect(x,y,.8,.55));
     for(let y=y0;y<y0+WORLD.viewH+1;y++)for(let x=x0;x<x0+WORLD.viewW+1;x++)if(isTree(x,y))drawTree(x,y);
@@ -143,7 +153,7 @@
     ctx.fillStyle='rgba(20,24,35,.8)';ctx.fillRect(.35,.35,4.1,1.2);
     ctx.fillStyle='#8ac879';ctx.fillRect(.48,.48,3.84,.94);
     ctx.fillStyle='#ffd34e';ctx.fillRect(.48+(player.x/WORLD.w)*3.84,.48+(player.y/WORLD.h)*.94,.12,.12);
-    ctx.fillStyle='#fff';ctx.font='.22px monospace';ctx.textAlign='left';ctx.fillText('MAPA DEL MUNDO',.58,1.48);
+    ctx.fillStyle='#fff';ctx.font='.22px monospace';ctx.textAlign='left';ctx.fillText('1.048.576 CASILLAS',.58,1.48);
   }
   function loop(now) {
     if(!canvas||!canvas.isConnected){mounted=false;return;}
