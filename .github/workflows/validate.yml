@@ -26,5 +26,8 @@ jobs:
           test -s workers/flow-checkout/schema.sql
           test -s jueguitos/index.html
           test -s invitaciones/index.html
+          test -s terminos/index.html
+          test -s reembolsos/index.html
+          test -s DNS-SETUP.md
           grep -q 'name:"Tikk"' index.html || grep -q 'name":"Tikk' index.html
           grep -q 'function publishGift' app.js
