@@ -9,7 +9,8 @@
     { x: 19, y: 8, color: '#a88be0', icon: '🐉' },
     { x: 21, y: 5, color: '#f2d66b', icon: '🚪' }
   ];
-  const tile = 24, cols = 24, rows = 12;\n  const roomIds = ['plaza','forest','lake','ruins','guardian','portal'];
+  const tile = 24, cols = 24, rows = 12;
+  const roomIds = ['plaza','forest','lake','ruins','guardian','portal'];
   let canvas, ctx, player = { x: 3, y: 8 }, keys = {}, last = 0, frame = 0, mounted = false;
   const blocked = (x, y) => {
     if (x < 0 || y < 0 || x >= cols || y >= rows) return true;
