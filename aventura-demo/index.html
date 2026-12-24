@@ -210,6 +210,8 @@ function createHuman(group,x,z,cx,cz,index){
  root.userData.npc=npc;npcs.push(npc);return npc;
 }
 function npcSay(npc){
+ if(npc.fear>0)return 'No te acerques tanto. Todavía me acuerdo del último disparo.';
+ if(npc.trust>.55)return 'Me alegra verte de nuevo. Ya eres casi parte de este valle.';
  const lines={
  'AGRICULTOR':['La cosecha viene bien este año. Si no cambia el clima, tendremos una buena temporada.','Por el camino del este se llega al arroyo. Ten cuidado cuando llueve.','Los animales bajan al valle al amanecer. Es mejor observarlos de lejos.'],
  'MECÁNICA':['Estoy arreglando una vieja camioneta. Aquí todo se repara, nada se desperdicia.','Si encuentras una caja de herramientas, déjala cerca del taller.','El camino del norte está complicado. Ve despacio por las piedras.'],
@@ -254,6 +256,8 @@ for(const n of npcs){
      for(const other of npcs){if(other===n||!other.root.parent||other.state==='flee'||other.state==='talk')continue;const d=Math.hypot(other.x-n.x,other.z-n.z);if(d<md){md=d;mate=other}}
      if(mate){n.state='social';n.socialMate=mate;n.timer=3+Math.random()*4;n.goalX=mate.x;n.goalZ=mate.z;mate.state='social';mate.socialMate=n;mate.timer=n.timer}
      else {n.state='walk';const a=n.phase+Math.random()*6.28,r=3+Math.random()*10;n.goalX=n.homeX+Math.cos(a)*r;n.goalZ=n.homeZ+Math.sin(a)*r;n.timer=4+Math.random()*7}
+   }else if(n.state==='rest'&&n.timer<=0){
+     n.state='idle';n.timer=2+Math.random()*4;
    }else if(n.timer<=0&&n.state==='idle'){
      // Work/rest cycles differ by occupation and drift gently around each resident's home.
      const night=(Math.sin(now*.00012)<-.35);
