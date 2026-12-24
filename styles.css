@@ -102,3 +102,16 @@ footer{border-top:2px solid var(--line);padding:24px 0 36px;color:#b9adc5;font-s
 [hidden]{display:none!important}
 @media(max-width:520px){.game-shell{padding:8px;margin:16px -4px}.game-map{grid-template-rows:repeat(3,78px);gap:3px;padding:7px}.map-node{font-size:20px}.map-node small{font-size:7px}.game-scene{min-height:360px}.game-dialog h2{font-size:12px}.game-controls .btn{font-size:8px}.game-hud small{font-size:7px}}
 @media(prefers-reduced-motion:reduce){.hero-sprite{animation:none}}
+
+/* Tikk Adventure Engine: playable top-down exploration */
+.tikk-live-world{margin:18px 0 22px;padding:12px;background:#182d25;border:3px solid #09070e;box-shadow:4px 4px 0 #09070e;color:#fff7e6}
+.tikk-live-top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font:9px/1.6 'Press Start 2P',monospace;color:#d5f0a6;margin-bottom:10px}
+.tikk-live-top span:last-child{font:700 12px/1.5 Outfit,sans-serif;color:#fff1a4}
+.tikk-live-canvas{display:block;width:100%;aspect-ratio:2/1;image-rendering:pixelated;border:3px solid #08070b;background:#8ac879;touch-action:none}
+.tikk-touch-pad{display:flex;align-items:center;flex-direction:column;gap:5px;margin:12px auto 6px;touch-action:none}
+.tikk-touch-pad>div{display:flex;gap:8px}
+.tikk-touch-pad button{width:48px;height:42px;border:2px solid #09070e;background:#fff0c8;color:#21172b;font:800 17px Outfit;box-shadow:0 3px 0 #09070e;touch-action:none}
+.tikk-touch-pad button[data-act]{background:#ff4b78;color:white;font:10px 'Press Start 2P',monospace}
+.tikk-touch-pad button:active{transform:translateY(3px);box-shadow:none}
+.tikk-live-help{margin:8px 0 0;text-align:center;color:#cfe2ce;font-size:12px}
+@media(min-width:760px){.tikk-touch-pad{display:none}.tikk-live-world{padding:16px}.tikk-live-canvas{max-height:390px}}
