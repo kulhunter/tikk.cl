@@ -1,42 +1,51 @@
 <!doctype html>
 <html lang="es">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#182d25">
-<title>Tikk Aventura · Mundo abierto</title>
-<meta name="description" content="Entra directamente al mundo abierto 8-bit de Tikk Aventura. Explora ciudades, bosques y territorios generados proceduralmente.">
-<link rel="stylesheet" href="../styles.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#17251c"><title>Tikk Aventura · Mundo abierto</title>
 <style>
-body{background:#100e19;color:#fff7e6}.demo-wrap{max-width:1000px;margin:auto;padding:14px}.demo-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0}.demo-head a{color:#ffe28b;text-decoration:none}.demo-title{font:clamp(13px,2.5vw,20px)/1.6 'Press Start 2P',monospace;color:#ffe28b;margin:14px 0}.demo-sub{color:#d5d0e3;font-size:14px;line-height:1.5}.game-shell{max-width:none;margin:12px 0}.game-world{display:block!important}.game-map{display:none}.demo-panel{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;margin:12px 0;padding:12px;background:#22233d;border:2px solid #77759b}.demo-panel h2{font:10px/1.7 'Press Start 2P',monospace;margin:0 0 6px}.demo-panel p{margin:0;font-size:13px;color:#e0d9eb}.demo-panel .btn{white-space:nowrap}.demo-foot{text-align:center;color:#a9a2bb;font-size:11px;padding:20px 0}@media(max-width:560px){.demo-wrap{padding:9px}.demo-panel{grid-template-columns:1fr}.demo-panel .btn{width:100%}.tikk-live-top{font-size:8px}}
+*{box-sizing:border-box}body{margin:0;background:#111321;color:#fff4d4;font:14px system-ui,sans-serif}.wrap{max-width:980px;margin:auto;padding:14px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.top a{color:#ffe28b;text-decoration:none}.tag{font-size:11px;color:#c7c1d7;letter-spacing:.12em}.title{font-size:clamp(18px,4vw,28px);color:#ffe28b;margin:14px 0 5px}.desc{color:#d3cde0;line-height:1.5;margin:0 0 14px}.hud{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.hud span{background:#252842;border:2px solid #5e6080;padding:8px 10px;font-size:12px}.frame{border:4px solid #4d4d69;background:#243d34;box-shadow:6px 6px #080910}.canvasbox{position:relative}.canvasbox canvas{display:block;width:100%;height:auto;image-rendering:pixelated;touch-action:none}.bubble{position:absolute;left:10px;right:10px;bottom:10px;background:#19182ded;border:2px solid #ffe28b;padding:10px 12px;line-height:1.5;pointer-events:none;display:none}.bubble b{display:block;color:#ffe28b;margin-bottom:3px}.controls{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;margin-top:12px}.pad{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,44px);gap:5px;justify-content:center}.pad button,.action{border:2px solid #090a11;background:#f5dfa3;color:#211b2d;font-weight:900;font-size:17px;box-shadow:0 3px #090a11;touch-action:none}.pad button:active,.action:active{transform:translateY(3px);box-shadow:none}.pad [data-dir=up]{grid-column:2}.pad [data-dir=left]{grid-column:1;grid-row:2}.pad [data-dir=down]{grid-column:2;grid-row:2}.pad [data-dir=right]{grid-column:3;grid-row:2}.action{height:93px;padding:0 20px;background:#ffcf55;font-size:12px}.help{text-align:center;color:#bdb7cd;font-size:12px;margin:12px 0}.foot{text-align:center;color:#8f8aa3;font-size:11px;margin:18px 0}@media(min-width:760px){.controls{grid-template-columns:1fr}.pad{display:none}.action{height:auto;padding:12px 22px;justify-self:end}}@media(max-width:480px){.wrap{padding:10px}.controls{grid-template-columns:1fr auto}.action{height:93px;padding:0 12px}}
 </style>
 </head>
-<body>
-<main class="demo-wrap">
-<header class="demo-head"><a href="https://tikk.cl/">← TIKK</a><span class="header-note">MODO EXPLORACIÓN · DEMO</span></header>
-<div class="eyebrow">SIN FORMULARIOS · SIN REGISTRO · ENTRA Y JUEGA</div>
-<h1 class="demo-title">TIKK AVENTURA: MUNDO ABIERTO</h1>
-<p class="demo-sub">Explora libremente. El mundo se genera a medida que avanzas: barrios, ciudades, bosques, desiertos, zonas industriales y caminos. Usa WASD o las flechas; en celular, usa la cruceta.</p>
-<section class="game-shell">
-<div class="game-hud">
-<div><small>INVENTARIO</small><strong id="gameInventory">0 / 3 ✦</strong></div>
-<div><small>PROGRESO</small><strong id="gameProgress">0%</strong></div>
-<div><small>PUNTOS</small><strong id="gameScore">✦ 0</strong></div>
-</div>
-<div id="gameScene" hidden></div>
-<div class="game-world" id="gameWorld">
-<div class="demo-panel"><div><h2 id="gameLocationTitle">CAMPAMENTO</h2><p id="gameObjective">MISIÓN: explora el mundo</p></div><button class="btn yellow" id="gameAction" onclick="interactTikkGame()">INTERACTUAR</button></div>
-<div class="game-event" id="gameEvent"><b>BIENVENIDO AL MUNDO ABIERTO</b><p>Camina, descubre personajes y explora todo lo que aparece en pantalla. Acércate a un lugar y pulsa A o E para interactuar.</p></div>
-<div class="game-map" id="gameMap"></div>
-</div>
-</section>
-<p class="demo-foot">Tikk Aventura · Prototipo jugable 2D 8-bit · Mundo procedural infinito</p>
+<body><main class="wrap">
+<header class="top"><a href="https://tikk.cl/">← TIKK</a><span class="tag">DEMO ABIERTA · SIN REGISTRO</span></header>
+<h1 class="title">TIKK AVENTURA: MUNDO ABIERTO</h1>
+<p class="desc">Camina libremente por un mundo 8-bit que se genera mientras avanzas. Descubre ciudades, bosques, desiertos, lagos, caminos y habitantes.</p>
+<div class="hud"><span id="coords">POSICIÓN 0, 0</span><span id="biome">PRADERA</span><span id="score">OBJETOS 0</span></div>
+<div class="frame"><div class="canvasbox"><canvas id="world" width="768" height="384" aria-label="Videojuego de mundo abierto 8-bit"></canvas><div class="bubble" id="bubble"></div></div></div>
+<div class="controls"><div class="pad"><button data-dir="up">▲</button><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div><button class="action" id="act">A<br>INTERACTUAR</button></div>
+<p class="help">PC: WASD / flechas para moverte · E o espacio para interactuar. Móvil: usa la cruceta y el botón A.</p>
+<p class="foot">Mundo procedural 2D · Explora tan lejos como quieras</p>
 </main>
-<script src="../app.js"></script>
-<script src="../adventure-engine.js"></script>
 <script>
-window.lastGiftPayload={type:'aventura',data:{title:'Mundo abierto',to:'Explorador',from:'Tikk',mission:'Explora este mundo sin límites. Encuentra lugares, conversa con sus habitantes y descubre sus secretos.',quiz:'¿Te atreves a seguir explorando?',correct:'Sí',wrong1:'No',wrong2:'Quizás',surprise:'El verdadero regalo es todo lo que todavía queda por descubrir.',choice1:'Seguir explorando',choice2:'Volver al campamento',choice1result:'El mundo sigue creciendo a cada paso.',choice2result:'Siempre puedes comenzar otra aventura.',ending:'La aventura continúa más allá del horizonte.',letter:'Gracias por explorar este mundo de Tikk.'}};
-window.addEventListener('DOMContentLoaded',()=>{window.tikkGameState={room:0,items:[],done:{},score:0,answers:[],choice:null,surpriseSeen:false};startTikkGame();});
+(()=>{
+const canvas=document.getElementById('world'),ctx=canvas.getContext('2d');
+if(!ctx){document.querySelector('.desc').textContent='Tu navegador no pudo iniciar el motor gráfico. Prueba abrir este enlace en Safari o Chrome actualizado.';return;}
+const TILE=16, W=48,H=24;let px=24,py=12,keys={},items=0,last=0,frame=0,bubbleUntil=0;
+const hash=(x,y)=>{let h=Math.imul(x|0,374761393)^Math.imul(y|0,668265263);h=Math.imul(h^(h>>>13),1274126177);return(h^(h>>>16))>>>0};
+const rand=(x,y,s=0)=>hash(x+s*1013,y-s*7919)/4294967295;
+const region=(x,y)=>{let v=hash(Math.floor(x/128),Math.floor(y/128))%100;return v<23?'CIUDAD':v<39?'BOSQUE':v<52?'DESIERTO':v<64?'LAGOS':v<76?'INDUSTRIAL':v<88?'SUBURBIOS':'CAMPO'};
+const road=(x,y)=>{let lx=((x%64)+64)%64,ly=((y%64)+64)%64,s=hash(Math.floor(x/64),Math.floor(y/64));return lx===8+s%8||ly===8+(s>>>8)%8||(region(x,y)==='CIUDAD'&&(lx%16<2||ly%16<2))};
+const building=(x,y)=>{let r=region(x,y);if(!['CIUDAD','INDUSTRIAL','SUBURBIOS'].includes(r)||road(x,y))return false;let a=((x%64)+64)%64%16,b=((y%64)+64)%64%16;return a>=3&&a<=12&&b>=3&&b<=12&&rand(Math.floor(x/4),Math.floor(y/4),17)>.18};
+const water=(x,y)=>region(x,y)==='LAGOS'&&rand(Math.floor(x/3),Math.floor(y/3),4)>.35;
+const tree=(x,y)=>['BOSQUE','CAMPO'].includes(region(x,y))&&rand(x,y)>.91&&!water(x,y)&&!road(x,y)&&!building(x,y);
+function tile(x,y){let r=region(x,y),base={CIUDAD:'#85877d',BOSQUE:'#4b9855',DESIERTO:'#c8a66a',LAGOS:'#4a8d9c',INDUSTRIAL:'#77747a',SUBURBIOS:'#73956a',CAMPO:'#6da85e'}[r];ctx.fillStyle=base;ctx.fillRect(x*TILE,y*TILE,TILE,TILE);if(road(x,y)){ctx.fillStyle='#b7a88c';ctx.fillRect(x*TILE,y*TILE,TILE,TILE);if((x+y)%5===0){ctx.fillStyle='#e5d3a4';ctx.fillRect(x*TILE+6,y*TILE+7,4,2)}}else if(water(x,y)){ctx.fillStyle='#63b8d1';ctx.fillRect(x*TILE,y*TILE,TILE,TILE);ctx.fillStyle='#9be0e6';ctx.fillRect(x*TILE+3,y*TILE+5,7,2)}else if(building(x,y)){ctx.fillStyle=r==='INDUSTRIAL'?'#6d6470':'#bd9c83';ctx.fillRect(x*TILE+1,y*TILE+1,14,14);ctx.fillStyle='#475a70';ctx.fillRect(x*TILE+3,y*TILE+3,4,4);ctx.fillRect(x*TILE+9,y*TILE+3,4,4);ctx.fillStyle='#59423a';ctx.fillRect(x*TILE+6,y*TILE+9,4,6)}else if(tree(x,y)){ctx.fillStyle='#68462f';ctx.fillRect(x*TILE+7,y*TILE+9,3,7);ctx.fillStyle='#235b3e';ctx.fillRect(x*TILE+2,y*TILE+2,12,9);ctx.fillStyle='#52a45c';ctx.fillRect(x*TILE+4,y*TILE+1,6,6)}else if(rand(x,y,9)>.96){ctx.fillStyle='#d8df87';ctx.fillRect(x*TILE+4,y*TILE+5,3,3)}}
+function blocked(x,y){return water(Math.floor(x),Math.floor(y))||building(Math.floor(x),Math.floor(y))||tree(Math.floor(x),Math.floor(y))}
+function drawChar(x,y){let sx=x*TILE,sy=y*TILE;ctx.fillStyle='#252039';ctx.fillRect(sx+4,sy+7,8,8);ctx.fillStyle='#ff4b78';ctx.fillRect(sx+3,sy+5,10,7);ctx.fillStyle='#ffd34e';ctx.fillRect(sx+4,sy+2,8,4);ctx.fillStyle='#f4c99b';ctx.fillRect(sx+5,sy+6,6,4);ctx.fillStyle='#252039';ctx.fillRect(sx+6,sy+7,1,1);ctx.fillRect(sx+10,sy+7,1,1)}
+function draw(){let ox=Math.floor(px-W/2),oy=Math.floor(py-H/2);ctx.clearRect(0,0,canvas.width,canvas.height);for(let y=0;y<H;y++)for(let x=0;x<W;x++)tile(x+ox,y+oy);
+const cx=Math.floor(px/32),cy=Math.floor(py/32);for(let yy=cy-1;yy<=cy+1;yy++)for(let xx=cx-1;xx<=cx+1;xx++){let seed=hash(xx,yy),vx=xx*32+(seed>>>4)%28+2,vy=yy*32+(seed>>>12)%28+2;if(road(vx,vy)){ctx.fillStyle=['#d94e54','#e9c84c','#4c86c9'][seed%3];ctx.fillRect((vx-ox)*TILE+4,(vy-oy)*TILE+4,9,12)}}
+drawChar(px-ox,py-oy);ctx.fillStyle='#1b1b2dcc';ctx.fillRect(8,8,220,28);ctx.fillStyle='#ffe28b';ctx.font='bold 12px monospace';ctx.fillText('TIKK OPEN WORLD  ·  '+region(px,py),16,27);
+document.getElementById('coords').textContent='POSICIÓN '+Math.floor(px)+', '+Math.floor(py);document.getElementById('biome').textContent=region(px,py);document.getElementById('score').textContent='OBJETOS '+items;
+}
+function interact(){let r=region(px,py),x=Math.floor(px),y=Math.floor(py);let near=null;for(let yy=y-2;yy<=y+2;yy++)for(let xx=x-2;xx<=x+2;xx++)if(rand(xx,yy,31)>.998&&Math.hypot(xx-px,yy-py)<2)near={xx,yy};const b=document.getElementById('bubble');if(near){items++;b.innerHTML='<b>✦ OBJETO ENCONTRADO</b>Encontraste un recuerdo escondido. +1 objeto.';}else if(r==='CIUDAD'||r==='SUBURBIOS'){b.innerHTML='<b>🏙️ VIDA URBANA</b>Las calles siguen más allá del horizonte. Explora los barrios y sus edificios.';}else if(r==='BOSQUE'){b.innerHTML='<b>🌲 BOSQUE SUSURRANTE</b>Entre los árboles puede haber secretos. Sigue caminando.';}else if(r==='DESIERTO'){b.innerHTML='<b>☀️ TIERRAS ÁRIDAS</b>El paisaje cambia por completo al cruzar de región.';}else{b.innerHTML='<b>🌎 MUNDO ABIERTO</b>El mundo se genera alrededor de ti. No hay una pantalla final ni un mapa cerrado.';}b.style.display='block';bubbleUntil=performance.now()+4000;draw()}
+function loop(t){let dt=Math.min(.05,(t-last)/1000||0);last=t;frame+=dt;let dx=(keys.right?1:0)-(keys.left?1:0),dy=(keys.down?1:0)-(keys.up?1:0);if(dx||dy){let n=dx&&dy?.7071:1,s=5.5*dt,nx=px+dx*s*n,ny=py+dy*s*n;if(!blocked(nx,py))px=nx;if(!blocked(px,ny))py=ny;draw()}if(bubbleUntil&&t>bubbleUntil){document.getElementById('bubble').style.display='none';bubbleUntil=0}requestAnimationFrame(loop)}
+const map={ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down',ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right'};
+addEventListener('keydown',e=>{if(map[e.key]){keys[map[e.key]]=true;e.preventDefault()}if(['e','E',' ','Enter'].includes(e.key)){e.preventDefault();interact()}});
+addEventListener('keyup',e=>{if(map[e.key])keys[map[e.key]]=false});
+document.querySelectorAll('[data-dir]').forEach(btn=>{let dir=btn.dataset.dir;btn.addEventListener('pointerdown',e=>{e.preventDefault();keys[dir]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>btn.addEventListener(ev,e=>{e.preventDefault();keys[dir]=false}))});
+document.getElementById('act').addEventListener('click',interact);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)keys={}});
+draw();requestAnimationFrame(loop);
+})();
 </script>
-</body>
-</html>
+</body></html>
