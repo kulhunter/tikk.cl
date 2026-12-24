@@ -9,7 +9,7 @@
     { x: 19, y: 8, color: '#a88be0', icon: '🐉' },
     { x: 21, y: 5, color: '#f2d66b', icon: '🚪' }
   ];
-  const tile = 24, cols = 24, rows = 12;
+  const tile = 24, cols = 24, rows = 12;\n  const roomIds = ['plaza','forest','lake','ruins','guardian','portal'];
   let canvas, ctx, player = { x: 3, y: 8 }, keys = {}, last = 0, frame = 0, mounted = false;
   const blocked = (x, y) => {
     if (x < 0 || y < 0 || x >= cols || y >= rows) return true;
@@ -103,11 +103,11 @@
     // Area markers
     rooms.forEach((r,i)=>{
       const locked = !canVisit(i), active = state().room===i;
-      ctx.globalAlpha = locked?.45:1;
+      ctx.globalAlpha = locked ? .45 : 1;
       ctx.fillStyle = active?'#fff1a4':r.color; ctx.fillRect(r.x-.58,r.y-.58,1.16,1.16);
       ctx.strokeStyle='#30243a';ctx.lineWidth=.09;ctx.strokeRect(r.x-.58,r.y-.58,1.16,1.16);
       ctx.font='0.72px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#21172b';ctx.fillText(['⌂','✦','≈','▦','♜','◇'][i],r.x,r.y);
-      if(state().done?.[window.TIKK_GAME_ROOMS?.[i]?.id]){ctx.fillStyle='#fff';ctx.fillRect(r.x+.34,r.y-.7,.34,.34);ctx.fillStyle='#1c5938';ctx.font='.28px sans-serif';ctx.fillText('✓',r.x+.51,r.y-.53);}
+      if(state().done?.[roomIds[i]]){ctx.fillStyle='#fff';ctx.fillRect(r.x+.34,r.y-.7,.34,.34);ctx.fillStyle='#1c5938';ctx.font='.28px sans-serif';ctx.fillText('✓',r.x+.51,r.y-.53);}
       ctx.globalAlpha=1;
     });
     // Player shadow + sprite
