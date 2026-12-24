@@ -36,3 +36,18 @@ footer{border-top:2px solid var(--line);padding:24px 0 36px;color:#b9adc5;font-s
 .card-link{font-weight:800;color:#a52b52;font-size:13px;margin-top:auto}
 .price{display:block;font:clamp(17px,2vw,24px)/1.5 'Press Start 2P',monospace;color:#a52b52;margin:12px 0}
 @media(max-width:700px){.header-nav{margin-left:0;gap:12px}.header-nav a{font-size:12px}}
+
+/* Tikk Aventura: narrative game interface */
+.avatar-pair{display:flex;justify-content:center;align-items:center;gap:18px;margin:14px auto 20px}
+.avatar-pair span{display:grid;place-items:center;width:76px;height:76px;background:#f5e7ca;border:3px solid #30243a;box-shadow:4px 4px 0 #c7b999;font-size:38px;line-height:1}
+.memory-preview{margin:16px 0;padding:12px;text-align:left;background:#f4e8d0;border:2px dashed #a52b52}
+.memory-preview p{margin:6px 0;font-size:13px}
+.adventure-stage{text-align:center}
+.adventure-stage h1,.adventure-stage h2{font:clamp(17px,3vw,25px)/1.55 'Press Start 2P',monospace;color:#342538;margin:15px 0}
+.adventure-stage .invite-details{text-align:left}
+.adventure-progress{margin:18px 0 0;text-align:center;font:9px/1.8 'Press Start 2P',monospace;color:#a52b52}
+.adventure-options{display:grid;gap:10px;margin:18px 0}
+.adventure-options .btn{width:100%;white-space:normal}
+.adventure-stage textarea{display:block;width:100%;min-height:110px;margin:14px 0;padding:12px;border:2px solid #30243a;background:#fff;font:inherit}
+.adventure-preview .avatar-pair span{width:54px;height:54px;font-size:28px}
+@media(max-width:520px){.avatar-pair span{width:64px;height:64px;font-size:32px}.adventure-stage h1,.adventure-stage h2{font-size:16px}}
