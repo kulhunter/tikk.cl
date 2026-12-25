@@ -40,3 +40,11 @@ El Worker está desplegado en Cloudflare y el cliente usa su URL por defecto. La
 - Los parámetros y experiencias se guardan dentro del estado persistente del NPC en Durable Objects.
 - La red no genera lenguaje natural ni equivale a un LLM. La personalidad, memoria episódica, relaciones, planes y reglas del mundo aportan el contexto narrativo; la política neuronal adapta preferencias y decisiones.
 - El motor conserva una capa heurística de seguridad y necesidades, de modo que el NPC sigue funcionando incluso si el aprendizaje no está disponible.
+
+## Mundo vivo sin jugadores
+
+- El Worker ejecuta un Cron Trigger cada minuto y despierta el Durable Object aunque no haya visitas a la web ni jugadores conectados.
+- La simulación se inicializa desde ese proceso programado; no requiere que un jugador visite primero Tikk.
+- Las peticiones de jugadores a `/api/world` y `/api/world/events` son de solo lectura: no adelantan el reloj ni provocan decisiones de NPC.
+- Cada ciclo autónomo persiste el estado, los recuerdos, las relaciones, los recursos y el aprendizaje neuronal. Se registran `autonomousRuns`, `autonomousMinutes` y `lastAutonomousTickAt` para auditar que el mundo progresa sin visitas.
+- El límite de recuperación por ciclo sigue siendo 60 minutos; el cron de cada minuto mantiene el mundo al día. Si el proveedor pausa o falla, el siguiente ciclo recupera gradualmente el tiempo pendiente.

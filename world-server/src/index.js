@@ -99,11 +99,23 @@ class WorldDurableObject{
     return state;
   }
   async fetch(request){
-    const state=this.load();
-    const world=advance(await state,Date.now());
-    await this.ctx.storage.put("world",world);
-    await this.ctx.storage.setAlarm(Date.now()+MINUTE_MS);
     const url=new URL(request.url);
+    const world=await this.load();
+    if(request.method==="POST"&&url.pathname==="/internal/tick"){
+      const before=world.stats.simulatedMinutes||0;
+      advance(world,Date.now());
+      const elapsed=(world.stats.simulatedMinutes||0)-before;
+      world.stats.autonomousRuns=(world.stats.autonomousRuns||0)+1;
+      world.stats.autonomousMinutes=(world.stats.autonomousMinutes||0)+elapsed;
+      world.stats.lastAutonomousTickAt=Date.now();
+      world.stats.playerVisits=world.stats.playerVisits||0;
+      await this.ctx.storage.put("world",world);
+      return Response.json({ok:true,day:world.day,minute:world.minute,simulatedMinutes:elapsed,autonomousRuns:world.stats.autonomousRuns});
+    }
+    if(request.method!=="GET")return new Response("Method not allowed",{status:405});
+    // Player requests are read-only: entering the game never advances the simulation.
+    world.stats.playerVisits=(world.stats.playerVisits||0)+1;
+    await this.ctx.storage.put("world",world);
     const body=url.pathname.endsWith("/events")?{day:world.day,minute:world.minute,events:world.events.slice(-20)}:world;
     return Response.json(body,{headers:headers(request.headers.get("Origin")||"https://tikk.cl")});
   }
@@ -113,8 +125,12 @@ class WorldDurableObject{
     await this.ctx.storage.setAlarm(Date.now()+MINUTE_MS);
   }
 }
-export {WorldDurableObject};
+export {WorldDurableObject,advance,createWorld};
 export default {
+  async scheduled(controller,env,ctx){
+    const id=env.WORLD.idFromName(WORLD_KEY);
+    ctx.waitUntil(env.WORLD.get(id).fetch("https://world.internal/internal/tick",{method:"POST"}));
+  },
   async fetch(request,env){
     const url=new URL(request.url);
     const origin=request.headers.get("Origin")||"https://tikk.cl";
