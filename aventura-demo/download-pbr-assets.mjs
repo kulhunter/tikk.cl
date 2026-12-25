@@ -29,5 +29,10 @@ for (const [id, url] of packs) {
   rmSync(zipPath, { force: true });
   console.log('[PBR] installed ' + id + ' maps from ambientCG');
 }
+const hdriUrl = 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/urban_street_01_1k.hdr';
+const hdriResponse = await fetch(hdriUrl, { redirect: 'follow' });
+if (!hdriResponse.ok) throw new Error('Poly Haven HDRI download failed with HTTP ' + hdriResponse.status);
+writeFileSync(join(output, 'urban_street_01_1k.hdr'), Buffer.from(await hdriResponse.arrayBuffer()));
+manifest.push({ id: 'urban_street_01', source: hdriUrl, license: 'CC0-1.0', maps: ['urban_street_01_1k.hdr'] });
 writeFileSync(join(output, 'manifest.json'), JSON.stringify({ license: 'CC0-1.0', source: 'ambientCG', assets: manifest }, null, 2) + '\n');
 console.log('[PBR] all four CC0 material sets ready in public/tikk-assets/pbr');
