@@ -22,6 +22,7 @@ export function perceiveWorld(npc,state,radius=52){
   return {radius,locations,people,observedAt:state.minute};
 }
 export function worldActionOptions(npc,state,perception=perceiveWorld(npc,state)){
+  npc.needs=npc.needs||{food:npc.hunger??20,thirst:20,rest:100-(npc.energy??70),belonging:35,curiosity:35};
   const options=[];
   for(const seen of perception.locations){
     const location=state.locations.find(item=>item.id===seen.id);

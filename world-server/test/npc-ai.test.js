@@ -98,7 +98,6 @@ test("un NPC sediento elige un pozo que realmente tiene agua",()=>{
 });
 test("las acciones consumen recursos y cambian el estado del mundo",()=>{
   const npc=resident({x:0,z:0}),state={minute:100,npcs:[npc]};
-  const action=worldActionOptions(npc,state).find(x=>x.id==="gather_wood");
   npc.job="CARPINTERO";const woodAction=worldActionOptions(npc,state).find(x=>x.id==="gather_wood");
   assert.ok(woodAction);
   npc.x=24;npc.z=12;
@@ -109,7 +108,7 @@ test("las acciones consumen recursos y cambian el estado del mundo",()=>{
   assert.equal(npc.inventory.wood,8);
 });
 test("el NPC se desplaza hacia un recurso percibido antes de usarlo",()=>{
-  const npc=resident({x:0,z:0,job:"CARPINTERO"}),state={minute:600,day:1,seed:42,npcs:[npc]};
+  const npc=resident({x:0,z:0,job:"CARPINTERO"}),state={minute:23*60,day:1,seed:42,npcs:[npc]};
   tickNPC(npc,0,state);
   assert.ok(npc.goal==="gather_wood"||npc.goal==="work");
   assert.ok(Number.isFinite(npc.x)&&Number.isFinite(npc.z));
