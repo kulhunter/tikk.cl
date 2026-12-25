@@ -1,6 +1,6 @@
 import {getOpenMap} from "./open-map.js";
 import {tickNPC} from "./npc-ai.js";
-import {ensureWorldLocations} from "./npc-world.js";
+import {ensureWorldLocations,regenerateWorldResources} from "./npc-world.js";
 const WORLD_KEY = "tikk-main-world";
 const DAY = 1440;
 const MINUTE_MS = 60_000;
@@ -31,6 +31,7 @@ function stepMinute(state){
   state.day=Math.floor(state.minute/DAY)+1;
   const minuteOfDay=state.minute%DAY,hour=Math.floor(minuteOfDay/60);
   for(let i=0;i<state.npcs.length;i++)tickNPC(state.npcs[i],i,state);
+  if(state.minute%60===0)regenerateWorldResources(state);
   if(minuteOfDay===8*60)addEvent(state,"El pueblo despierta: comienzan los oficios y el comercio.");
   if(minuteOfDay===12*60)addEvent(state,"La comunidad se reúne para compartir el almuerzo.");
   if(minuteOfDay===18*60)addEvent(state,"Termina la jornada. Los habitantes vuelven a sus hogares.");
@@ -113,9 +114,7 @@ class WorldDurableObject{
       return Response.json({ok:true,day:world.day,minute:world.minute,simulatedMinutes:elapsed,autonomousRuns:world.stats.autonomousRuns});
     }
     if(request.method!=="GET")return new Response("Method not allowed",{status:405});
-    // Player requests are read-only: entering the game never advances the simulation.
-    world.stats.playerVisits=(world.stats.playerVisits||0)+1;
-    await this.ctx.storage.put("world",world);
+    // Player requests are strictly read-only; visits never mutate or advance the world.
     const body=url.pathname.endsWith("/events")?{day:world.day,minute:world.minute,events:world.events.slice(-20)}:world;
     return Response.json(body,{headers:headers(request.headers.get("Origin")||"https://tikk.cl")});
   }
