@@ -1,0 +1,809 @@
+{
+  "schema": 1,
+  "world": "valle-tikk",
+  "seed": 240612,
+  "minute": 420,
+  "updatedAt": 1798242072611,
+  "day": 1,
+  "npcs": [
+    {
+      "id": "resident-1",
+      "name": "Amalia",
+      "job": "AGRICULTOR",
+      "x": -50.689098675662905,
+      "z": -51.203577254480585,
+      "homeX": -50.689098675662905,
+      "homeZ": -51.203577254480585,
+      "workX": -45.25329827220489,
+      "workZ": -59.86735989429694,
+      "energy": 81.55842295302041,
+      "hunger": 29.65618786859703,
+      "mood": 58.340183416926344,
+      "skills": {
+        "agriculture": 0.20042664753283063,
+        "craft": 0.2601504675951205,
+        "trade": 0.1681283939788417,
+        "nature": 0.13093522247647288,
+        "engineering": 0.32939180117784805,
+        "cooking": 0.15264683511402616
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "curioso"
+    },
+    {
+      "id": "resident-2",
+      "name": "Benjamín",
+      "job": "CARPINTERO",
+      "x": 52.884677259224624,
+      "z": -31.78480681422744,
+      "homeX": 52.884677259224624,
+      "homeZ": -31.78480681422744,
+      "workX": 46.368440702177686,
+      "workZ": -35.81727992832131,
+      "energy": 94.48428180289554,
+      "hunger": 11.908676238243626,
+      "mood": 66.55127863552218,
+      "skills": {
+        "agriculture": 0.2601504675951205,
+        "craft": 0.1681283939788417,
+        "trade": 0.13093522247647288,
+        "nature": 0.32939180117784805,
+        "engineering": 0.15264683511402616,
+        "cooking": 0.17928770691605464
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "prudente"
+    },
+    {
+      "id": "resident-3",
+      "name": "Camila",
+      "job": "COMERCIANTE",
+      "x": 38.10121231784606,
+      "z": -10.557760828071686,
+      "homeX": 38.10121231784606,
+      "homeZ": -10.557760828071686,
+      "workX": 42.86748583821288,
+      "workZ": -18.85234061136198,
+      "energy": 67.86301435736544,
+      "hunger": 16.60073064886982,
+      "mood": 58.265355723738985,
+      "skills": {
+        "agriculture": 0.1681283939788417,
+        "craft": 0.13093522247647288,
+        "trade": 0.32939180117784805,
+        "nature": 0.15264683511402616,
+        "engineering": 0.17928770691605464,
+        "cooking": 0.3267097413602075
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "sociable"
+    },
+    {
+      "id": "resident-4",
+      "name": "Diego",
+      "job": "GUARDABOSQUES",
+      "x": -34.424345653835765,
+      "z": -33.02594185993679,
+      "homeX": -34.424345653835765,
+      "homeZ": -33.02594185993679,
+      "workX": -42.803112840932585,
+      "workZ": -32.186141628349695,
+      "energy": 74.90109597330473,
+      "hunger": 11.865917556422279,
+      "mood": 80.80203730748083,
+      "skills": {
+        "agriculture": 0.13093522247647288,
+        "craft": 0.32939180117784805,
+        "trade": 0.15264683511402616,
+        "nature": 0.17928770691605464,
+        "engineering": 0.3267097413602075,
+        "cooking": 0.13065845168443826
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "trabajador"
+    },
+    {
+      "id": "resident-5",
+      "name": "Elena",
+      "job": "MECÁNICA",
+      "x": -31.762112424886343,
+      "z": 29.199175658682172,
+      "homeX": -31.762112424886343,
+      "homeZ": 29.199175658682172,
+      "workX": -29.890236959767115,
+      "workZ": 28.57641439525793,
+      "energy": 67.79887633463342,
+      "hunger": 24.74402131856047,
+      "mood": 87.57815065038812,
+      "skills": {
+        "agriculture": 0.32939180117784805,
+        "craft": 0.15264683511402616,
+        "trade": 0.17928770691605464,
+        "nature": 0.3267097413602075,
+        "engineering": 0.13065845168443826,
+        "cooking": 0.1511730366971281
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "curioso"
+    },
+    {
+      "id": "resident-6",
+      "name": "Felipe",
+      "job": "COCINERO",
+      "x": -13.021300811791166,
+      "z": 23.282820381755663,
+      "homeX": -13.021300811791166,
+      "homeZ": 23.282820381755663,
+      "workX": -21.685083451607518,
+      "workZ": 15.52528601175297,
+      "energy": 87.1160319778407,
+      "hunger": 28.616086085936075,
+      "mood": 57.69153914826259,
+      "skills": {
+        "agriculture": 0.15264683511402616,
+        "craft": 0.17928770691605464,
+        "trade": 0.3267097413602075,
+        "nature": 0.13065845168443826,
+        "engineering": 0.1511730366971281,
+        "cooking": 0.330006135029254
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "prudente"
+    },
+    {
+      "id": "resident-7",
+      "name": "Gabriela",
+      "job": "AGRICULTOR",
+      "x": -36.80203409441794,
+      "z": 33.66990054228108,
+      "homeX": -36.80203409441794,
+      "homeZ": 33.66990054228108,
+      "workX": -40.834507208511816,
+      "workZ": 41.61040758798141,
+      "energy": 92.92412912890411,
+      "hunger": 11.538022370435769,
+      "mood": 60.42879664698355,
+      "skills": {
+        "agriculture": 0.17928770691605464,
+        "craft": 0.3267097413602075,
+        "trade": 0.13065845168443826,
+        "nature": 0.1511730366971281,
+        "engineering": 0.330006135029254,
+        "cooking": 0.40969021369463066
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "sociable"
+    },
+    {
+      "id": "resident-8",
+      "name": "Hugo",
+      "job": "CARPINTERO",
+      "x": 41.508406511626305,
+      "z": 31.86612332632442,
+      "homeX": 41.508406511626305,
+      "homeZ": 31.86612332632442,
+      "workX": 33.21382672833601,
+      "workZ": 26.917186640416546,
+      "energy": 67.30703355565365,
+      "hunger": 13.102169512562028,
+      "mood": 84.90782370905109,
+      "skills": {
+        "agriculture": 0.3267097413602075,
+        "craft": 0.13065845168443826,
+        "trade": 0.1511730366971281,
+        "nature": 0.330006135029254,
+        "engineering": 0.40969021369463066,
+        "cooking": 0.22781574438042373
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "trabajador"
+    },
+    {
+      "id": "resident-9",
+      "name": "Isidora",
+      "job": "COMERCIANTE",
+      "x": -25.956588408666804,
+      "z": -27.236341815962536,
+      "homeX": -25.956588408666804,
+      "homeZ": -27.236341815962536,
+      "workX": -25.11678817707971,
+      "workZ": -36.06176561956801,
+      "energy": 69.65325426884304,
+      "hunger": 27.090184976600618,
+      "mood": 85.87921555640158,
+      "skills": {
+        "agriculture": 0.13065845168443826,
+        "craft": 0.1511730366971281,
+        "trade": 0.330006135029254,
+        "nature": 0.40969021369463066,
+        "engineering": 0.22781574438042373,
+        "cooking": 0.1823753067484068
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "curioso"
+    },
+    {
+      "id": "resident-10",
+      "name": "Joaquín",
+      "job": "GUARDABOSQUES",
+      "x": 15.611702494931333,
+      "z": -16.72821276395773,
+      "homeX": 15.611702494931333,
+      "homeZ": -16.72821276395773,
+      "workX": 14.98894123150709,
+      "workZ": -24.74880771263242,
+      "energy": 90.63527746490092,
+      "hunger": 27.645266032229472,
+      "mood": 64.38310887883024,
+      "skills": {
+        "agriculture": 0.1511730366971281,
+        "craft": 0.330006135029254,
+        "trade": 0.40969021369463066,
+        "nature": 0.22781574438042373,
+        "engineering": 0.1823753067484068,
+        "cooking": 0.39059796458822627
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "prudente"
+    },
+    {
+      "id": "resident-11",
+      "name": "Karen",
+      "job": "MECÁNICA",
+      "x": 54.309046834080725,
+      "z": -20.759449495412284,
+      "homeX": 54.309046834080725,
+      "homeZ": -20.759449495412284,
+      "workX": 46.55151246407803,
+      "workZ": -14.711671249641032,
+      "energy": 91.46789904834421,
+      "hunger": 15.36177650218871,
+      "mood": 71.3508878860974,
+      "skills": {
+        "agriculture": 0.330006135029254,
+        "craft": 0.40969021369463066,
+        "trade": 0.22781574438042373,
+        "nature": 0.1823753067484068,
+        "engineering": 0.39059796458822627,
+        "cooking": 0.3180219194660946
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "sociable"
+    },
+    {
+      "id": "resident-12",
+      "name": "Lucas",
+      "job": "COCINERO",
+      "x": -37.95010589597516,
+      "z": -46.95531015097055,
+      "homeX": -37.95010589597516,
+      "homeZ": -46.95531015097055,
+      "workX": -30.00959885027483,
+      "workZ": -46.0202563791583,
+      "energy": 73.04266475328306,
+      "hunger": 19.34336450634137,
+      "mood": 60.614979297531534,
+      "skills": {
+        "agriculture": 0.40969021369463066,
+        "craft": 0.22781574438042373,
+        "trade": 0.1823753067484068,
+        "nature": 0.39059796458822627,
+        "engineering": 0.3180219194660946,
+        "cooking": 0.41159018550803655
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "trabajador"
+    },
+    {
+      "id": "resident-13",
+      "name": "Martina",
+      "job": "AGRICULTOR",
+      "x": 42.83141749860519,
+      "z": -52.19653791217053,
+      "homeX": 42.83141749860519,
+      "homeZ": -52.19653791217053,
+      "workX": 37.88248081269732,
+      "workZ": -43.5059688304332,
+      "energy": 79.01504675951206,
+      "hunger": 13.208559598589446,
+      "mood": 56.27577595558851,
+      "skills": {
+        "agriculture": 0.22781574438042373,
+        "craft": 0.1823753067484068,
+        "trade": 0.39059796458822627,
+        "nature": 0.3180219194660946,
+        "engineering": 0.41159018550803655,
+        "cooking": 0.18109201411276404
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "curioso"
+    },
+    {
+      "id": "resident-14",
+      "name": "Nicolás",
+      "job": "CARPINTERO",
+      "x": -33.33353140119778,
+      "z": 21.904533628119275,
+      "homeX": -33.33353140119778,
+      "homeZ": 21.904533628119275,
+      "workX": -42.15895520480325,
+      "workZ": 14.622342242538537,
+      "energy": 69.81283939788418,
+      "hunger": 10.729014831764859,
+      "mood": 79.42904347074895,
+      "skills": {
+        "agriculture": 0.1823753067484068,
+        "craft": 0.39059796458822627,
+        "trade": 0.3180219194660946,
+        "nature": 0.41159018550803655,
+        "engineering": 0.18109201411276404,
+        "cooking": 0.41592199441881894
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "prudente"
+    },
+    {
+      "id": "resident-15",
+      "name": "Olivia",
+      "job": "COMERCIANTE",
+      "x": -29.202379205776936,
+      "z": 25.264080325203032,
+      "homeX": -29.202379205776936,
+      "homeZ": 25.264080325203032,
+      "workX": -37.22297415445163,
+      "workZ": 22.20473790918587,
+      "energy": 66.09352224764729,
+      "hunger": 23.95945341185654,
+      "mood": 58.80879742996972,
+      "skills": {
+        "agriculture": 0.39059796458822627,
+        "craft": 0.3180219194660946,
+        "trade": 0.41159018550803655,
+        "nature": 0.18109201411276404,
+        "engineering": 0.41592199441881894,
+        "cooking": 0.2674401783308573
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "sociable"
+    },
+    {
+      "id": "resident-16",
+      "name": "Pedro",
+      "job": "GUARDABOSQUES",
+      "x": 0.2545520931609324,
+      "z": 29.351386007469007,
+      "homeX": 0.2545520931609324,
+      "homeZ": 29.351386007469007,
+      "workX": 6.302330338932184,
+      "workZ": 22.030711808249055,
+      "energy": 85.93918011778482,
+      "hunger": 12.17645567426841,
+      "mood": 61.916899140206375,
+      "skills": {
+        "agriculture": 0.3180219194660946,
+        "craft": 0.41159018550803655,
+        "trade": 0.18109201411276404,
+        "nature": 0.41592199441881894,
+        "engineering": 0.2674401783308573,
+        "cooking": 0.2622313908679018
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "trabajador"
+    },
+    {
+      "id": "resident-17",
+      "name": "Renata",
+      "job": "MECÁNICA",
+      "x": -40.90474983116257,
+      "z": -2.2779258124711728,
+      "homeX": -40.90474983116257,
+      "homeZ": -2.2779258124711728,
+      "workX": -39.96969605935032,
+      "workZ": 1.991693374233252,
+      "energy": 68.26468351140262,
+      "hunger": 13.952513794403643,
+      "mood": 79.11613649202421,
+      "skills": {
+        "agriculture": 0.41159018550803655,
+        "craft": 0.18109201411276404,
+        "trade": 0.41592199441881894,
+        "nature": 0.2674401783308573,
+        "engineering": 0.2622313908679018,
+        "cooking": 0.37848716021480205
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "curioso"
+    },
+    {
+      "id": "resident-18",
+      "name": "Samuel",
+      "job": "COCINERO",
+      "x": 33.0541543471753,
+      "z": -14.864633176444245,
+      "homeX": 33.0541543471753,
+      "homeZ": -14.864633176444245,
+      "workX": 41.74472342891263,
+      "workZ": -7.110155699101778,
+      "energy": 70.92877069160546,
+      "hunger": 23.780649424013834,
+      "mood": 56.243486029851134,
+      "skills": {
+        "agriculture": 0.18109201411276404,
+        "craft": 0.41592199441881894,
+        "trade": 0.2674401783308573,
+        "nature": 0.2622313908679018,
+        "engineering": 0.37848716021480205,
+        "cooking": 0.3869073712702159
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "prudente"
+    },
+    {
+      "id": "resident-19",
+      "name": "Trinidad",
+      "job": "AGRICULTOR",
+      "x": -40.02022612956823,
+      "z": 39.406660128013854,
+      "homeX": -40.02022612956823,
+      "homeZ": 39.406660128013854,
+      "workX": -47.30241751514897,
+      "workZ": 31.790880261406045,
+      "energy": 85.67097413602075,
+      "hunger": 10.710563445629218,
+      "mood": 58.63685428133161,
+      "skills": {
+        "agriculture": 0.41592199441881894,
+        "craft": 0.2674401783308573,
+        "trade": 0.2622313908679018,
+        "nature": 0.37848716021480205,
+        "engineering": 0.3869073712702159,
+        "cooking": 0.17125798896217206
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "sociable"
+    },
+    {
+      "id": "resident-20",
+      "name": "Vicente",
+      "job": "CARPINTERO",
+      "x": 4.774704591784326,
+      "z": -8.483322338080805,
+      "homeX": 4.774704591784326,
+      "homeZ": -8.483322338080805,
+      "workX": 1.7153621757671633,
+      "workZ": -14.69136977677498,
+      "energy": 66.06584516844383,
+      "hunger": 12.078202446475206,
+      "mood": 79.50071575341298,
+      "skills": {
+        "agriculture": 0.2674401783308573,
+        "craft": 0.2622313908679018,
+        "trade": 0.37848716021480205,
+        "nature": 0.3869073712702159,
+        "engineering": 0.17125798896217206,
+        "cooking": 0.23904019148066644
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "trabajador"
+    },
+    {
+      "id": "resident-21",
+      "name": "Antonia",
+      "job": "COMERCIANTE",
+      "x": 46.75209473160843,
+      "z": 15.255301650672994,
+      "homeX": 46.75209473160843,
+      "homeZ": 15.255301650672994,
+      "workX": 39.43142053238848,
+      "workZ": 21.63646812961355,
+      "energy": 68.11730366971281,
+      "hunger": 24.000409001950267,
+      "mood": 88.79719159770691,
+      "skills": {
+        "agriculture": 0.2622313908679018,
+        "craft": 0.37848716021480205,
+        "trade": 0.3869073712702159,
+        "nature": 0.17125798896217206,
+        "engineering": 0.23904019148066644,
+        "cooking": 0.2130650853768608
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "curioso"
+    },
+    {
+      "id": "resident-22",
+      "name": "Bruno",
+      "job": "GUARDABOSQUES",
+      "x": 3.347463777369689,
+      "z": 27.47830621490215,
+      "homeX": 3.347463777369689,
+      "homeZ": 27.47830621490215,
+      "workX": 7.617082964074114,
+      "workZ": 34.35904564390867,
+      "energy": 86.0006135029254,
+      "hunger": 29.31268091297538,
+      "mood": 67.57850351104943,
+      "skills": {
+        "agriculture": 0.37848716021480205,
+        "craft": 0.3869073712702159,
+        "trade": 0.17125798896217206,
+        "nature": 0.23904019148066644,
+        "engineering": 0.2130650853768608,
+        "cooking": 0.41607979946212836
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "prudente"
+    },
+    {
+      "id": "resident-23",
+      "name": "Catalina",
+      "job": "MECÁNICA",
+      "x": 52.50830323377352,
+      "z": -27.7378584287916,
+      "homeX": 52.50830323377352,
+      "homeZ": -27.7378584287916,
+      "workX": 60.26278071111599,
+      "workZ": -31.91225957682176,
+      "energy": 93.96902136946306,
+      "hunger": 17.18771629202825,
+      "mood": 62.27711912064746,
+      "skills": {
+        "agriculture": 0.3869073712702159,
+        "craft": 0.17125798896217206,
+        "trade": 0.23904019148066644,
+        "nature": 0.2130650853768608,
+        "engineering": 0.41607979946212836,
+        "cooking": 0.3327101269347384
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "sociable"
+    },
+    {
+      "id": "resident-24",
+      "name": "Tomás",
+      "job": "COCINERO",
+      "x": 8.753269131703595,
+      "z": 25.014944819271314,
+      "homeX": 8.753269131703595,
+      "homeZ": 25.014944819271314,
+      "workX": 1.1374892650957866,
+      "workZ": 24.423972874978546,
+      "energy": 75.78157443804237,
+      "hunger": 14.15835378322712,
+      "mood": 86.56976253529307,
+      "skills": {
+        "agriculture": 0.17125798896217206,
+        "craft": 0.23904019148066644,
+        "trade": 0.2130650853768608,
+        "nature": 0.41607979946212836,
+        "engineering": 0.3327101269347384,
+        "cooking": 0.2089123422067874
+      },
+      "relationships": {},
+      "memories": [
+        "Llegó al valle para comenzar una nueva vida."
+      ],
+      "activity": "Descansando",
+      "lastActionMinute": 0,
+      "personality": "trabajador"
+    }
+  ],
+  "events": [
+    {
+      "minute": 420,
+      "day": 1,
+      "text": "Los primeros habitantes comienzan su jornada en el valle."
+    }
+  ],
+  "stats": {
+    "ticks": 0,
+    "simulatedMinutes": 0,
+    "githubRuns": 1,
+    "githubSimulatedMinutes": 0,
+    "lastGithubTickAt": 1798242072611,
+    "persistence": "github-actions-scheduled"
+  },
+  "version": 1,
+  "locations": [
+    {
+      "id": "well-central",
+      "name": "Pozo comunitario",
+      "kind": "well",
+      "x": 0,
+      "z": 0,
+      "stock": {
+        "water": 600
+      },
+      "capacity": {
+        "water": 600
+      }
+    },
+    {
+      "id": "farm-north",
+      "name": "Huerto comunitario",
+      "kind": "farm",
+      "x": -18,
+      "z": -8,
+      "stock": {
+        "food": 420
+      },
+      "capacity": {
+        "food": 420
+      }
+    },
+    {
+      "id": "forest-east",
+      "name": "Bosque del valle",
+      "kind": "forest",
+      "x": 24,
+      "z": 12,
+      "stock": {
+        "wood": 360
+      },
+      "capacity": {
+        "wood": 360
+      }
+    },
+    {
+      "id": "market-square",
+      "name": "Plaza de intercambio",
+      "kind": "market",
+      "x": 12,
+      "z": -16,
+      "stock": {
+        "food": 160,
+        "water": 160,
+        "wood": 80
+      },
+      "capacity": {
+        "food": 160,
+        "water": 160,
+        "wood": 80
+      }
+    },
+    {
+      "id": "workshop-east",
+      "name": "Taller comunal",
+      "kind": "workshop",
+      "x": 28,
+      "z": -8,
+      "stock": {
+        "tools": 24
+      },
+      "capacity": {
+        "tools": 24
+      }
+    },
+    {
+      "id": "community-shelter",
+      "name": "Refugio comunitario",
+      "kind": "project",
+      "x": 8,
+      "z": 8,
+      "stock": {
+        "wood": 0,
+        "tools": 0
+      },
+      "capacity": {
+        "wood": 48,
+        "tools": 16
+      },
+      "completed": false
+    }
+  ]
+}
