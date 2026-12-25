@@ -110,17 +110,20 @@ function addMesh(group,geo,material,x,y,z,sx=1,sy=1,sz=1,rot=0){const m=new THRE
 function makeChunk(cx,cz){
  const key=cx+','+cz;if(chunkMap.has(key))return;
  const group=new THREE.Group();group.position.set(cx*chunkSize,0,cz*chunkSize);worldGroup.add(group);
- const seg=24,verts=[],colors=[],indices=[];
+ const seg=32,verts=[],colors=[],indices=[];
  for(let iz=0;iz<=seg;iz++)for(let ix=0;ix<=seg;ix++){const x=ix/seg*chunkSize,z=iz/seg*chunkSize,wx=cx*chunkSize+x,wz=cz*chunkSize+z,y=heightAt(wx,wz);verts.push(x,y,z);const col=terrainColor(wx,wz,biomeAt(wx,wz));colors.push(col.r,col.g,col.b)}
  for(let z=0;z<seg;z++)for(let x=0;x<seg;x++){const a=z*(seg+1)+x,b=a+1,c=a+seg+1,d=c+1;indices.push(a,c,b,b,c,d)}
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setIndex(indices);geo.computeVertexNormals();
  const ground=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,map:groundTexture,roughness:1}));ground.receiveShadow=true;group.add(ground);
  const seedX=cx*17+cz*31;
+ // Fine meadow vegetation adds scale cues without creating thousands of individual draw calls.
+ const grassGeo=new THREE.ConeGeometry(.075,.48,5);
  // Scatter trees and rocks with deterministic placement; clearings remain around roads and buildings.
- const trunks=[],canopiesA=[],canopiesB=[],leafClusters=[],rocks=[];
+ const trunks=[],canopiesA=[],canopiesB=[],leafClusters=[],rocks=[],grassTufts=[];
  for(let i=0;i<58;i++){const x=seeded(cx*91+i,cz*77,2)*chunkSize,z=seeded(cx*33+i,cz*113,5)*chunkSize,wx=cx*chunkSize+x,wz=cz*chunkSize+z,b=biomeAt(wx,wz);if(b==='PUEBLO'||b==='MONTAÑA'&&seeded(i,cx,4)>.45)continue;const roadDist=Math.abs((wx+noise(wx*.01,wz*.01)*12)%78);if(roadDist<4)continue;const y=heightAt(wx,wz),scale=.72+seeded(i,cx,8)*.85;if(b==='BOSQUE'||b==='VALLE'||b==='RIBERA'||seeded(i,cz,9)>.65){const leaf=seeded(i,cx,12)>.5?canopiesA:canopiesB;trunks.push({x,y:y+1.35*scale,z,sx:.72*scale,sy:scale,sz:.72*scale});leaf.push({x,y:y+3.1*scale,z,sx:scale*.86,sy:scale*1.05,sz:scale*.86,rot:seeded(i,cz)*6.28});for(let k=0;k<4;k++){const a=k*Math.PI*.5+seeded(i,k,22)*.7,r=.48*scale;leafClusters.push({x:x+Math.cos(a)*r,y:y+(3.05+seeded(i,k,23)*.8)*scale,z:z+Math.sin(a)*r,sx:.58*scale,sy:.55*scale,sz:.58*scale,rot:seeded(k,i,24)*6.28})}}else if(b==='MONTAÑA'||seeded(i,cz,13)>.78){rocks.push({x,y:y+.45,z,sx:.6+scale*.4,sy:.45+scale*.55,sz:.65+scale*.4,rot:seeded(i,cx)*6})}}
+ for(let i=0;i<145;i++){const gx=seeded(cx*151+i,cz*97,71)*chunkSize,gz=seeded(cx*73+i,cz*167,72)*chunkSize,wx=cx*chunkSize+gx,wz=cz*chunkSize+gz,biome=biomeAt(wx,wz),roadGap=Math.abs((wx+noise(wx*.01,wz*.01)*12)%78);if(biome==='PUEBLO'||biome==='MONTAÑA'||roadGap<4.8)continue;const gy=heightAt(wx,wz),sc=.65+seeded(i,cx,73)*.9;grassTufts.push({x:gx,y:gy+.22*sc,z:gz,sx:sc,sy:sc,sz:sc,rot:seeded(i,cz,74)*6.28});}
  function addInstances(geometry,material,list){if(!list.length)return;const mesh=new THREE.InstancedMesh(geometry,material,list.length);mesh.castShadow=true;mesh.receiveShadow=true;list.forEach((o,i)=>{dummy.position.set(o.x,o.y,o.z);dummy.rotation.set(0,o.rot||0,0);dummy.scale.set(o.sx,o.sy,o.sz);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix)});mesh.instanceMatrix.needsUpdate=true;group.add(mesh)}
- addInstances(treeGeo,mats.bark,trunks);addInstances(crownGeo,mats.leaf,canopiesA);addInstances(crownGeo,mats.leaf2,canopiesB);addInstances(roundGeo,mats.leaf,leafClusters);addInstances(rockGeo,mats.rock,rocks);
+ addInstances(treeGeo,mats.bark,trunks);addInstances(crownGeo,mats.leaf,canopiesA);addInstances(crownGeo,mats.leaf2,canopiesB);addInstances(roundGeo,mats.leaf,leafClusters);addInstances(rockGeo,mats.rock,rocks);addInstances(grassGeo,mats.grass2,grassTufts);
  // A winding dirt road crosses each generated region.
  const roadZ=chunkSize*(.24+seeded(cx,cz,24)*.52),road=new THREE.Mesh(new THREE.PlaneGeometry(chunkSize,5.2),mats.road);road.rotation.x=-Math.PI/2;road.position.set(chunkSize/2,heightAt(cx*chunkSize+chunkSize/2,cz*chunkSize+roadZ)+.06,roadZ);road.receiveShadow=true;group.add(road);
  // Small homesteads appear in settlement regions.
