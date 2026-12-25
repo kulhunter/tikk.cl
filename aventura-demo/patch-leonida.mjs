@@ -49,7 +49,7 @@ const edits = [
     replacements: [
       [
         "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });",
-        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ !== undefined, null, { timeout: 60000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n    }",
+        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ !== 'loading', null, { timeout: 60000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n    }",
       ],
     ],
   },
@@ -67,9 +67,15 @@ if (!mainSource.includes("import { installTikkRealisticCharacters }")) {
   );
 }
 if (!mainSource.includes('void installTikkRealisticCharacters(game)')) {
-  mainSource = mainSource.replace('  await game.start();', '  await game.start();\n  void installTikkRealisticCharacters(game);');
+  const patched = mainSource.replace('  await game.start();', '  await game.start();\n  void installTikkRealisticCharacters(game);');
+  if (patched === mainSource) throw new Error('LEONIDA main.ts start hook not found');
+  mainSource = patched;
+}
+if (!mainSource.includes("import { installTikkRealisticCharacters }") || !mainSource.includes('void installTikkRealisticCharacters(game)')) {
+  throw new Error('Tikk realistic character runtime was not connected to LEONIDA boot');
 }
 writeFileSync(mainPath, mainSource);
+console.log('[tikk-visual] patched src/main.ts');
 
 for (const edit of edits) {
   const path = join(root, edit.path);
