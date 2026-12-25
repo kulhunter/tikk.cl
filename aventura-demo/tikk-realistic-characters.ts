@@ -4,12 +4,12 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import type { AnimationClip, Vector3 } from 'three';
 import type { Game } from './core/Game';
 
-const ASSET_ROOT = 'https://raw.githubusercontent.com/kblood/CharacterCreator/e41b9b4368fe923ea2d83e4e635b898ce233d815/output/';
+const MODEL_ROOT = new URL('../assets/characters/models/', window.location.href);
 const CHARACTER_FILES = [
-  'clothing_tshirt.glb',
-  'clothing_jeans.glb',
-  'clothing_shoes.glb',
-  'hair_short02.glb',
+  { file: 'clothing_tshirt.glb', parts: 1 },
+  { file: 'clothing_jeans.glb', parts: 1 },
+  { file: 'clothing_shoes.glb', parts: 2 },
+  { file: 'hair_short02.glb', parts: 2 },
 ] as const;
 const PLAYER_HEIGHT = 1.78;
 const MAX_REALISTIC_PEDS = 10;
@@ -36,11 +36,23 @@ type Actor = {
   footOffset: number;
 };
 
-function loadModel(loader: GLTFLoader, file: string) {
-  return Promise.race([
-    loader.loadAsync(ASSET_ROOT + file),
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Timed out loading ' + file)), 30000)),
-  ]);
+async function loadModel(loader: GLTFLoader, file: string, parts: number) {
+  const buffers = await Promise.all(
+    Array.from({ length: parts }, async (_, index) => {
+      const suffix = String(index).padStart(2, '0');
+      const response = await fetch(new URL(file + '.part' + suffix, MODEL_ROOT));
+      if (!response.ok) throw new Error('HTTP ' + response.status + ' loading ' + file + '.part' + suffix);
+      return response.arrayBuffer();
+    }),
+  );
+  const total = buffers.reduce((sum, buffer) => sum + buffer.byteLength, 0);
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const buffer of buffers) {
+    combined.set(new Uint8Array(buffer), offset);
+    offset += buffer.byteLength;
+  }
+  return loader.parseAsync(combined.buffer, '');
 }
 
 function attachRiggedPart(base: Group, part: Group): void {
@@ -87,9 +99,9 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
   console.info('[tikk-characters] starting pinned MakeHuman CC0 asset load');
   const loader = new GLTFLoader();
   try {
-    const base = await loadModel(loader, 'base_body_anim.glb');
+    const base = await loadModel(loader, 'base_body_anim.glb', 12);
     const template = base.scene;
-    const parts = await Promise.allSettled(CHARACTER_FILES.map((file) => loadModel(loader, file)));
+    const parts = await Promise.allSettled(CHARACTER_FILES.map(({ file, parts }) => loadModel(loader, file, parts)));
     for (const result of parts) {
       if (result.status === 'fulfilled') attachRiggedPart(template, result.value.scene);
       else console.warn('[tikk-characters] optional clothing/hair asset failed', result.reason);
