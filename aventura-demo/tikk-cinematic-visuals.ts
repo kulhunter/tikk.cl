@@ -3,65 +3,24 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import type { Material, Texture } from 'three';
 import type { Game } from './core/Game';
 
-const PACKS = {
-  facade: 'https://ambientcg.com/get?file=Facade021A_1K-JPG.zip',
-  asphalt: 'https://ambientcg.com/get?file=Asphalt033_1K-JPG.zip',
-  concrete: 'https://ambientcg.com/get?file=Concrete034_1K-JPG.zip',
-  ground: 'https://ambientcg.com/get?file=Ground037_1K-JPG.zip',
-} as const;
+const PBR_ROOT = new URL('tikk-assets/pbr/', window.location.href);
 type Maps = { normal: Texture; roughness: Texture };
-type PbrKind = keyof typeof PACKS;
+type PbrKind = 'facade' | 'asphalt' | 'concrete' | 'ground';
 const readyFlag = () => (window as unknown as { __TIKK_PBR_READY__?: boolean | 'loading' });
 
 async function loadMaps(loader: TextureLoader, id: PbrKind): Promise<Maps> {
-  const [{ unzipSync }, response] = await Promise.all([
-    import('fflate'),
-    fetch(PACKS[id], { mode: 'cors', cache: 'force-cache' }),
+  const [normal, roughness] = await Promise.all([
+    loader.loadAsync(new URL(id + '-normal.jpg', PBR_ROOT).href),
+    loader.loadAsync(new URL(id + '-roughness.jpg', PBR_ROOT).href),
   ]);
-  if (!response.ok) throw new Error(id + ' PBR HTTP ' + response.status);
-  const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
-  const names = Object.keys(files);
-  const find = (suffix: string) => names.find((name) => name.endsWith(suffix));
-  const normal = find('_NormalGL.jpg') || find('_Normal.jpg');
-  const roughness = find('_Roughness.jpg');
-  if (!normal || !roughness) throw new Error(id + ' PBR package missing normal/roughness maps');
-  const urls = [normal, roughness].map((name) => {
-    const bytes = new Uint8Array(files[name]);
-    return URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'image/jpeg' }));
-  });
-  try {
-    const [normalMap, roughnessMap] = await Promise.all(urls.map((url) => loader.loadAsync(url)));
-    for (const texture of [normalMap, roughnessMap]) {
-      texture.wrapS = texture.wrapT = RepeatWrapping;
-      texture.repeat.set(1, 1);
-      texture.anisotropy = 8;
-      texture.colorSpace = NoColorSpace;
-      texture.needsUpdate = true;
-    }
-    return { normal: normalMap, roughness: roughnessMap };
-  } finally {
-    urls.forEach((url) => URL.revokeObjectURL(url));
+  for (const texture of [normal, roughness]) {
+    texture.wrapS = texture.wrapT = RepeatWrapping;
+    texture.repeat.set(1, 1);
+    texture.anisotropy = 8;
+    texture.colorSpace = NoColorSpace;
+    texture.needsUpdate = true;
   }
-}
-
-let environmentTarget: WebGLRenderTarget | null = null;
-
-async function applyUrbanEnvironment(game: Game): Promise<void> {
-  const loader = new RGBELoader();
-  const hdr = await loader.loadAsync('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/urban_street_01_1k.hdr');
-  const generator = new PMREMGenerator(game.renderer);
-  generator.compileEquirectangularShader();
-  try {
-    const target = generator.fromEquirectangular(hdr);
-    environmentTarget?.dispose();
-    environmentTarget = target;
-    game.scene.environment = target.texture;
-    game.scene.environmentIntensity = 0.48;
-    console.info('[DAN visuals] Poly Haven CC0 urban HDRI environment ready');
-  } finally {
-    hdr.dispose();
-    generator.dispose();
-  }
+  return { normal, roughness };
 }
 
 function applyMaps(material: Material, maps: Maps, strength: number): boolean {
