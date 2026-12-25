@@ -50,3 +50,12 @@ El Worker está desplegado en Cloudflare y el cliente usa su URL por defecto. La
 - Las peticiones de jugadores a `/api/world` y `/api/world/events` son de solo lectura: no adelantan el reloj ni provocan decisiones de NPC.
 - Cada ciclo autónomo persiste el estado, los recuerdos, las relaciones, los recursos y el aprendizaje neuronal. Se registran `autonomousRuns`, `autonomousMinutes` y `lastAutonomousTickAt` para auditar que el mundo progresa sin visitas.
 - El límite de recuperación por ciclo sigue siendo 60 minutos; el cron de cada minuto mantiene el mundo al día. Si el proveedor pausa o falla, el siguiente ciclo recupera gradualmente el tiempo pendiente.
+
+## Simulación por lotes en GitHub Actions (sin servidor propio)
+
+- `.github/workflows/dan-world-simulation.yml` programa una ejecución cada 15 minutos y permite disparo manual.
+- `world-server/scripts/github-world-tick.mjs` importa el mismo motor `advance()` / `tickNPC()` que utiliza el Worker y procesa el tiempo transcurrido aunque no haya jugadores conectados.
+- `world-server/state/world.json` es el snapshot persistente de esta modalidad: incluye habitantes, identidades, necesidades, planes, relaciones, memorias, recursos, eventos y contadores de simulación.
+- Cada ejecución escribe el snapshot en el repositorio mediante el `GITHUB_TOKEN`; el historial Git conserva los estados anteriores. No se generan commits por cada recuerdo, sino uno por ciclo programado.
+- `aventura-demo/world-client.js` consulta primero el snapshot de GitHub Raw y, si no está disponible, conserva el fallback al Worker y a la simulación local.
+- La simulación por Actions es eventual y por lotes, no tiempo real: los cron pueden retrasarse o no ejecutarse puntualmente. El motor recupera hasta 60 minutos por ejecución. No ejecuta un LLM local; las decisiones actuales son deterministas y autónomas dentro de las reglas del mundo.
