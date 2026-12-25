@@ -109,7 +109,6 @@ class WorldDurableObject{
       world.stats.autonomousRuns=(world.stats.autonomousRuns||0)+1;
       world.stats.autonomousMinutes=(world.stats.autonomousMinutes||0)+elapsed;
       world.stats.lastAutonomousTickAt=Date.now();
-      world.stats.playerVisits=world.stats.playerVisits||0;
       await this.ctx.storage.put("world",world);
       return Response.json({ok:true,day:world.day,minute:world.minute,simulatedMinutes:elapsed,autonomousRuns:world.stats.autonomousRuns});
     }
