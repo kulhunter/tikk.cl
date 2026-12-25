@@ -1,16 +1,26 @@
 name: Validate Tikk
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'integration/**']
+  pull_request:
   workflow_dispatch:
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install and validate LEONIDA engine
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+        working-directory: aventura-demo/leonida-engine
       - name: Check JavaScript syntax
         run: |
           node --check app.js
