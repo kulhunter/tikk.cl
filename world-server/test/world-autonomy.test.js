@@ -19,6 +19,7 @@ test("un retraso se recupera en ciclos acotados sin requerir jugadores",()=>{
 
 test("agua, cultivos y bosque recuperan existencias durante el tiempo simulado",()=>{
   const start=1_800_000_000_000,world=createWorld(start);
+  world.npcs=[];
   const well=world.locations.find(x=>x.kind==="well");
   const farm=world.locations.find(x=>x.kind==="farm");
   const forest=world.locations.find(x=>x.kind==="forest");
