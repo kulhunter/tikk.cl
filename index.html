@@ -1,24 +1,44 @@
 <!doctype html>
 <html lang="es">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#07121b">
-<title>Tikk Aventura — Un planeta vivo</title>
-<meta name="description" content="Explora la Tierra en un mundo abierto construido sobre datos geográficos de OpenStreetMap. Descubre ciudades, edificios y habitantes autónomos.">
-<link rel="canonical" href="https://tikk.cl/">\n<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Tikk","url":"https://tikk.cl/","description":"Tikk Aventura: explora un mundo abierto basado en datos geográficos abiertos."}</script>
-
-<style>
-:root{color-scheme:dark;--gold:#eac77c;--glass:rgba(7,17,25,.84);--line:#ffffff26}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07121b;color:#f5f6f4;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif}#map{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,#17414b 0%,#0d2734 42%,#07121b 78%)}.maplibregl-ctrl-attrib{font-size:10px!important}.maplibregl-ctrl-group{background:#10212b!important;border:1px solid var(--line)!important}.maplibregl-ctrl-group button{filter:invert(1)}.top{position:absolute;z-index:5;top:env(safe-area-inset-top,14px);left:18px;right:18px;display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none}.brand{font-size:19px;letter-spacing:.12em;font-weight:950;text-shadow:0 2px 15px #000}.brand span{color:var(--gold)}.top-actions{display:flex;gap:8px;pointer-events:auto}.pill,.action{border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(14px);color:#f4f3ed;border-radius:999px;padding:10px 14px;font-size:10px;font-weight:850;letter-spacing:.1em;text-decoration:none;cursor:pointer}.action.primary{background:var(--gold);border-color:var(--gold);color:#172019}.panel{position:absolute;z-index:4;left:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));width:min(390px,calc(100vw - 36px));padding:19px;border:1px solid var(--line);border-radius:20px;background:var(--glass);backdrop-filter:blur(18px);box-shadow:0 20px 70px #0007}.eyebrow{font-size:9px;letter-spacing:.22em;color:var(--gold);font-weight:900}.panel h1{font-size:clamp(28px,5vw,42px);line-height:.98;letter-spacing:-.06em;margin:10px 0}.panel p{font-size:12px;line-height:1.6;color:#bdc9c8;margin:10px 0 16px}.actions{display:flex;gap:8px;flex-wrap:wrap}.stats{display:flex;gap:14px;border-top:1px solid var(--line);padding-top:13px;margin-top:14px}.stat small{display:block;color:#8fa2a5;font-size:8px;letter-spacing:.12em}.stat b{display:block;margin-top:3px;font-size:15px}.coordinate{position:absolute;z-index:4;right:18px;bottom:20px;padding:9px 12px;border-radius:10px;background:var(--glass);border:1px solid var(--line);font:10px ui-monospace,monospace;color:#d9e3df;pointer-events:none}.hint{position:absolute;z-index:4;top:72px;left:50%;transform:translateX(-50%);padding:8px 12px;border-radius:99px;background:#06131bc9;border:1px solid var(--line);font-size:9px;color:#c7d2d0;letter-spacing:.08em;white-space:nowrap;pointer-events:none}.maplibregl-popup-content{background:#10212b;color:#eef2ee;border:1px solid #ffffff33;border-radius:12px;padding:12px}.maplibregl-popup-close-button{color:white;font-size:18px}.maplibregl-popup-tip{border-top-color:#10212b!important}.loading{display:none!important;pointer-events:none!important}.loading span{color:var(--gold);letter-spacing:.25em;font-size:11px;font-weight:900}.error{display:none;position:absolute;z-index:10;top:50%;left:50%;transform:translate(-50%,-50%);max-width:90%;padding:18px;background:#271b1b;border:1px solid #a65c5c;border-radius:14px;color:white}
-@media(max-width:650px){.top{left:12px;right:12px}.brand{font-size:16px}.pill{display:none}.panel{left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:calc(100vw - 20px);padding:15px}.panel h1{font-size:31px}.panel p{font-size:11px}.coordinate{right:10px;bottom:unset;top:120px}.hint{top:60px;font-size:8px}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#080d12">
+  <title>Tikk Aventura — Mundo abierto</title>
+  <meta name="description" content="Entra a Tikk Aventura: un mundo abierto 3D vivo, persistente y en evolución.">
+  <link rel="canonical" href="https://tikk.cl/">
+  <style>
+    *{box-sizing:border-box}
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d12;color:#f4f1e9;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+    #world{position:fixed;inset:0;width:100%;height:100%;border:0;background:#080d12}
+    #loading{position:fixed;inset:0;z-index:2;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 42%,#1b3438,#080d12 72%);transition:opacity .45s}
+    #loading.done{opacity:0;pointer-events:none}
+    .card{text-align:center;padding:28px;max-width:440px}
+    .brand{font-weight:950;letter-spacing:.24em;font-size:13px;color:#e8c98d}
+    h1{font-size:clamp(32px,7vw,54px);line-height:.95;letter-spacing:-.06em;margin:18px 0 10px}
+    p{color:#aab9b6;font-size:13px;line-height:1.6}
+    .line{height:2px;width:min(230px,65vw);margin:22px auto;background:#ffffff20;overflow:hidden}
+    .line:after{content:"";display:block;width:35%;height:100%;background:#e8c98d;animation:load 1.3s ease-in-out infinite alternate}
+    @keyframes load{from{transform:translateX(-5%)}to{transform:translateX(205%)}}
+    #fallback{display:none;color:#e8c98d;font-size:12px;text-decoration:underline}
+  </style>
 </head>
 <body>
-<div id="map" aria-label="Mapa 3D global de la Tierra"></div>
-<div class="loading" id="loading"><span>PREPARANDO EL PLANETA TIKK</span></div>
-<div class="error" id="error"></div>
-<header class="top"><a class="brand" href="/" style="color:white;text-decoration:none">tikk<span>.</span> <small style="font-size:9px;color:#d2d9d7;letter-spacing:.18em">AVENTURA</small></a><div class="top-actions"><button class="pill" id="santiago">SANTIAGO, CHILE</button><button class="pill" id="globe">PLANETA</button><a class="action primary" id="enter-world-top" href="/aventura-demo/leonida/">ENTRAR AL MUNDO ↗</a></div></header>
-<div class="hint">PLANETA TIERRA · GLOBO INTERACTIVO · ARRASTRA PARA EXPLORAR</div>
-<section class="panel"><div class="eyebrow">UN PLANETA. INFINITAS HISTORIAS.</div><h1>La Tierra es el mundo de juego.</h1><p>Explora el globo terrestre, selecciona una región y entra a Tikk Aventura. El planeta de inicio funciona localmente, sin descargar motores cartográficos externos.</p><div class="actions"><a class="action primary" id="enter-world-panel" href="/aventura-demo/leonida/">PROBAR MOTOR LEONIDA · BETA</a><button class="action" id="locate">IR A MI UBICACIÓN</button><a class="action" href="/regalos/">REGALOS TIKK</a></div><div class="stats"><div class="stat"><small>MAPA BASE</small><b>Globo local</b></div><div class="stat"><small>HABITANTES DEMO</small><b id="npc-count">24</b></div><div class="stat"><small>SIMULACIÓN</small><b id="world-day">Cargando…</b></div></div></section>
-<div class="coordinate" id="coordinate">LAT 0.0000 · LON 0.0000</div>
-<script src="/planet-home.js?v=20261225-3" defer></script>
-</body></html>
+  <iframe id="world" src="/aventura-demo/leonida/" title="Tikk Aventura — mundo abierto 3D" allow="autoplay; fullscreen; gamepad; pointer-lock; accelerometer; gyroscope" allowfullscreen></iframe>
+  <main id="loading">
+    <div class="card">
+      <div class="brand">T I K K · A V E N T U R A</div>
+      <h1>Un mundo<br>que vive.</h1>
+      <p>Preparando el mundo abierto de Tikk.</p>
+      <div class="line"></div>
+      <a id="fallback" href="/aventura-demo/leonida/">Entrar al mundo</a>
+    </div>
+  </main>
+  <script>
+    const frame=document.getElementById('world');
+    const loading=document.getElementById('loading');
+    let timer=setTimeout(()=>{document.getElementById('fallback').style.display='inline-block';},12000);
+    frame.addEventListener('load',()=>{clearTimeout(timer);setTimeout(()=>loading.classList.add('done'),500);});
+  </script>
+</body>
+</html>
