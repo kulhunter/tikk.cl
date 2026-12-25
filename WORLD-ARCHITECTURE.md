@@ -13,7 +13,9 @@
 
 - Servicio Cloudflare Workers + Durable Objects con estado canónico de 24 habitantes en el valle experimental.\n- El home de tikk.cl ahora abre un globo interactivo MapLibre + OpenFreeMap, con datos vectoriales globales derivados de OpenStreetMap y extrusión 3D de edificios donde existen alturas disponibles.\n- Al elegir un punto del globo, la URL de Tikk Aventura transmite latitud/longitud; el Worker consulta Overpass para traer edificios, calles y puntos de interés de esa región, y el renderer Three.js proyecta esos datos al terreno local.
 - Reloj, rutinas, hambre, energía, ánimo, habilidades, relaciones, recuerdos y registro de eventos.
-- Alarmas de un minuto para simular sin jugadores conectados; el catch-up actual está limitado a 60 minutos por petición y requiere mejoras para grandes periodos offline.
+- Cron Trigger de un minuto para simular sin jugadores conectados; el catch-up está limitado a 60 minutos por ejecución y recupera retrasos gradualmente.
+- Las consultas de jugadores son estrictamente de solo lectura: no escriben el estado, no incrementan contadores y no adelantan el reloj.
+- Agua, cultivos y bosque regeneran existencias por hora simulada; el mercado se abastece periódicamente desde la producción real del valle.
 - La simulación actual es determinista e incremental: los habitantes desarrollan habilidades y relaciones, pero no ejecutan un LLM ni entrenan una red neuronal.
 - El cliente renderiza habitantes del servidor cuando sus chunks están cargados; la simulación global vive en el Worker.
 
