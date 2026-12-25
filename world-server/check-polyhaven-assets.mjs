@@ -3,7 +3,7 @@ function findModelFile(node,depth=0){
   if(!node||depth>8)return null;
   if(Array.isArray(node)){for(const item of node){const found=findModelFile(item,depth+1);if(found)return found;}return null;}
   if(typeof node!=="object")return null;
-  if(typeof node.url==="string"&&/\\.(glb|gltf)(?:$|\\?)/i.test(node.url))return node;
+  if(typeof node.url==="string"&&(node.url.toLowerCase().endsWith(".glb")||node.url.toLowerCase().endsWith(".gltf")))return node;
   for(const key of ["gltf","1k","2k","glb","gltf2"]){if(node[key]){const found=findModelFile(node[key],depth+1);if(found)return found;}}
   for(const [key,value] of Object.entries(node)){if(!["gltf","1k","2k","glb","gltf2"].includes(key)){const found=findModelFile(value,depth+1);if(found)return found;}}
   return null;
@@ -12,6 +12,6 @@ for(const slug of assets){
   const response=await fetch("https://api.polyhaven.com/files/"+slug,{headers:{"User-Agent":"Tikk Aventura/1.0 (https://tikk.cl/aventura-demo/; CC0 asset CI validation)"}});
   if(!response.ok)throw new Error(slug+" API HTTP "+response.status);
   const tree=await response.json(),model=findModelFile(tree.gltf||tree);
-  if(!model)throw new Error(slug+" has no glTF/glb file. keys="+Object.keys(tree).join(",")+" gltf="+JSON.stringify(tree.gltf).slice(0,4000));
+  if(!model)throw new Error(slug+" has no glTF/glb file. keys="+Object.keys(tree).join(","));
   console.log(slug,model.size||"size unknown",model.url);
 }
