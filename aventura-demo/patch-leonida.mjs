@@ -37,6 +37,12 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/vehicles/config.ts',
+    replacements: [
+      ["    cap: 250,", "    cap: 120,"],
+    ],
+  },
+  {
     path: 'src/gfx/CarBuilder.ts',
     replacements: [
       ["  BoxGeometry,\n  CylinderGeometry,", "  CylinderGeometry,"],
