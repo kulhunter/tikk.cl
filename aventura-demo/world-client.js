@@ -1,5 +1,6 @@
 const STORE_KEY="tikk-world-local-v1";
 const API_KEY="tikk-world-api";
+const DEFAULT_API="https://tikk-world.dan-tagle.workers.dev";
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function seeded(n){let x=Math.imul(n|0,0x45d9f3b);x=Math.imul(x^(x>>>16),0x45d9f3b);return ((x^(x>>>16))>>>0)/4294967295;}
@@ -42,7 +43,7 @@ export async function bootPersistentWorld(){
   const queryApi=new URLSearchParams(location.search).get("worldApi");
   if(queryApi){localStorage.setItem(API_KEY,queryApi.replace(/\/$/,""));}
   connect?.addEventListener("click",()=>{
-    const current=localStorage.getItem(API_KEY)||"";
+    const current=localStorage.getItem(API_KEY)||DEFAULT_API;
     const value=prompt("Pega la URL base de tu Tikk World Worker (ej. https://tikk-world.usuario.workers.dev)",current);
     if(value===null)return;
     if(value.trim()){localStorage.setItem(API_KEY,value.trim().replace(/\/$/,""));refresh();}
@@ -50,7 +51,7 @@ export async function bootPersistentWorld(){
   });
   let local=getLocal();
   async function refresh(){
-    const base=localStorage.getItem(API_KEY);
+    const base=localStorage.getItem(API_KEY)||DEFAULT_API;
     if(base){
       try{
         const response=await fetch(base+"/api/world",{cache:"no-store"});
