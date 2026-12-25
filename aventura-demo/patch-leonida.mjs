@@ -70,8 +70,12 @@ const edits = [
     path: 'src/gfx/CarBuilder.ts',
     replacements: [
       [
-        "  BoxGeometry,",
-        "  RoundedBoxGeometry,",
+        "  BoxGeometry,\n  CylinderGeometry,",
+        "  CylinderGeometry,",
+      ],
+      [
+        "} from 'three';",
+        "} from 'three';\nimport { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';",
       ],
       [
         "const box = new BoxGeometry(1, 1, 1);",
