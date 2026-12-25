@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -64,6 +64,10 @@ const edits = [
         "new BoxGeometry(PED_HAIR.w, PED_HAIR.h, PED_HAIR.d)",
         "new RoundedBoxGeometry(PED_HAIR.w, PED_HAIR.h, PED_HAIR.d, 4, 0.025)",
       ],
+      [
+        "    computePedPartMatrices(ped.pose, ped.heading, ped.position, this.matrices, ped.ragdolled ? ped.bodyQuat : undefined);",
+        "    if ((ped as Ped & { tikkSkinned?: boolean }).tikkSkinned) {\n      for (let i = 0; i < PED_PART_COUNT; i++) this.meshes[i].setMatrixAt(slot, ZERO_MATRIX);\n      return;\n    }\n    computePedPartMatrices(ped.pose, ped.heading, ped.position, this.matrices, ped.ragdolled ? ped.bodyQuat : undefined);",
+      ],
     ],
   },
   {
@@ -85,7 +89,7 @@ const edits = [
   },
 ];
 
-for (const edit of edits) {
+copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'tikk-realistic-characters.ts'), join(root, 'src/tikk-realistic-characters.ts'));\nconsole.log('[tikk-visual] copied realistic character runtime');\n\nfor (const edit of edits) {
   const path = join(root, edit.path);
   let content = readFileSync(path, 'utf8');
   for (const [before, after] of edit.replacements) {
