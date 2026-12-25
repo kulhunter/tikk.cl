@@ -72,10 +72,10 @@ export function regenerateWorldResources(state){
     const cap=place.capacity?.[key]??Infinity;
     place.stock[key]=Math.min(cap,(place.stock?.[key]||0)+rate);
   };
-  // Water cycles back slowly; crops and woodland recover more gradually.
-  add(well,"water",.22);
-  add(farm,"food",.12);
-  add(forest,"wood",.035);
+  // Hourly replenishment is tuned for the current 24-resident settlement population.
+  add(well,"water",60);
+  add(farm,"food",42);
+  add(forest,"wood",8);
   // The market is replenished from the settlement's real production, never from nowhere.
   if(state.minute%360===0&&market){
     if(farm&&farm.stock.food>20){const n=Math.min(12,farm.stock.food-20);farm.stock.food-=n;market.stock.food=Math.min(market.capacity.food,market.stock.food+n);}
