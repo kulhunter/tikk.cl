@@ -48,3 +48,15 @@ El estado del Durable Object persiste en almacenamiento SQLite administrado por 
 ## Próxima integración visual
 
 El cliente 3D debe convertir el estado de habitantes del servidor en posiciones y actividades visibles. El servidor es la fuente de verdad; el navegador solo renderiza cerca del jugador. El terreno procedural actual sigue siendo el renderer hasta que se integre el motor de terreno avanzado en una iteración separada.
+
+## Modo autónomo sin servidor propio: GitHub Actions
+
+DAN también puede avanzar sin mantener un servidor encendido ni depender de una cuenta de Cloudflare:
+
+- `.github/workflows/dan-world-simulation.yml` despierta la simulación cada 15 minutos y también permite ejecución manual.
+- `scripts/github-world-tick.mjs` ejecuta el mismo motor NPC del Worker en Node.js. Cada ejecución simula los minutos transcurridos (hasta 60 por ejecución), incluyendo necesidades, decisiones, relaciones, habilidades, recuerdos y recursos.
+- El estado canónico de esta modalidad se guarda en `world-server/state/world.json`. Git conserva el historial de cambios, por lo que también conserva versiones anteriores de las memorias.
+- El cliente intenta primero leer el último snapshot público desde GitHub Raw. Si todavía no existe o no está disponible, intenta el Worker y finalmente usa la simulación local del navegador.
+- No se necesitan tokens, secretos ni claves de API: el workflow usa el `GITHUB_TOKEN` automático con permiso de escritura al repositorio.
+
+**Importante:** esto es simulación por lotes, no un servidor en tiempo real. GitHub programa ejecuciones periódicas, pero puede retrasarlas; el motor recupera el tiempo pendiente gradualmente. Para este prototipo, los NPC avanzan aunque no haya jugadores, pero no se ejecuta un LLM ni se garantiza disponibilidad continua. El repositorio debe tener GitHub Actions habilitado y permitir que el token del workflow escriba en el repositorio.
