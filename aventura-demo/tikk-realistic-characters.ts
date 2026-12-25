@@ -1,7 +1,7 @@
 import { AnimationMixer, Box3, Group, Skeleton, type Bone, type SkinnedMesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import type { AnimationClip, Object3D, Vector3 } from 'three';
+import type { AnimationClip, Vector3 } from 'three';
 import type { Game } from './core/Game';
 
 const ASSET_ROOT = 'https://cdn.jsdelivr.net/gh/kblood/CharacterCreator@e41b9b4368fe923ea2d83e4e635b898ce233d815/output/';
@@ -110,6 +110,7 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
       const dt = Math.min(0.05, Math.max(0, (now - previous) / 1000));
       previous = now;
 
+      playerEntity.object3d.visible = false;
       const playerMounted = Boolean(playerEntity.mounted);
       player.root.visible = !playerMounted;
       if (!playerMounted) {
