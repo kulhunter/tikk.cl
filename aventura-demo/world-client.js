@@ -1,6 +1,7 @@
 const STORE_KEY="tikk-world-local-v1";
 const API_KEY="tikk-world-api";
 const DEFAULT_API="https://tikk-world.dan-tagle.workers.dev";
+const GITHUB_STATE_URL="https://raw.githubusercontent.com/kulhunter/tikk.cl/main/world-server/state/world.json";
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function seeded(n){let x=Math.imul(n|0,0x45d9f3b);x=Math.imul(x^(x>>>16),0x45d9f3b);return ((x^(x>>>16))>>>0)/4294967295;}
@@ -26,12 +27,12 @@ function getLocal(){
 }
 function saveLocal(s){try{localStorage.setItem(STORE_KEY,JSON.stringify(s));}catch{}}
 function formatTime(minute){const m=minute%1440;return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");}
-function render(state,online){
+function render(state,source){
   if(!$("world-count"))return;
   $("world-count").textContent=state.npcs.length;
   $("world-day").textContent="DÍA "+state.day+" · "+formatTime(state.minute);
-  $("world-mode").textContent=online?"SERVIDOR PERSISTENTE":"SIMULACIÓN LOCAL";
-  $("world-mode").dataset.online=online?"true":"false";
+  $("world-mode").textContent=source==="github"?"GITHUB · MUNDO PERSISTENTE":source==="worker"?"SERVIDOR PERSISTENTE":"SIMULACIÓN LOCAL";
+  $("world-mode").dataset.online=source==="local"?"false":"true";
   const count=goal=>state.npcs.filter(n=>n.goal===goal).length;
   const stocks=(state.locations||[]).reduce((sum,place)=>{for(const [key,value] of Object.entries(place.stock||{}))sum[key]=(sum[key]||0)+value;return sum;},{});
   $("world-activity").textContent=state.npcs.filter(n=>n.goal==="work"||n.activity==="Trabajando").length+" trabajando · "+count("fetch_water")+" buscando agua · "+count("gather_food")+" consiguiendo comida · "+count("gather_wood")+" recolectando madera · "+count("socialize")+" socializando · "+count("rest")+" descansando · "+"Reservas: "+(stocks.water||0)+" agua / "+(stocks.food||0)+" comida / "+(stocks.wood||0)+" madera";
@@ -53,15 +54,23 @@ export async function bootPersistentWorld(){
   });
   let local=getLocal();
   async function refresh(){
+    try{
+      const response=await fetch(GITHUB_STATE_URL+"?t="+Date.now(),{cache:"no-store"});
+      if(!response.ok)throw new Error("GitHub snapshot HTTP "+response.status);
+      const state=await response.json();
+      window.dispatchEvent(new CustomEvent("tikk-world-state",{detail:state}));
+      render(state,"github");
+      return;
+    }catch(error){console.warn("Snapshot de GitHub no disponible:",error);}
     const base=localStorage.getItem(API_KEY)||DEFAULT_API;
     if(base){
       try{
         const response=await fetch(base+"/api/world",{cache:"no-store"});
         if(!response.ok)throw new Error("HTTP "+response.status);
-        const state=await response.json();window.dispatchEvent(new CustomEvent("tikk-world-state",{detail:state}));render(state,true);return;
+        const state=await response.json();window.dispatchEvent(new CustomEvent("tikk-world-state",{detail:state}));render(state,"worker");return;
       }catch(error){console.warn("Tikk World API no disponible:",error);}
     }
-    local=localAdvance(local,Date.now());saveLocal(local);render(local,false);
+    local=localAdvance(local,Date.now());saveLocal(local);render(local,"local");
   }
   await refresh();
   setInterval(refresh,30000);
