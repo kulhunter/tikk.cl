@@ -55,7 +55,7 @@ export async function bootPersistentWorld(){
       try{
         const response=await fetch(base+"/api/world",{cache:"no-store"});
         if(!response.ok)throw new Error("HTTP "+response.status);
-        const state=await response.json();render(state,true);return;
+        const state=await response.json();window.dispatchEvent(new CustomEvent("tikk-world-state",{detail:state}));render(state,true);return;
       }catch(error){console.warn("Tikk World API no disponible:",error);}
     }
     local=localAdvance(local,Date.now());saveLocal(local);render(local,false);
