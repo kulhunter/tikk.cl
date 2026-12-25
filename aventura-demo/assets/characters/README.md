@@ -14,4 +14,4 @@ Tikk's LEONIDA character runtime uses the following generated GLB assets from th
 
 **Upstream licence notes:** https://github.com/kblood/CharacterCreator/blob/e41b9b4368fe923ea2d83e4e635b898ce233d815/LICENSE-NOTES.md
 
-Assets are loaded from the pinned jsDelivr URL at runtime to avoid adding large binary files to the Tikk repository. The character system falls back to LEONIDA's procedural characters if the asset host is unavailable.
+The CC0 GLB files are vendored in Tikk under `models/` as small binary chunks and reassembled locally by the browser loader. No runtime third-party asset host is required. The character system falls back to LEONIDA's procedural characters if a local model file is missing or invalid.
