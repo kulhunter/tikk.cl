@@ -1,0 +1,170 @@
+import { AnimationMixer, Box3, Group, Skeleton, type Bone, type SkinnedMesh } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
+import type { AnimationClip, Object3D, Vector3 } from 'three';
+import type { Game } from './core/Game';
+
+const ASSET_ROOT = 'https://cdn.jsdelivr.net/gh/kblood/CharacterCreator@e41b9b4368fe923ea2d83e4e635b898ce233d815/output/';
+const CHARACTER_FILES = [
+  'clothing_tshirt.glb',
+  'clothing_jeans.glb',
+  'clothing_shoes.glb',
+  'hair_short02.glb',
+] as const;
+const PLAYER_HEIGHT = 1.78;
+const MAX_REALISTIC_PEDS = 10;
+const NPC_RADIUS = 62;
+
+type PedLike = {
+  id: number;
+  position: Vector3;
+  heading: number;
+  speed01: number;
+  isAlive: boolean;
+  active: boolean;
+  vehicle: unknown;
+  ragdolled: boolean;
+  pose?: { speed01?: number };
+  tikkSkinned?: boolean;
+};
+
+type Actor = {
+  root: Group;
+  mixer: AnimationMixer;
+  actions: Map<string, ReturnType<AnimationMixer['clipAction']>>;
+  current: string;
+  footOffset: number;
+};
+
+function loadModel(loader: GLTFLoader, file: string) {
+  return loader.loadAsync(ASSET_ROOT + file);
+}
+
+function attachRiggedPart(base: Group, part: Group): void {
+  const bones = new Map<string, Bone>();
+  base.traverse((object) => {
+    if ((object as Bone).isBone) bones.set(object.name, object as Bone);
+  });
+  part.traverse((object) => {
+    const mesh = object as SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    const mapped = mesh.skeleton.bones.map((bone) => bones.get(bone.name));
+    if (mapped.every((bone): bone is Bone => Boolean(bone))) {
+      mesh.bind(new Skeleton(mapped, mesh.skeleton.boneInverses), mesh.bindMatrix);
+    }
+  });
+  base.add(part);
+}
+
+function actorFromTemplate(template: Group, clips: AnimationClip[], parent: Group, footOffset: number): Actor {
+  const root = cloneSkeleton(template) as Group;
+  parent.add(root);
+  const mixer = new AnimationMixer(root);
+  const actions = new Map<string, ReturnType<AnimationMixer['clipAction']>>();
+  for (const clip of clips) actions.set(clip.name.toLowerCase(), mixer.clipAction(clip));
+  return { root, mixer, actions, current: '', footOffset };
+}
+
+function setActorAnimation(actor: Actor, requested: string, speed: number): void {
+  const key = actor.actions.has(requested) ? requested : actor.actions.has('idle') ? 'idle' : '';
+  if (!key) return;
+  if (actor.current !== key) {
+    const next = actor.actions.get(key);
+    const previous = actor.actions.get(actor.current);
+    next?.reset().fadeIn(0.22).play();
+    previous?.fadeOut(0.22);
+    actor.current = key;
+  }
+  const action = actor.actions.get(key);
+  if (action) action.timeScale = key === 'run' ? 0.9 + speed * 0.3 : key === 'walk' ? 0.75 + speed * 0.35 : 1;
+}
+
+export async function installTikkRealisticCharacters(game: Game): Promise<void> {
+  const loader = new GLTFLoader();
+  try {
+    const base = await loadModel(loader, 'base_body_anim.glb');
+    const template = base.scene;
+    const parts = await Promise.allSettled(CHARACTER_FILES.map((file) => loadModel(loader, file)));
+    for (const result of parts) {
+      if (result.status === 'fulfilled') attachRiggedPart(template, result.value.scene);
+      else console.warn('[tikk-characters] optional clothing/hair asset failed', result.reason);
+    }
+
+    const bounds = new Box3().setFromObject(template);
+    const height = Math.max(0.01, bounds.max.y - bounds.min.y);
+    const scale = PLAYER_HEIGHT / height;
+    template.scale.setScalar(scale);
+    const footOffset = -bounds.min.y * scale;
+    template.position.y = footOffset;
+
+    const player = actorFromTemplate(template, base.animations, game.actorsRoot, footOffset);
+    const playerEntity = game.player.entity;
+    playerEntity.object3d.visible = false;
+    setActorAnimation(player, 'idle', 0);
+
+    const npcActors = new Map<number, { actor: Actor; ped: PedLike }>();
+    const peds = game.peds;
+    let previous = performance.now();
+
+    const update = (now: number): void => {
+      const dt = Math.min(0.05, Math.max(0, (now - previous) / 1000));
+      previous = now;
+
+      const playerMounted = Boolean(playerEntity.mounted);
+      player.root.visible = !playerMounted;
+      if (!playerMounted) {
+        player.root.position.set(
+          game.player.position.x,
+          game.player.position.y + player.footOffset,
+          game.player.position.z,
+        );
+        player.root.rotation.y = game.player.heading;
+        const speed = playerEntity.moveSpeed01;
+        setActorAnimation(player, !playerEntity.isAlive ? 'fall' : speed > 0.68 ? 'run' : speed > 0.07 ? 'walk' : 'idle', speed);
+        player.mixer.update(dt);
+      }
+
+      const playerPos = game.player.position;
+      const nearby = (peds?.all ?? []) as readonly PedLike[];
+      const selected = nearby
+        .filter((ped) => ped.active && ped.isAlive && !ped.vehicle && !ped.ragdolled)
+        .map((ped) => ({ ped, d2: ped.position.distanceToSquared(playerPos) }))
+        .filter((item) => item.d2 <= NPC_RADIUS * NPC_RADIUS)
+        .sort((a, b) => a.d2 - b.d2)
+        .slice(0, MAX_REALISTIC_PEDS);
+
+      const wanted = new Set(selected.map((item) => item.ped.id));
+      for (const [id, entry] of npcActors) {
+        if (wanted.has(id)) continue;
+        entry.ped.tikkSkinned = false;
+        game.actorsRoot.remove(entry.actor.root);
+        entry.actor.mixer.stopAllAction();
+        npcActors.delete(id);
+      }
+
+      for (const { ped } of selected) {
+        let entry = npcActors.get(ped.id);
+        if (!entry) {
+          const actor = actorFromTemplate(template, base.animations, game.actorsRoot, footOffset);
+          entry = { actor, ped };
+          npcActors.set(ped.id, entry);
+        }
+        ped.tikkSkinned = true;
+        const actor = entry.actor;
+        actor.root.visible = true;
+        actor.root.position.set(ped.position.x, ped.position.y + actor.footOffset, ped.position.z);
+        actor.root.rotation.y = ped.heading;
+        const speed = Math.max(ped.speed01 ?? 0, ped.pose?.speed01 ?? 0);
+        setActorAnimation(actor, speed > 0.68 ? 'run' : speed > 0.07 ? 'walk' : 'idle', speed);
+        actor.mixer.update(dt);
+      }
+
+      requestAnimationFrame(update);
+    };
+
+    console.info('[tikk-characters] MakeHuman CC0 player + nearby skinned NPCs ready');
+    requestAnimationFrame(update);
+  } catch (error) {
+    console.warn('[tikk-characters] realistic character pack unavailable; keeping LEONIDA procedural characters', error);
+  }
+}
