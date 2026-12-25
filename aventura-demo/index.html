@@ -164,7 +164,7 @@ function makeChunk(cx,cz){
    const rz=center+side*roadWidth*.5,wy=heightAt(wx,cz*chunkSize+rz)+.085;
    roadVertices.push(lx,wy,rz);roadUvs.push(ri/roadSegments,side===-1?0:1);
   }
-  if(ri<roadSegments){const a=ri*2,b=a+1,c=a+2,d=a+3;roadIndices.push(a,c,b,b,c,d)}
+  if(ri<roadSegments){const a=ri*2,b=a+1,c=a+2,d=a+3;roadIndices.push(a,b,c,b,d,c)}
  }
  const roadGeometry=new THREE.BufferGeometry();
  roadGeometry.setAttribute('position',new THREE.Float32BufferAttribute(roadVertices,3));
