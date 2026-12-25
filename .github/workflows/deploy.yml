@@ -35,7 +35,10 @@ jobs:
         run: node ../patch-leonida.mjs
         working-directory: aventura-demo/leonida-engine
       - name: Install LEONIDA dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci
+        working-directory: aventura-demo/leonida-engine
+      - name: Download CC0 PBR textures and HDRI
+        run: node ../download-pbr-assets.mjs
         working-directory: aventura-demo/leonida-engine
       - name: Build LEONIDA for nested Pages route
         run: npm run build -- --base=./ --outDir=../leonida --emptyOutDir
