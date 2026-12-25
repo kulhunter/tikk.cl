@@ -1,4 +1,5 @@
-import { Mesh, MeshStandardMaterial, NoColorSpace, PCFSoftShadowMap, RepeatWrapping, SRGBColorSpace, TextureLoader } from 'three';
+import { Mesh, MeshStandardMaterial, NoColorSpace, PCFSoftShadowMap, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2 } from 'three';
+import type { Material, Texture } from 'three';
 import type { Game } from './core/Game';
 
 const PACKS = {
@@ -7,10 +8,11 @@ const PACKS = {
   concrete: 'https://ambientcg.com/get?file=Concrete034_1K-JPG.zip',
   ground: 'https://ambientcg.com/get?file=Ground037_1K-JPG.zip',
 } as const;
-type Maps = { color: string; normal: string; roughness: string };
+type Maps = { normal: Texture; roughness: Texture };
+type PbrKind = keyof typeof PACKS;
 const readyFlag = () => (window as unknown as { __TIKK_PBR_READY__?: boolean | 'loading' });
 
-async function unpackMaps(id: keyof typeof PACKS): Promise<Maps> {
+async function loadMaps(loader: TextureLoader, id: PbrKind): Promise<Maps> {
   const [{ unzipSync }, response] = await Promise.all([
     import('fflate'),
     fetch(PACKS[id], { mode: 'cors', cache: 'force-cache' }),
@@ -19,31 +21,39 @@ async function unpackMaps(id: keyof typeof PACKS): Promise<Maps> {
   const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
   const names = Object.keys(files);
   const find = (suffix: string) => names.find((name) => name.endsWith(suffix));
-  const color = find('_Color.jpg');
   const normal = find('_NormalGL.jpg') || find('_Normal.jpg');
   const roughness = find('_Roughness.jpg');
-  if (!color || !normal || !roughness) throw new Error(id + ' PBR package missing maps');
-  const urls = [color, normal, roughness].map((name) => {
+  if (!normal || !roughness) throw new Error(id + ' PBR package missing normal/roughness maps');
+  const urls = [normal, roughness].map((name) => {
     const bytes = new Uint8Array(files[name]);
     return URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'image/jpeg' }));
   });
-  return { color: urls[0], normal: urls[1], roughness: urls[2] };
+  try {
+    const [normalMap, roughnessMap] = await Promise.all(urls.map((url) => loader.loadAsync(url)));
+    for (const texture of [normalMap, roughnessMap]) {
+      texture.wrapS = texture.wrapT = RepeatWrapping;
+      texture.repeat.set(1, 1);
+      texture.anisotropy = 8;
+      texture.colorSpace = NoColorSpace;
+      texture.needsUpdate = true;
+    }
+    return { normal: normalMap, roughness: roughnessMap };
+  } finally {
+    urls.forEach((url) => URL.revokeObjectURL(url));
+  }
 }
 
-async function makeMaterial(loader: TextureLoader, id: keyof typeof PACKS, repeat: number, roughness = 1): Promise<MeshStandardMaterial> {
-  const urls = await unpackMaps(id);
-  const [map, normalMap, roughnessMap] = await Promise.all([urls.color, urls.normal, urls.roughness].map((url) => loader.loadAsync(url)));
-  Object.values(urls).forEach((url) => URL.revokeObjectURL(url));
-  for (const texture of [map, normalMap, roughnessMap]) {
-    texture.wrapS = texture.wrapT = RepeatWrapping;
-    texture.repeat.set(repeat, repeat);
-    texture.anisotropy = 8;
-    texture.needsUpdate = true;
-  }
-  map.colorSpace = SRGBColorSpace;
-  normalMap.colorSpace = NoColorSpace;
-  roughnessMap.colorSpace = NoColorSpace;
-  return new MeshStandardMaterial({ map, normalMap, roughnessMap, roughness, metalness: 0.02, vertexColors: true });
+function applyMaps(material: Material, maps: Maps, strength: number): boolean {
+  const standard = material as MeshStandardMaterial;
+  if (!standard.isMeshStandardMaterial) return false;
+  // Preserve LEONIDA's window/emissive atlases and road markings. PBR maps add
+  // real surface relief and roughness without replacing the existing base colour.
+  standard.normalMap = maps.normal;
+  standard.roughnessMap = maps.roughness;
+  standard.normalScale = new Vector2(strength, strength);
+  standard.roughness = 0.96;
+  standard.needsUpdate = true;
+  return true;
 }
 
 export async function installTikkCinematicVisuals(game: Game): Promise<void> {
@@ -51,32 +61,56 @@ export async function installTikkCinematicVisuals(game: Game): Promise<void> {
   try {
     const loader = new TextureLoader();
     const [facade, asphalt, concrete, ground] = await Promise.all([
-      makeMaterial(loader, 'facade', 1, 0.88),
-      makeMaterial(loader, 'asphalt', 1, 0.96),
-      makeMaterial(loader, 'concrete', 1, 0.94),
-      makeMaterial(loader, 'ground', 2, 1),
+      loadMaps(loader, 'facade'),
+      loadMaps(loader, 'asphalt'),
+      loadMaps(loader, 'concrete'),
+      loadMaps(loader, 'ground'),
     ]);
-    const materials = { walls: facade, deco: facade, asphalt, concrete, ground };
+    const cache = new WeakMap<Material, Map<PbrKind, Material>>();
     let changed = 0;
+    let inspected = 0;
     game.worldRoot.traverse((object) => {
       const mesh = object as Mesh;
       if (!mesh.isMesh || !mesh.material) return;
+      inspected++;
       const name = mesh.name.toLowerCase();
-      if (name.endsWith(':walls') || name.endsWith(':deco')) { mesh.material = materials.walls; changed++; }
-      else if (name.includes('road') || name.includes('street') || name.includes('asphalt')) { mesh.material = materials.asphalt; changed++; }
-      else if (name.endsWith(':concrete')) { mesh.material = materials.concrete; changed++; }
-      else if (name.endsWith(':grass') || name.includes('terrain')) { mesh.material = materials.ground; changed++; }
+      let kind: PbrKind | null = null;
+      let maps: Maps | null = null;
+      let strength = 0.55;
+      if (name.startsWith('chunk:') && (name.endsWith(':walls') || name.endsWith(':deco'))) {
+        kind = 'facade'; maps = facade; strength = 0.48;
+      } else if (name.startsWith('roads:')) {
+        kind = 'asphalt'; maps = asphalt; strength = 0.38;
+      } else if (name.startsWith('chunk:') && name.endsWith(':concrete')) {
+        kind = 'concrete'; maps = concrete; strength = 0.42;
+      } else if (name.startsWith('ground:')) {
+        kind = 'ground'; maps = ground; strength = 0.3;
+      }
+      if (!kind || !maps) return;
+      const original = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const upgraded = original.map((material) => {
+        let byKind = cache.get(material);
+        if (!byKind) { byKind = new Map(); cache.set(material, byKind); }
+        let clone = byKind.get(kind!);
+        if (!clone) {
+          clone = material.clone();
+          if (!applyMaps(clone, maps!, strength)) return material;
+          byKind.set(kind!, clone);
+        }
+        return clone;
+      });
+      mesh.material = Array.isArray(mesh.material) ? upgraded : upgraded[0];
+      changed++;
     });
     const renderer = game.renderer;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFSoftShadowMap;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.08;
     renderer.outputColorSpace = SRGBColorSpace;
-    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
-    console.info('[DAN visuals] CC0 photogrammetry PBR surfaces applied', { meshes: changed, maxAnisotropy });
+    console.info('[DAN visuals] CC0 PBR normal + roughness maps applied', { meshes: changed, inspected });
     readyFlag().__TIKK_PBR_READY__ = true;
   } catch (error) {
     readyFlag().__TIKK_PBR_READY__ = false;
-    console.warn('[DAN visuals] PBR pack unavailable; retaining LEONIDA materials', error);
+    console.warn('[DAN visuals] PBR maps unavailable; retaining LEONIDA materials', error);
   }
 }
