@@ -1,4 +1,4 @@
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -54,6 +54,16 @@ const edits = [
     ],
   },
 ];
+
+const modelSource = join(here, 'assets/characters/models');
+const modelTarget = join(root, 'public/tikk-assets');
+mkdirSync(modelTarget, { recursive: true });
+for (const file of readdirSync(modelSource)) {
+  if (file.endsWith('.part00') || /\.part\d+$/.test(file)) {
+    copyFileSync(join(modelSource, file), join(modelTarget, file));
+  }
+}
+console.log('[tikk-visual] copied self-hosted MakeHuman CC0 model chunks');
 
 copyFileSync(join(here, 'tikk-realistic-characters.ts'), join(root, 'src/tikk-realistic-characters.ts'));
 console.log('[tikk-visual] copied realistic character runtime');
