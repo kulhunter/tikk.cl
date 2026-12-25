@@ -108,8 +108,9 @@ test("las acciones consumen recursos y cambian el estado del mundo",()=>{
   assert.equal(npc.inventory.wood,8);
 });
 test("el NPC se desplaza hacia un recurso percibido antes de usarlo",()=>{
-  const npc=resident({x:0,z:0,job:"CARPINTERO"}),state={minute:23*60,day:1,seed:42,npcs:[npc]};
+  const npc=resident({x:0,z:0,job:"CARPINTERO",energy:100,hunger:10}),state={minute:23*60,day:1,seed:42,npcs:[npc]};
+  npc.needs={food:10,thirst:10,rest:0,belonging:20,curiosity:20};
   tickNPC(npc,0,state);
-  assert.ok(npc.goal==="gather_wood"||npc.goal==="work");
-  assert.ok(Number.isFinite(npc.x)&&Number.isFinite(npc.z));
+  assert.equal(npc.goal,"gather_wood");
+  assert.ok(npc.x>0&&npc.z>0);
 });
