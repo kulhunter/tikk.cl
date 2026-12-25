@@ -31,3 +31,10 @@ OpenStreetMap building footprints and height attributes are geographic data, not
 The NPC perception/action boundary in Tikk is an independent JavaScript implementation informed by the architecture described by ranzevor/Latticefolk (MIT): NPCs perceive nearby world state, choose from legal bounded actions, and the deterministic simulation applies resource consequences. No Latticefolk source files or assets are vendored.
 - https://github.com/ranzevor/Latticefolk
 - License: MIT
+
+
+## MakeHuman / CharacterCreator generated character assets
+Tikk loads generated GLB character data from the pinned CharacterCreator revision `e41b9b4368fe923ea2d83e4e635b898ce233d815`: base animated body, T-shirt, jeans, shoes and short hair. The upstream author identifies these generated files as CC0-1.0 where all source assets are CC0. CharacterCreator's GPL-3.0-or-later generator code is not imported or executed by Tikk.
+- Source: https://github.com/kblood/CharacterCreator
+- Asset licence notes: https://github.com/kblood/CharacterCreator/blob/e41b9b4368fe923ea2d83e4e635b898ce233d815/LICENSE-NOTES.md
+- MakeHuman core asset licence: CC0-1.0 — https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md
