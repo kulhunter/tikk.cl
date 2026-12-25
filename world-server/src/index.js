@@ -1,5 +1,6 @@
 import {getOpenMap} from "./open-map.js";
 import {tickNPC} from "./npc-ai.js";
+import {ensureWorldLocations} from "./npc-world.js";
 const WORLD_KEY = "tikk-main-world";
 const DAY = 1440;
 const MINUTE_MS = 60_000;
@@ -17,7 +18,9 @@ function createWorld(now){
       skills:{agriculture:.12+random(i+31)*.3,craft:.12+random(i+32)*.3,trade:.12+random(i+33)*.3,nature:.12+random(i+34)*.3,engineering:.12+random(i+35)*.3,cooking:.12+random(i+36)*.3},
       relationships:{},memories:["Llegó al valle para comenzar una nueva vida."],activity:"Descansando",lastActionMinute:0,personality:["curioso","prudente","sociable","trabajador"][i%4]};
   });
-  return {schema:1,world:"valle-tikk",seed:240612,minute:7*60,updatedAt:now,day:1,npcs,events:[{minute:420,day:1,text:"Los primeros habitantes comienzan su jornada en el valle."}],stats:{ticks:0,simulatedMinutes:0},version:1};
+  const world={schema:1,world:"valle-tikk",seed:240612,minute:7*60,updatedAt:now,day:1,npcs,events:[{minute:420,day:1,text:"Los primeros habitantes comienzan su jornada en el valle."}],stats:{ticks:0,simulatedMinutes:0},version:1};
+  ensureWorldLocations(world);
+  return world;
 }
 function addEvent(state,text){
   state.events.push({minute:state.minute,day:state.day,text});

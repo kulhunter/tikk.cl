@@ -26,3 +26,8 @@ These projects were reviewed as architecture references. Their source code is no
 
 ## Building-data limitation
 OpenStreetMap building footprints and height attributes are geographic data, not photogrammetric meshes. Tikk extrudes available building polygons into 3D at close zoom; not every building has a measured height or a photorealistic interior.
+
+## Latticefolk
+The NPC perception/action boundary in Tikk is an independent JavaScript implementation informed by the architecture described by ranzevor/Latticefolk (MIT): NPCs perceive nearby world state, choose from legal bounded actions, and the deterministic simulation applies resource consequences. No Latticefolk source files or assets are vendored.
+- https://github.com/ranzevor/Latticefolk
+- License: MIT

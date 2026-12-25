@@ -1,0 +1,58 @@
+// Perception and legal world interactions: the simulation, not the NPC, owns resources.
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const distance=(a,b)=>Math.hypot((a.x||0)-(b.x||0),(a.z||0)-(b.z||0));
+const STARTING_LOCATIONS=[
+  {id:"well-central",name:"Pozo comunitario",kind:"well",x:0,z:0,stock:{water:600},capacity:{water:600}},
+  {id:"farm-north",name:"Huerto comunitario",kind:"farm",x:-18,z:-8,stock:{food:420},capacity:{food:420}},
+  {id:"forest-east",name:"Bosque del valle",kind:"forest",x:24,z:12,stock:{wood:360},capacity:{wood:360}},
+  {id:"market-square",name:"Plaza de intercambio",kind:"market",x:12,z:-16,stock:{food:160,water:160,wood:80},capacity:{food:160,water:160,wood:80}},
+  {id:"workshop-east",name:"Taller comunal",kind:"workshop",x:28,z:-8,stock:{tools:24},capacity:{tools:24}}
+];
+export function ensureWorldLocations(state){
+  if(!Array.isArray(state.locations))state.locations=STARTING_LOCATIONS.map(item=>({...item,stock:{...item.stock},capacity:{...item.capacity}}));
+  return state.locations;
+}
+export function perceiveWorld(npc,state,radius=52){
+  const locations=ensureWorldLocations(state).filter(item=>distance(npc,item)<=radius).map(item=>({
+    id:item.id,name:item.name,kind:item.kind,distance:Math.round(distance(npc,item)*10)/10,
+    available:Object.entries(item.stock||{}).filter(([,amount])=>amount>0).map(([resource,amount])=>({resource,amount}))
+  })).sort((a,b)=>a.distance-b.distance);
+  const people=(state.npcs||[]).filter(other=>other.id!==npc.id&&distance(npc,other)<=radius)
+    .map(other=>({id:other.id,name:other.name,distance:Math.round(distance(npc,other)*10)/10,activity:other.activity}));
+  return {radius,locations,people,observedAt:state.minute};
+}
+export function worldActionOptions(npc,state,perception=perceiveWorld(npc,state)){
+  const options=[];
+  for(const seen of perception.locations){
+    const location=state.locations.find(item=>item.id===seen.id);
+    if(!location)continue;
+    if(location.kind==="well"&&npc.needs.thirst>=32&&(location.stock.water||0)>0){
+      options.push({id:"fetch_water",score:npc.needs.thirst*1.22+14,activity:"Buscando agua",target:"location",locationId:location.id,reason:"he visto agua disponible y necesito beber",resource:"water"});
+    }
+    if((location.kind==="farm"||location.kind==="market")&&npc.needs.food>=38&&(location.stock.food||0)>0){
+      options.push({id:"gather_food",score:npc.needs.food*1.18+12,activity:"Consiguiendo alimentos",target:"location",locationId:location.id,reason:"hay alimentos disponibles y necesito comer",resource:"food"});
+    }
+    if(location.kind==="forest"&&npc.job==="CARPINTERO"&&(location.stock.wood||0)>0){
+      options.push({id:"gather_wood",score:34+(npc.skills?.craft||0)*12,activity:"Recolectando madera",target:"location",locationId:location.id,reason:"necesito materiales para mi oficio",resource:"wood"});
+    }
+    if(location.kind==="workshop"&&npc.job==="MECÁNICA"&&(location.stock.tools||0)>0){
+      options.push({id:"collect_tools",score:31+(npc.skills?.engineering||0)*10,activity:"Retirando herramientas",target:"location",locationId:location.id,reason:"necesito herramientas para reparar y mantener",resource:"tools"});
+    }
+  }
+  return options;
+}
+export function resolveWorldAction(npc,state,action){
+  const location=state.locations?.find(item=>item.id===action.locationId);
+  if(!location||distance(npc,location)>3.5)return null;
+  const resource=action.resource,available=location.stock?.[resource]||0;
+  if(available<=0)return null;
+  const amount=Math.min(resource==="water"?18:resource==="food"?12:resource==="wood"?8:2,available);
+  location.stock[resource]-=amount;
+  npc.inventory=npc.inventory||{food:0,water:0,wood:0,tools:0};
+  if(resource==="water"){npc.needs.thirst=clamp(npc.needs.thirst-amount*1.8,0,100);return {amount,memory:"Fui a "+location.name+" y conseguí agua para beber."};}
+  if(resource==="food"){npc.needs.food=clamp(npc.needs.food-amount*1.35,0,100);npc.hunger=npc.needs.food;return {amount,memory:"Conseguí alimentos en "+location.name+" y pude alimentarme."};}
+  npc.inventory[resource]=(npc.inventory[resource]||0)+amount;
+  if(resource==="wood")npc.skills.craft=clamp((npc.skills.craft||0)+.003,0,1);
+  if(resource==="tools")npc.skills.engineering=clamp((npc.skills.engineering||0)+.002,0,1);
+  return {amount,memory:"Recolecté "+amount+" de "+resource+" en "+location.name+" para mi trabajo."};
+}
