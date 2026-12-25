@@ -81,7 +81,7 @@ function findModelFile(node,depth=0){
   if(!node||depth>8)return null;
   if(Array.isArray(node)){for(const item of node){const found=findModelFile(item,depth+1);if(found)return found;}return null;}
   if(typeof node!=="object")return null;
-  if(typeof node.url==="string"&&/\\.(glb|gltf)(?:$|\\?)/i.test(node.url))return node;
+  if(typeof node.url==="string"&&(node.url.toLowerCase().endsWith(".glb")||node.url.toLowerCase().endsWith(".gltf")))return node;
   const preferred=["gltf","1k","2k","glb","gltf2"];
   for(const key of preferred){if(node[key]){const found=findModelFile(node[key],depth+1);if(found)return found;}}
   for(const [key,value] of Object.entries(node)){if(!preferred.includes(key)){const found=findModelFile(value,depth+1);if(found)return found;}}
