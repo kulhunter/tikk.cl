@@ -434,8 +434,8 @@ async function loadRealGeography(){
  try{
   const api='https://tikk-world.dan-tagle.workers.dev';
   const params=new URLSearchParams(location.search);
-  const lat=Math.max(-84,Math.min(84,Number(params.get('lat'))||-33.4489));
-  const lon=Math.max(-179,Math.min(179,Number(params.get('lon'))||-70.6693));
+  const latValue=params.has('lat')?Number(params.get('lat')):-33.4489;\n  const lat=Math.max(-84,Math.min(84,Number.isFinite(latValue)?latValue:-33.4489));
+  const lonValue=params.has('lon')?Number(params.get('lon')):-70.6693;\n  const lon=Math.max(-179,Math.min(179,Number.isFinite(lonValue)?lonValue:-70.6693));
   const delta=.008;
   const bbox=[lat-delta,lon-delta,lat+delta,lon+delta].join(',');
   const response=await fetch(api+'/api/map?bbox='+encodeURIComponent(bbox),{signal:AbortSignal.timeout(18000)});
