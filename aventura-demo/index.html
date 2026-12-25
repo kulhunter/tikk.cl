@@ -104,7 +104,7 @@ function addPhotogrammetryRock(group,cx,cz,x,z,slug,scale,rotation=0){loadPhotog
 function addTevyProp(group,name,cx,cz,x,z,targetHeight,rotation=0){loadTevyModel(name).then(model=>{if(!group.parent)return;const bounds=new THREE.Box3().setFromObject(model),h=Math.max(.01,bounds.max.y-bounds.min.y),scale=targetHeight/h;model.scale.setScalar(scale);model.position.set(x-cx*chunkSize,heightAt(x,z)-bounds.min.y*scale,z-cz*chunkSize);model.rotation.y=rotation;model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});group.add(model)}).catch(e=>console.warn('Vegetación detallada no disponible:',name,e))}
 const REALISTIC_PEOPLE=[{name:'latino-man',url:'https://cdn.mint.gg/owned-artifacts/bd8472dbdaf4f01693548df1c2b53051785f1b64e5f8ab724d0946d84e266615'},{name:'latina-woman',url:'https://cdn.mint.gg/owned-artifacts/53011b81fe76b97fbde1a93b013ec9be2e2741937cbef053d1ecff6916aeb43a'},{name:'realistic-person',url:'https://cdn.mint.gg/owned-artifacts/345db537d9511721361ece8f359731975285020afc400473d4a92256a73449f1'}];
 const realisticPersonCache=new Map();
-async function loadRealisticPerson(index){if(!gltfLoader)throw new Error('GLTFLoader no disponible');const item=REALISTIC_PEOPLE[index%REALISTIC_PEOPLE.length];if(!realisticPersonCache.has(item.name))realisticPersonCache.set(item.name,gltfLoader.loadAsync(item.url).then(g=>g.scene).catch(e=>{realisticPersonCache.delete(item.name);throw e}));return (await realisticPersonCache.get(item.name)).clone(true)}
+async function loadRealisticPerson(index){if(!gltfLoader)throw new Error('GLTFLoader no disponible');const item=REALISTIC_PEOPLE[index%REALISTIC_PEOPLE.length];if(!realisticPersonCache.has(item.name))realisticPersonCache.set(item.name,gltfLoader.loadAsync(item.url).catch(e=>{realisticPersonCache.delete(item.name);throw e}));const gltf=await realisticPersonCache.get(item.name);return {model:cloneSkinned(gltf.scene),animations:gltf.animations||[]}}
 const ASSET_LIBRARY_URL='./assets/asset-library.json';
 const assetLibraryPromise=fetch(ASSET_LIBRARY_URL).then(r=>{if(!r.ok)throw new Error('No se pudo leer el catálogo 3D');return r.json()}).catch(e=>{console.warn(e);return null});
 const libraryModelCache=new Map();
@@ -232,8 +232,9 @@ for(const side of [-1,1]){
 }
 // Replace the primitive placeholder with a proportionally scaled scanned human model.
 const avatarVisual=new THREE.Group();avatarRig.add(avatarVisual);
-let avatarVisualReady=false;
-loadRealisticPerson(0).then(model=>{
+let avatarVisualReady=false,avatarMixer=null,avatarActions={},avatarActiveAction=null;
+function setAvatarAnimation(kind){const next=avatarActions[kind]||avatarActions.idle||avatarActions.walk||Object.values(avatarActions)[0];if(!next||next===avatarActiveAction)return;if(avatarActiveAction)avatarActiveAction.fadeOut(.18);next.reset().fadeIn(.18).play();avatarActiveAction=next;}
+loadRealisticPerson(0).then(({model,animations})=>{
  const bounds=new THREE.Box3().setFromObject(model),size=new THREE.Vector3();bounds.getSize(size);
  if(!size.y||!Number.isFinite(size.y))throw new Error('El modelo humano no tiene dimensiones válidas');
  model.scale.setScalar(1.78/size.y);
@@ -241,6 +242,7 @@ loadRealisticPerson(0).then(model=>{
  model.position.y-=scaledBounds.min.y;
  model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice;if(o.material){o.material.roughness=Math.max(.58,o.material.roughness??.8);o.material.envMapIntensity=1.05}}});
  avatarVisual.add(model);avatarFallback.visible=false;avatarVisualReady=true;
+ if(animations.length){avatarMixer=new THREE.AnimationMixer(model);for(const clip of animations){const key=clip.name.toLowerCase();const kind=key.includes('idle')?'idle':key.includes('run')?'run':key.includes('walk')?'walk':key.includes('aim')?'aim':key.includes('shoot')?'shoot':key.replace(/[^a-z]/g,'')||'motion';avatarActions[kind]=avatarMixer.clipAction(clip)}setAvatarAnimation('idle');console.info('Animaciones del personaje:',animations.map(a=>a.name))}else console.warn('El modelo humano no incluye clips de animación; se requiere un pack compatible.');
  console.info('Avatar humano realista cargado y normalizado:',size.y);
 }).catch(error=>console.warn('Avatar realista no disponible; se mantiene el personaje de respaldo.',error));
 const vehicleState=createVehicleState({x:4,z:-13,yaw:0});
@@ -292,12 +294,22 @@ const landmarks=[{x:24,z:-34,name:'El viejo camino',desc:'Una huella de tierra a
 // --- Equipo, energía, objetos y fauna interactiva ---
 let energy=100,ammo=24,weaponKick=0,shotCooldown=0;
 const weapon=new THREE.Group();camera.add(weapon);weapon.position.set(.34,-.34,-.62);weapon.visible=false;
-const gunBody= new THREE.Mesh(new THREE.BoxGeometry(.16,.17,.62),mat(0x28343a,.45,{metalness:.65}));
-gunBody.position.set(0,0,-.12);weapon.add(gunBody);
-const gunTop=new THREE.Mesh(new THREE.BoxGeometry(.09,.06,.38),mat(0x65716e,.35,{metalness:.7}));gunTop.position.set(0,.105,-.13);weapon.add(gunTop);
-const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,.38,10),mat(0x151d20,.3,{metalness:.8}));barrel.rotation.x=Math.PI/2;barrel.position.set(0,.015,-.55);weapon.add(barrel);
-const grip=new THREE.Mesh(new THREE.BoxGeometry(.105,.24,.14),mat(0x514536));grip.position.set(0,-.18,.02);grip.rotation.x=-.18;weapon.add(grip);
-const sight=new THREE.Mesh(new THREE.BoxGeometry(.035,.07,.045),mat(0x11191c));sight.position.set(0,.16,-.1);weapon.add(sight);
+const gunMetal=mat(0x222b2e,.31,{metalness:.78}),gunPolymer=mat(0x303b39,.72),gunEdge=mat(0x68716b,.38,{metalness:.62});
+const gunBody=new THREE.Mesh(new THREE.BoxGeometry(.17,.18,.66),gunMetal);gunBody.position.set(0,0,-.12);weapon.add(gunBody);
+const receiver=new THREE.Mesh(new THREE.BoxGeometry(.19,.12,.3),gunEdge);receiver.position.set(0,.035,-.2);weapon.add(receiver);
+const handguard=new THREE.Mesh(new THREE.BoxGeometry(.145,.145,.42),gunPolymer);handguard.position.set(0,.005,-.47);weapon.add(handguard);
+const stock=new THREE.Mesh(new THREE.BoxGeometry(.16,.16,.32),gunPolymer);stock.position.set(0,-.005,.34);weapon.add(stock);
+const butt=new THREE.Mesh(new THREE.BoxGeometry(.18,.19,.065),gunEdge);butt.position.set(0,-.005,.51);weapon.add(butt);
+const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.027,.034,.5,14),gunMetal);barrel.rotation.x=Math.PI/2;barrel.position.set(0,.015,-.78);weapon.add(barrel);
+const muzzle=new THREE.Mesh(new THREE.CylinderGeometry(.045,.04,.09,14),gunEdge);muzzle.rotation.x=Math.PI/2;muzzle.position.set(0,.015,-1.04);weapon.add(muzzle);
+const magazine=new THREE.Mesh(new THREE.BoxGeometry(.105,.28,.16),gunPolymer);magazine.position.set(0,-.19,-.12);magazine.rotation.x=-.12;weapon.add(magazine);
+const grip=new THREE.Mesh(new THREE.BoxGeometry(.105,.24,.14),gunPolymer);grip.position.set(0,-.18,.06);grip.rotation.x=-.18;weapon.add(grip);
+const rail=new THREE.Mesh(new THREE.BoxGeometry(.075,.035,.48),gunEdge);rail.position.set(0,.12,-.34);weapon.add(rail);
+const sight=new THREE.Mesh(new THREE.BoxGeometry(.045,.075,.07),gunMetal);sight.position.set(0,.19,-.24);weapon.add(sight);
+const frontSight=new THREE.Mesh(new THREE.BoxGeometry(.035,.07,.045),gunMetal);frontSight.position.set(0,.14,-.73);weapon.add(frontSight);
+const muzzleFlash=new THREE.Mesh(new THREE.ConeGeometry(.095,.34,8),new THREE.MeshBasicMaterial({color:0xffc36b,transparent:true,opacity:.92}));
+muzzleFlash.rotation.x=-Math.PI/2;muzzleFlash.position.set(0,.015,-1.22);muzzleFlash.visible=false;weapon.add(muzzleFlash);
+const muzzleLight=new THREE.PointLight(0xffa34e,0,3);muzzleLight.position.set(0,.02,-1.12);weapon.add(muzzleLight);
 weapon.traverse(o=>{if(o.isMesh){o.castShadow=true;o.material.side=THREE.DoubleSide}});
 const wildlife=[],interactables=[],npcs=[];
 const persistentNPCs=new Map();let persistentWorldState=null;
@@ -423,7 +435,7 @@ function addWildlifeForChunk(group,cx,cz){if(biomeAt(cx*chunkSize+48,cz*chunkSiz
  if(seeded(cx,cz,94)>.78)addProp(group,cx*chunkSize+30,cz*chunkSize+65,'sign',0,cx,cz);
 }
 function updateEnergy(v){energy=THREE.MathUtils.clamp(energy+v,0,100);$('energy').textContent=Math.round(energy)+'%';$('energybar').style.width=energy+'%'}
-function useWeapon(){if(!started||shotCooldown>0)return;lastGunshot=performance.now();for(const n of npcs){const d=Math.hypot(player.x-n.x,player.z-n.z);if(d<48){n.alert=Math.max(n.alert,9+Math.random()*6);n.fear=Math.max(n.fear,10);n.trust=Math.max(0,n.trust-.12);n.state='flee';n.timer=n.alert;const dx=n.x-player.x,dz=n.z-player.z,len=Math.hypot(dx,dz)||1;n.goalX=n.x+dx/len*(15+Math.random()*10);n.goalZ=n.z+dz/len*(15+Math.random()*10)}}$('npc-dialog').style.opacity='0';if(ammo<=0){toast('Sin munición. Busca suministros en el mundo.');return}ammo--;shotCooldown=.38;weaponKick=.12;$('ammo').textContent=ammo+' · CARGADOR';let target=null,best=999;const dir=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);for(const a of wildlife){if(!a.userData.alive||a.userData.type==='bird'&&a.position.y>18)continue;const to=a.position.clone().add(new THREE.Vector3(0,.9,0)).sub(camera.position),dist=to.length(),angle=dir.angleTo(to.normalize());if(dist<42&&angle<.095&&dist<best){best=dist;target=a}}if(target){target.userData.alive=false;target.visible=false;updateEnergy(18);toast('¡Caza conseguida! +18 energía.');}else toast('Disparo realizado. La fauna se mueve: apunta con calma.')}
+function useWeapon(){if(!started||shotCooldown>0)return;for(const n of npcs){const d=Math.hypot(player.x-n.x,player.z-n.z);if(d<48){n.alert=Math.max(n.alert,9+Math.random()*6);n.fear=Math.max(n.fear,10);n.trust=Math.max(0,n.trust-.12);n.state='flee';n.timer=n.alert;const dx=n.x-player.x,dz=n.z-player.z,len=Math.hypot(dx,dz)||1;n.goalX=n.x+dx/len*(15+Math.random()*10);n.goalZ=n.z+dz/len*(15+Math.random()*10)}}$('npc-dialog').style.opacity='0';if(ammo<=0){toast('Sin munición. Busca suministros en el mundo.');return}lastGunshot=performance.now();ammo--;shotCooldown=.38;weaponKick=.12;$('ammo').textContent=ammo+' · CARGADOR';let target=null,best=999;const dir=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);for(const a of wildlife){if(!a.userData.alive||a.userData.type==='bird'&&a.position.y>18)continue;const to=a.position.clone().add(new THREE.Vector3(0,.9,0)).sub(camera.position),dist=to.length(),angle=dir.angleTo(to.normalize());if(dist<42&&angle<.095&&dist<best){best=dist;target=a}}if(target){target.userData.alive=false;target.visible=false;updateEnergy(18);toast('¡Caza conseguida! +18 energía.');}else toast('Disparo realizado. La fauna se mueve: apunta con calma.')}
 $('fire').addEventListener('click',useWeapon);renderer.domElement.addEventListener('click',()=>{if(started&&matchMedia('(pointer:coarse)').matches)useWeapon()});
 function interact(){
  if(inVehicle){inVehicle=false;avatar.visible=true;player.x=vehicleState.x+2.4;player.z=vehicleState.z;player.y=heightAt(player.x,player.z);player.yaw=vehicleState.yaw;toast('Has salido del vehículo.');$('vehicle-hud').hidden=true;return}
@@ -457,6 +469,7 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min(.04,(now-
   moving=Math.abs(forward)+Math.abs(strafe)>.1;
  }
  const walkingMoving=!inVehicle&&moving;walkClock+=walkingMoving?dt*speed:0;
+ if(avatarMixer){setAvatarAnimation(walkingMoving?(speed>8.5?'run':'walk'):'idle');avatarMixer.update(dt)}
  avatar.position.set(player.x,player.y,player.z);avatar.rotation.y=player.yaw+Math.PI;avatar.visible=!inVehicle;
  const swing=Math.sin(walkClock*4.8);
  avatarLegs[0].rotation.x=walkingMoving?swing*.72:THREE.MathUtils.damp(avatarLegs[0].rotation.x,0,dt*6);
@@ -466,6 +479,7 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min(.04,(now-
  const near=interactables.some(p=>Math.hypot(player.x-p.x,player.z-p.z)<8)||landmarks.some(l=>Math.hypot(player.x-l.x,player.z-l.z)<9),person=nearestNPC(5),nearCar=Math.hypot(player.x-vehicleState.x,player.z-vehicleState.z)<4.5;
  $('hint').style.opacity=near||person||nearCar?'1':'0';$('hint').textContent=inVehicle?'E · SALIR DEL VEHÍCULO · ESPACIO FRENO':nearCar?'E · CONDUCIR VEHÍCULO':person?'E · HABLAR CON '+person.name:near?'E · INTERACTUAR':'WASD · EXPLORAR';
  if(shotCooldown>0)shotCooldown-=dt;weaponKick=Math.max(0,weaponKick-dt*.7);weapon.position.z=-.62+weaponKick;weapon.position.y=-.34+Math.sin(walkClock*2)*.008;
+ const flashActive=performance.now()-lastGunshot<85;muzzleFlash.visible=flashActive;muzzleLight.intensity=flashActive?2.8:0;
 for(const n of npcs){
  if(!n.root.parent)continue;
  const dist=Math.hypot(player.x-n.x,player.z-n.z);
@@ -564,7 +578,7 @@ async function loadRealGeography(){
 }
 async function boot(){try{$('progress').style.width='22%';await new Promise(r=>setTimeout(r,80));updateChunks();$('progress').style.width='48%';loadRealGeography();$('progress').style.width='70%';updateThirdPersonCamera(1);renderer.render(scene,camera);$('progress').style.width='100%';await new Promise(r=>setTimeout(r,300));$('loading').style.opacity='0';setTimeout(()=>$('loading').remove(),750);$('start').hidden=false;}catch(err){console.error(err);$('loading').innerHTML='<div class="load-card"><h2>No pudimos iniciar el mundo 3D</h2><p class="load-copy">Revisa tu conexión e inténtalo nuevamente. Este juego necesita WebGL y cargar Three.js desde CDN.</p></div>'}}
 async function loadAmbientCGSurface(){if(touchDevice)return false;if(ambientCGPromise)return ambientCGPromise;ambientCGPromise=(async()=>{const [{unzipSync},response]=await Promise.all([import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js'),fetch('https://ambientcg.com/get?file=Ground037_1K-JPG.zip')]);if(!response.ok)throw new Error('ambientCG respondió '+response.status);const files=unzipSync(new Uint8Array(await response.arrayBuffer()));const names=Object.keys(files),find=suffix=>names.find(n=>n.endsWith(suffix));const colorName=find('_Color.jpg'),normalName=find('_NormalGL.jpg'),roughName=find('_Roughness.jpg');if(!colorName||!normalName||!roughName)throw new Error('El paquete ambientCG no contiene todos los mapas PBR');const urls=[colorName,normalName,roughName].map(n=>URL.createObjectURL(new Blob([files[n]],{type:'image/jpeg'})));const loader=new THREE.TextureLoader(),maps=await Promise.all(urls.map(u=>loader.loadAsync(u)));maps.forEach(t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(14,14);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())});maps[0].colorSpace=THREE.SRGBColorSpace;applyGroundMaps(...maps);console.info('ambientCG Ground 037 PBR ready');return true})();return ambientCGPromise}
-$('enter').addEventListener('click',()=>{$('start').style.display='none';started=true;if(!matchMedia('(pointer:coarse)').matches)renderer.domElement.requestPointerLock?.();loadAmbientCGSurface().catch(e=>console.warn('ambientCG no disponible; se conserva Poly Haven y el material procedural.',e));toast('Bienvenido. Busca los asentamientos: sus habitantes tienen rutinas y reacciones propias.')});
+$('enter').addEventListener('click',()=>{$('start').style.display='none';started=true;weapon.visible=true;if(!matchMedia('(pointer:coarse)').matches)renderer.domElement.requestPointerLock?.();loadAmbientCGSurface().catch(e=>console.warn('ambientCG no disponible; se conserva Poly Haven y el material procedural.',e));toast('Bienvenido. Busca los asentamientos: sus habitantes tienen rutinas y reacciones propias.')});
 import('./world-client.js').then(module => module.bootPersistentWorld()).catch(err => console.warn('Mundo persistente no disponible; continúa la partida local:', err));
 boot();requestAnimationFrame(animate);
 </script>
