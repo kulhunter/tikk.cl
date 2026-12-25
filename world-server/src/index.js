@@ -1,3 +1,4 @@
+import {tickNPC} from "./npc-ai.js";
 const WORLD_KEY = "tikk-main-world";
 const DAY = 1440;
 const MINUTE_MS = 60_000;
@@ -25,26 +26,7 @@ function stepMinute(state){
   state.minute++;
   state.day=Math.floor(state.minute/DAY)+1;
   const minuteOfDay=state.minute%DAY,hour=Math.floor(minuteOfDay/60);
-  for(let i=0;i<state.npcs.length;i++){
-    const n=state.npcs[i],r=random(state.seed+state.minute*97+i*7919);
-    n.hunger=clamp(n.hunger+.035,0,100);
-    if(hour>=22||hour<6){n.activity="Durmiendo";n.energy=clamp(n.energy+.16,0,100);n.mood=clamp(n.mood+.015,0,100);n.x+=(n.homeX-n.x)*.035;n.z+=(n.homeZ-n.z)*.035;}
-    else if(hour===7||hour===12||hour===19){n.activity="Comiendo";n.hunger=clamp(n.hunger-1.5,0,100);n.energy=clamp(n.energy+.035,0,100);}
-    else if((hour>=8&&hour<12)||(hour>=13&&hour<18)){
-      n.activity="Trabajando";n.energy=clamp(n.energy-.045,0,100);
-      const skill=SKILLS[n.job];n.skills[skill]=clamp(n.skills[skill]+.00012,0,1);
-      n.x+=(n.workX-n.x)*.025;n.z+=(n.workZ-n.z)*.025;
-    }else{
-      n.activity=hour>=18?"Socializando":"Paseando";n.energy=clamp(n.energy-.018,0,100);
-      n.x+=(n.homeX+(r-.5)*8-n.x)*.018;n.z+=(n.homeZ+(random(state.seed+state.minute*101+i)-.5)*8-n.z)*.018;
-    }
-    n.mood=clamp(n.mood+(n.hunger>80?-.08:.008)+(n.energy<15?-.06:0),0,100);
-    if(state.minute-n.lastActionMinute>=360&&n.activity==="Trabajando"){
-      n.lastActionMinute=state.minute;
-      n.memories.push("Mejoré mis habilidades de "+n.job.toLowerCase()+".");
-      if(n.memories.length>12)n.memories.shift();
-    }
-  }
+  for(let i=0;i<state.npcs.length;i++)tickNPC(state.npcs[i],i,state);
   if(minuteOfDay===8*60)addEvent(state,"El pueblo despierta: comienzan los oficios y el comercio.");
   if(minuteOfDay===12*60)addEvent(state,"La comunidad se reúne para compartir el almuerzo.");
   if(minuteOfDay===18*60)addEvent(state,"Termina la jornada. Los habitantes vuelven a sus hogares.");
@@ -71,8 +53,8 @@ function advance(state,now){
   if(!elapsed)return state;
   const steps=Math.min(elapsed,MAX_CATCHUP_MINUTES);
   for(let i=0;i<steps;i++)stepMinute(state);
-  state.updatedAt+=elapsed*MINUTE_MS;
-  if(elapsed>steps)addEvent(state,"El mundo recuperó el tiempo transcurrido mientras el servidor estuvo inactivo.");
+  state.updatedAt+=steps*MINUTE_MS;
+  if(elapsed>steps)addEvent(state,"El mundo está recuperando el tiempo pendiente de simulación.");
   state.version++;
   return state;
 }
