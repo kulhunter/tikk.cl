@@ -163,9 +163,11 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
       requestAnimationFrame(update);
     };
 
-    (window as unknown as { __TIKK_REALISTIC_CHARACTERS_READY__?: boolean }).__TIKK_REALISTIC_CHARACTERS_READY__ = true;\n    console.info('[tikk-characters] MakeHuman CC0 player + nearby skinned NPCs ready');
+    (window as unknown as { __TIKK_REALISTIC_CHARACTERS_READY__?: boolean }).__TIKK_REALISTIC_CHARACTERS_READY__ = true;
+    console.info('[tikk-characters] MakeHuman CC0 player + nearby skinned NPCs ready');
     requestAnimationFrame(update);
   } catch (error) {
+    (window as unknown as { __TIKK_REALISTIC_CHARACTERS_READY__?: boolean }).__TIKK_REALISTIC_CHARACTERS_READY__ = false;
     console.warn('[tikk-characters] realistic character pack unavailable; keeping LEONIDA procedural characters', error);
   }
 }
