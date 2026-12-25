@@ -31,6 +31,26 @@
 
 #world-control{position:fixed;top:62px;right:16px;z-index:9;pointer-events:auto;font-size:11px}#world-toggle{border:1px solid #f5d38a66;border-radius:99px;background:rgba(8,16,20,.78);color:#f5d38a;padding:9px 13px;font-weight:900;letter-spacing:.1em;backdrop-filter:blur(12px);cursor:pointer}#world-panel{width:min(330px,calc(100vw - 32px));margin-top:8px;padding:15px;border:1px solid #ffffff2c;border-radius:16px;background:rgba(8,16,20,.92);box-shadow:0 18px 50px #0008;backdrop-filter:blur(18px);color:#edf2ee}#world-panel[hidden]{display:none}.world-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.world-head strong{font-size:11px;letter-spacing:.14em;color:#f5d38a}.world-pill{font-size:9px;padding:5px 7px;border-radius:99px;background:#ffffff14;color:#f2c97a}.world-pill[data-online=true]{background:#1b593d;color:#a5edbd}.world-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.world-stat{padding:10px;border:1px solid #ffffff18;border-radius:10px;background:#ffffff08}.world-stat small{display:block;color:#9bada5;font-size:9px;letter-spacing:.1em}.world-stat b{display:block;font-size:18px;margin-top:3px}.world-activity{font-size:10px;color:#c2d0c9;margin:4px 0 10px}.world-events{list-style:none;margin:8px 0 12px;padding:0;display:grid;gap:7px}.world-events li{font-size:10px;line-height:1.45;color:#cbd6d0;border-left:2px solid #f5d38a66;padding-left:8px}.world-events b{color:#f5d38a;font-size:9px;margin-right:4px}.world-connect{border:1px solid #ffffff35;border-radius:99px;background:#ffffff0d;color:#fff;padding:8px 11px;font-size:10px;font-weight:800;cursor:pointer}.world-note{font-size:9px;line-height:1.45;color:#8fa198;margin-top:9px}
 @media(max-width:700px){#world-control{top:58px;right:10px}#world-toggle{padding:8px 10px;font-size:9px}}
+
+/* Visual pass: restrained cinematic HUD, sharper controls and clearer hierarchy. */
+:root{--glass:rgba(8,13,17,.72);--line:rgba(220,232,224,.18);--gold:#e7c58b}
+html,body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.005em}
+#hud{font-size:12px}
+.brandmark{font-size:11px;letter-spacing:.24em;color:#f2eee5}
+.chip,.statbox{background:linear-gradient(145deg,rgba(12,20,24,.82),rgba(7,12,16,.62));border-color:rgba(224,231,220,.16);box-shadow:0 8px 28px #0003}
+.chip{padding:9px 13px;font-size:10px;letter-spacing:.09em}
+.statbox{border-radius:10px;min-width:94px;padding:10px 13px}
+.statbox strong{font-size:19px}
+#crosshair{width:4px;height:4px;background:#f5ead8;box-shadow:0 0 0 1px #101820,0 0 9px #f5ead888}
+#hint,#toast,#npc-dialog{box-shadow:0 16px 44px #0007}
+#hint{border-radius:8px;border-color:#e7c58b55;background:rgba(8,13,17,.88);letter-spacing:.08em}
+#toast{border-color:#e7c58b66;background:rgba(8,13,17,.92)}
+.start-card{border-radius:18px;border-color:#e7c58b44;background:linear-gradient(145deg,rgba(18,29,31,.96),rgba(7,14,18,.96));box-shadow:0 30px 100px #000b}
+.primary{background:linear-gradient(135deg,#f1d8a8,#d4ad70);box-shadow:0 8px 28px #d4ad7030;transition:transform .18s,filter .18s}
+.primary:hover{transform:translateY(-2px);filter:brightness(1.08)}
+#world-toggle,.world-connect{border-color:#e7c58b55;background:rgba(8,13,17,.9)}
+#mobile #stick{background:rgba(8,13,17,.52);border-color:#e7c58b66}
+#mobile #nub{background:linear-gradient(145deg,#f1d8a8,#bd965e);border-color:#fff}
 </style>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js"}}</script>
@@ -200,15 +220,29 @@ const cloudMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,transp
 const player={x:0,y:heightAt(0,0),z:0,yaw:0,pitch:0,vy:0,onGround:true,speed:7.2};
 const avatarMat=(color,roughness=.86)=>new THREE.MeshStandardMaterial({color,roughness});
 const avatar=new THREE.Group(),avatarRig=new THREE.Group();avatar.add(avatarRig);scene.add(avatar);
+const avatarFallback=new THREE.Group();avatarRig.add(avatarFallback);
 const avatarSkin=avatarMat(0xb98261),avatarShirt=avatarMat(0x315b62),avatarPants=avatarMat(0x303b46),avatarShoe=avatarMat(0x171d20);
-const avatarTorso=new THREE.Mesh(new THREE.CapsuleGeometry(.3,.56,5,10),avatarShirt);avatarTorso.position.y=1.12;avatarRig.add(avatarTorso);
-const avatarHead=new THREE.Mesh(new THREE.SphereGeometry(.22,18,14),avatarSkin);avatarHead.position.y=1.78;avatarRig.add(avatarHead);
-const avatarHair=new THREE.Mesh(new THREE.SphereGeometry(.225,14,10),avatarMat(0x29231f));avatarHair.scale.set(1,.56,1);avatarHair.position.set(0,1.91,0);avatarRig.add(avatarHair);
+const avatarTorso=new THREE.Mesh(new THREE.CapsuleGeometry(.3,.56,5,10),avatarShirt);avatarTorso.position.y=1.12;avatarFallback.add(avatarTorso);
+const avatarHead=new THREE.Mesh(new THREE.SphereGeometry(.22,18,14),avatarSkin);avatarHead.position.y=1.78;avatarFallback.add(avatarHead);
+const avatarHair=new THREE.Mesh(new THREE.SphereGeometry(.225,14,10),avatarMat(0x29231f));avatarHair.scale.set(1,.56,1);avatarHair.position.set(0,1.91,0);avatarFallback.add(avatarHair);
 const avatarArms=[],avatarLegs=[];
 for(const side of [-1,1]){
- const arm=new THREE.Group();arm.position.set(side*.37,1.38,0);avatarRig.add(arm);const upper=new THREE.Mesh(new THREE.CapsuleGeometry(.085,.42,4,8),avatarShirt);upper.position.y=-.22;arm.add(upper);const hand=new THREE.Mesh(new THREE.SphereGeometry(.075,8,7),avatarSkin);hand.position.y=-.48;arm.add(hand);avatarArms.push(arm);
- const leg=new THREE.Group();leg.position.set(side*.14,.76,0);avatarRig.add(leg);const thigh=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.42,4,8),avatarPants);thigh.position.y=-.25;leg.add(thigh);const shoe=new THREE.Mesh(new THREE.BoxGeometry(.19,.11,.34),avatarShoe);shoe.position.set(0,-.49,-.055);leg.add(shoe);avatarLegs.push(leg);
+ const arm=new THREE.Group();arm.position.set(side*.37,1.38,0);avatarFallback.add(arm);const upper=new THREE.Mesh(new THREE.CapsuleGeometry(.085,.42,4,8),avatarShirt);upper.position.y=-.22;arm.add(upper);const hand=new THREE.Mesh(new THREE.SphereGeometry(.075,8,7),avatarSkin);hand.position.y=-.48;arm.add(hand);avatarArms.push(arm);
+ const leg=new THREE.Group();leg.position.set(side*.14,.76,0);avatarFallback.add(leg);const thigh=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.42,4,8),avatarPants);thigh.position.y=-.25;leg.add(thigh);const shoe=new THREE.Mesh(new THREE.BoxGeometry(.19,.11,.34),avatarShoe);shoe.position.set(0,-.49,-.055);leg.add(shoe);avatarLegs.push(leg);
 }
+// Replace the primitive placeholder with a proportionally scaled scanned human model.
+const avatarVisual=new THREE.Group();avatarRig.add(avatarVisual);
+let avatarVisualReady=false;
+loadRealisticPerson(0).then(model=>{
+ const bounds=new THREE.Box3().setFromObject(model),size=new THREE.Vector3();bounds.getSize(size);
+ if(!size.y||!Number.isFinite(size.y))throw new Error('El modelo humano no tiene dimensiones válidas');
+ model.scale.setScalar(1.78/size.y);
+ const scaledBounds=new THREE.Box3().setFromObject(model);
+ model.position.y-=scaledBounds.min.y;
+ model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice;if(o.material){o.material.roughness=Math.max(.58,o.material.roughness??.8);o.material.envMapIntensity=1.05}}});
+ avatarVisual.add(model);avatarFallback.visible=false;avatarVisualReady=true;
+ console.info('Avatar humano realista cargado y normalizado:',size.y);
+}).catch(error=>console.warn('Avatar realista no disponible; se mantiene el personaje de respaldo.',error));
 const vehicleState=createVehicleState({x:4,z:-13,yaw:0});
 const vehicleRoot=new THREE.Group();scene.add(vehicleRoot);
 const carPaint=avatarMat(0x344b55,.34),carGlass=new THREE.MeshPhysicalMaterial({color:0x8aa8ae,metalness:.28,roughness:.16,transparent:true,opacity:.68}),rubber=avatarMat(0x111518,1),rim=avatarMat(0xa8b1b0,.32);
