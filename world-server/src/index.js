@@ -76,6 +76,25 @@ function advance(state,now){
   state.version++;
   return state;
 }
+const PHOTOGRAMMETRY_ASSETS=new Set(["rock_09","rock_face_01","rock_face_02","boulder_01","tree_stump_01","root_cluster_01"]);
+function findModelFile(node,depth=0){
+  if(!node||depth>8)return null;
+  if(Array.isArray(node)){for(const item of node){const found=findModelFile(item,depth+1);if(found)return found;}return null;}
+  if(typeof node!=="object")return null;
+  if(typeof node.url==="string"&&/\\.(glb|gltf)(?:$|\\?)/i.test(node.url))return node;
+  const preferred=["gltf","1k","2k","glb","gltf2"];
+  for(const key of preferred){if(node[key]){const found=findModelFile(node[key],depth+1);if(found)return found;}}
+  for(const [key,value] of Object.entries(node)){if(!preferred.includes(key)){const found=findModelFile(value,depth+1);if(found)return found;}}
+  return null;
+}
+async function polyHavenModel(slug){
+  if(!PHOTOGRAMMETRY_ASSETS.has(slug))return Response.json({error:"Asset not allowed"},{status:404});
+  const upstream=await fetch("https://api.polyhaven.com/files/"+slug,{headers:{"User-Agent":"Tikk Aventura/1.0 (https://tikk.cl/aventura-demo/; CC0 photogrammetry assets)"},cf:{cacheTtl:86400,cacheEverything:true}});
+  if(!upstream.ok)return Response.json({error:"Poly Haven API unavailable"},{status:502});
+  const tree=await upstream.json(),model=findModelFile(tree.gltf||tree);
+  if(!model)return Response.json({error:"No glTF model variant found"},{status:404});
+  return Response.json({asset:slug,url:model.url,size:model.size||null,license:"CC0",source:"Poly Haven"},{headers:{"Cache-Control":"public, max-age=86400","Access-Control-Allow-Origin":"https://tikk.cl","Content-Type":"application/json"}});
+}
 const headers=origin=>({
   "Access-Control-Allow-Origin":origin,
   "Access-Control-Allow-Methods":"GET,OPTIONS",
@@ -111,6 +130,7 @@ export default {
     const url=new URL(request.url);
     const origin=request.headers.get("Origin")||"https://tikk.cl";
     if(request.method==="OPTIONS")return new Response(null,{headers:headers(origin)});
+    if(url.pathname.startsWith("/api/assets/")&&request.method==="GET")return polyHavenModel(url.pathname.split("/").pop());
     if(!url.pathname.startsWith("/api/world"))return new Response("Tikk World API",{status:200,headers:headers(origin)});
     if(request.method!=="GET")return new Response("Method not allowed",{status:405,headers:headers(origin)});
     const id=env.WORLD.idFromName(WORLD_KEY);
