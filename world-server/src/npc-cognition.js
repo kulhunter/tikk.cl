@@ -3,6 +3,44 @@
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const words=value=>String(value||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").match(/[a-z0-9]{3,}/g)||[];
 
+
+const PERSONALITY_SEEDS=[
+  {temperament:"observador",values:["prudencia","curiosidad","honestidad"],strengths:["atención al detalle","paciencia"],flaw:"a veces tarda en confiar"},
+  {temperament:"sociable",values:["amistad","cooperación","lealtad"],strengths:["empatía","comunicación"],flaw:"a veces descuida sus propias necesidades"},
+  {temperament:"ambicioso",values:["progreso","independencia","esfuerzo"],strengths:["iniciativa","perseverancia"],flaw:"puede priorizar demasiado el trabajo"},
+  {temperament:"creativo",values:["libertad","aprendizaje","expresión"],strengths:["imaginación","adaptabilidad"],flaw:"se distrae con nuevas ideas"},
+  {temperament:"protector",values:["familia","seguridad","justicia"],strengths:["responsabilidad","valentía"],flaw:"puede ser desconfiado ante desconocidos"},
+  {temperament:"tranquilo",values:["equilibrio","naturaleza","comunidad"],strengths:["paciencia","escucha"],flaw:"evita los conflictos incluso cuando debe hablar"}
+];
+const STARTING_KNOWLEDGE=[
+  "Conozco los caminos principales del valle y los lugares donde puedo conseguir ayuda.",
+  "Sé que los recursos de la comunidad son limitados y que debo administrarlos.",
+  "Conozco las tareas básicas de mi oficio, pero todavía puedo aprender de otras personas.",
+  "Sé que mis decisiones afectan a quienes viven cerca de mí."
+];
+function stableHash(value){let hash=2166136261;for(const char of String(value||"resident")){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619);}return hash>>>0;}
+export function initializeNPCIdentity(npc){
+  if(npc.identity)return npc.identity;
+  const hash=stableHash(npc.id||npc.name),seed=PERSONALITY_SEEDS[hash%PERSONALITY_SEEDS.length];
+  const job=String(npc.job||"habitante").toLowerCase();
+  npc.identity={
+    version:1,temperament:npc.personality||seed.temperament,
+    traits:seed.strengths,values:seed.values,personalFlaw:seed.flaw,
+    background:"Llegué al valle buscando una vida estable y la oportunidad de construir algo propio.",
+    vocation:job,knowledge:[...STARTING_KNOWLEDGE,"Tengo conocimientos iniciales de "+job+"; mi experiencia real determinará cuánto aprendo."],
+    coreMotivation:seed.values[hash%seed.values.length],
+    createdAtDay:1
+  };
+  npc.memory=npc.memory||[];
+  npc.memory=npc.memory.map((item,index)=>typeof item==="string"?{
+    day:1,minute:0,kind:"origin",text:item,importance:index===0?.9:.65
+  }:item);
+  if(!npc.memory.length)npc.memory.push({day:1,minute:0,kind:"origin",text:npc.identity.background,importance:.9});
+  npc.longTermMemories=npc.longTermMemories||[];
+  npc.longTermMemories.push({day:1,minute:0,kind:"identity",text:"Mi principal motivación es "+npc.identity.coreMotivation+".",importance:.88});
+  return npc.identity;
+}
+
 export function retrieveMemories(npc,query,minute=0,limit=5){
   const queryWords=new Set(words(query));
   const memories=[...(npc.longTermMemories||[]),...(npc.memory||[])];
@@ -28,6 +66,7 @@ function summarizePattern(memories){
 }
 export function reflectOnLife(npc,day=1,minute=0){
   npc.cognition=npc.cognition||{};
+  initializeNPCIdentity(npc);
   const patterns=summarizePattern((npc.memory||[]).slice(-24)),reflections=[];
   if(patterns.work>=3)reflections.push("La práctica constante está fortaleciendo mi oficio.");
   if(patterns.social>=3)reflections.push("Mis vínculos crecen cuando dedico tiempo a otras personas.");
@@ -57,12 +96,13 @@ export function reflectOnLife(npc,day=1,minute=0){
   return npc.cognition.reflection;
 }
 export function buildCognitiveContext(npc,decision,minute=0){
+  initializeNPCIdentity(npc);
   const needs=Object.entries(npc.needs||{}).sort((a,b)=>b[1]-a[1]).slice(0,3);
   const query=[decision?.goal,decision?.reason,...needs.map(([key])=>key),npc.job].join(" ");
   const recalled=retrieveMemories(npc,query,minute,4);
   npc.cognition=npc.cognition||{};
   npc.cognition.lastRecall={minute,items:recalled.map(item=>({kind:item.kind,text:item.text,importance:item.importance}))};
-  return {needs:needs.map(([need,value])=>({need,value:Math.round(value)})),memories:recalled,beliefs:npc.beliefs||{},goals:npc.longTermGoals||[],plan:npc.cognition.plan||null};
+  return {identity:npc.identity,needs:needs.map(([need,value])=>({need,value:Math.round(value)})),memories:recalled,beliefs:npc.beliefs||{},goals:npc.longTermGoals||[],plan:npc.cognition.plan||null};
 }
 export function cognitionStatus(npc){
   const cognition=npc.cognition||{};
