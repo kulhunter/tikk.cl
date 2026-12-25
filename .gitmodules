@@ -1,0 +1,4 @@
+[submodule "aventura-demo/leonida-engine"]
+	path = aventura-demo/leonida-engine
+	url = https://github.com/bridge-mind/leonida.git
+	branch = main
