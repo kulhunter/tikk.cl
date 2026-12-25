@@ -93,7 +93,7 @@ async function polyHavenModel(slug){
   if(!upstream.ok)return Response.json({error:"Poly Haven API unavailable"},{status:502});
   const tree=await upstream.json(),model=findModelFile(tree.gltf||tree);
   if(!model)return Response.json({error:"No glTF model variant found"},{status:404});
-  return Response.json({asset:slug,url:model.url,size:model.size||null,license:"CC0",source:"Poly Haven"},{headers:{"Cache-Control":"public, max-age=86400","Access-Control-Allow-Origin":"https://tikk.cl","Content-Type":"application/json"}});
+  return Response.json({asset:slug,url:model.url,include:model.include||{},size:model.size||null,license:"CC0",source:"Poly Haven"},{headers:{"Cache-Control":"public, max-age=86400","Access-Control-Allow-Origin":"https://tikk.cl","Content-Type":"application/json"}});
 }
 const headers=origin=>({
   "Access-Control-Allow-Origin":origin,
