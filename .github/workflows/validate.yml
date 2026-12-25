@@ -21,7 +21,8 @@ jobs:
           node --check aventura-demo/world-client.js
           node --check aventura-demo/open-map-renderer.js
           node --check world-server/src/index.js
-          node --check world-server/src/npc-ai.js\n          node --check world-server/src/npc-society.js
+          node --check world-server/src/npc-ai.js
+          node --check world-server/src/npc-society.js
           node --test world-server/test/*.test.js
           node -e "const fs=require('fs');const h=fs.readFileSync('aventura-demo/index.html','utf8');const m=[...h.matchAll(/<script type=\"module\">([\\s\\S]*?)<\\/script>/g)];if(!m.length)throw Error('Adventure module missing');fs.writeFileSync('/tmp/adventure-inline.mjs',m[m.length-1][1]);"
           node --check /tmp/adventure-inline.mjs
