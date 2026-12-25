@@ -58,3 +58,28 @@ export function resolveWorldAction(npc,state,action){
   const text=(npc.name||"Un habitante")+" recolectó "+amount+" de "+resource+" en "+location.name+".";if(Array.isArray(state.events)){state.events.push({day:state.day,minute:state.minute,text});if(state.events.length>40)state.events.shift();}
   return {amount,memory:"Recolecté "+amount+" de "+resource+" en "+location.name+" para mi trabajo."};
 }
+
+
+// Natural regeneration keeps the settlement viable during long unattended periods.
+export function regenerateWorldResources(state){
+  const locations=ensureWorldLocations(state);
+  const farm=locations.find(x=>x.kind==="farm");
+  const well=locations.find(x=>x.kind==="well");
+  const forest=locations.find(x=>x.kind==="forest");
+  const market=locations.find(x=>x.kind==="market");
+  const add=(place,key,rate)=>{
+    if(!place)return;
+    const cap=place.capacity?.[key]??Infinity;
+    place.stock[key]=Math.min(cap,(place.stock?.[key]||0)+rate);
+  };
+  // Water cycles back slowly; crops and woodland recover more gradually.
+  add(well,"water",.22);
+  add(farm,"food",.12);
+  add(forest,"wood",.035);
+  // The market is replenished from the settlement's real production, never from nowhere.
+  if(state.minute%360===0&&market){
+    if(farm&&farm.stock.food>20){const n=Math.min(12,farm.stock.food-20);farm.stock.food-=n;market.stock.food=Math.min(market.capacity.food,market.stock.food+n);}
+    if(well&&well.stock.water>20){const n=Math.min(16,well.stock.water-20);well.stock.water-=n;market.stock.water=Math.min(market.capacity.water,market.stock.water+n);}
+    if(forest&&forest.stock.wood>20){const n=Math.min(6,forest.stock.wood-20);forest.stock.wood-=n;market.stock.wood=Math.min(market.capacity.wood,market.stock.wood+n);}
+  }
+}
