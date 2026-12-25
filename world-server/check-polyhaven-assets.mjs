@@ -12,6 +12,6 @@ for(const slug of assets){
   const response=await fetch("https://api.polyhaven.com/files/"+slug,{headers:{"User-Agent":"Tikk Aventura/1.0 (https://tikk.cl/aventura-demo/; CC0 asset CI validation)"}});
   if(!response.ok)throw new Error(slug+" API HTTP "+response.status);
   const tree=await response.json(),model=findModelFile(tree.gltf||tree);
-  if(!model)throw new Error(slug+" has no glTF/glb file. keys="+Object.keys(tree).join(",")+" sample="+JSON.stringify(tree).slice(0,5000));
+  if(!model)throw new Error(slug+" has no glTF/glb file. keys="+Object.keys(tree).join(",")+" gltf="+JSON.stringify(tree.gltf).slice(0,4000));
   console.log(slug,model.size||"size unknown",model.url);
 }
