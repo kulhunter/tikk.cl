@@ -77,7 +77,8 @@ test("la reflexión consolida patrones de trabajo",()=>{
 test("la sed crítica puede interrumpir otros planes",()=>{
   const npc=resident({hunger:10,energy:80});
   npc.needs={food:10,thirst:98,rest:20,belonging:20,curiosity:20};
-  const result=think(npc,10,0);
+  const state={minute:600,day:1,seed:42,npcs:[npc]};
+  const result=think(npc,10,0,state);
   assert.equal(result.chosen.id,"fetch_water");
 });
 
