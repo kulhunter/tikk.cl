@@ -35,7 +35,7 @@ jobs:
         run: node ../patch-leonida.mjs
         working-directory: aventura-demo/leonida-engine
       - name: Install LEONIDA dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
         working-directory: aventura-demo/leonida-engine
       - name: Build LEONIDA for nested Pages route
         run: npm run build -- --base=./ --outDir=../leonida --emptyOutDir
