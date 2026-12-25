@@ -1,3 +1,4 @@
+import {initializeSociety,recordMemory,evolveNeeds,formRelationship,consolidateMemory,preferredSocialPartner} from "./npc-society.js";
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const SKILL_BY_JOB={AGRICULTOR:"agriculture",CARPINTERO:"craft",COMERCIANTE:"trade",GUARDABOSQUES:"nature",MECÁNICA:"engineering",COCINERO:"cooking"};
 const distance=(a,b)=>Math.hypot((a.x||0)-(b.x||0),(a.z||0)-(b.z||0));
@@ -15,6 +16,7 @@ function ensureMind(npc){
   npc.memory=npc.memory||[];
   npc.cognition=npc.cognition||{decisions:0,plan:null,lastReflection:null};
   npc.relationships=npc.relationships||{};
+  initializeSociety(npc);
   return npc;
 }
 function scoreActions(npc,hour,nearby){
@@ -45,20 +47,14 @@ export function think(npc,hour,nearby=0){
   const chosen=current&&currentScore>=best.score-8?ranked.find(a=>a.id===current.goal):best;
   return {chosen,ranked,reason:chosen.reason,alternatives:ranked.slice(0,3).map(a=>({goal:a.id,score:Math.round(a.score*100)/100}))};
 }
-function remember(npc,entry){
-  npc.memory.push({minute:entry.minute,day:entry.day,kind:entry.kind,text:entry.text,importance:entry.importance||.4});
-  if(npc.memory.length>32)npc.memory.splice(0,npc.memory.length-32);
-  npc.memories=npc.memory.slice(-12).map(m=>m.text);
-}
+function remember(npc,entry){recordMemory(npc,entry);}
 export function tickNPC(npc,index,state){
   ensureMind(npc);
   const minute=state.minute,hour=Math.floor((minute%1440)/60);
   const others=state.npcs.filter(other=>other.id!==npc.id&&distance(npc,other)<24);
   const decision=think(npc,hour,others.length),chosen=decision.chosen,old=npc.activity;
   npc.goal=chosen.id;npc.activity=chosen.activity;
-  npc.needs.food=clamp((npc.needs.food||npc.hunger||0)+.035,0,100);
-  npc.needs.rest=clamp(100-(npc.energy||0),0,100);
-  npc.hunger=npc.needs.food;
+  evolveNeeds(npc);
   const r=(((state.seed+minute*97+index*7919)*1664525+1013904223)>>>0)/4294967296;
   let tx=npc.x||0,tz=npc.z||0;
   if(chosen.target==="home"){
@@ -69,7 +65,7 @@ export function tickNPC(npc,index,state){
     tx=npc.workX;tz=npc.workZ;npc.energy=clamp((npc.energy||0)-.055,0,100);
     const skill=SKILL_BY_JOB[npc.job];if(skill)npc.skills[skill]=clamp((npc.skills[skill]||0)+.00015,0,1);
   }else if(chosen.target==="social"){
-    const friend=others.sort((a,b)=>(npc.relationships[b.id]||0)-(npc.relationships[a.id]||0))[0];
+    const friend=preferredSocialPartner(npc,others);
     tx=friend?friend.x:npc.homeX+(r-.5)*12;tz=friend?friend.z:npc.homeZ+(r-.5)*12;
     npc.energy=clamp((npc.energy||0)-.018,0,100);
     npc.mood=clamp((npc.mood||50)+.035,0,100);
@@ -83,8 +79,12 @@ export function tickNPC(npc,index,state){
   npc.x+=(tx-npc.x)*factor;npc.z+=(tz-npc.z)*factor;
   npc.mood=clamp((npc.mood||50)+(npc.hunger>82?-.09:.012)+(npc.energy<12?-.07:0),0,100);
   if(others.length&&minute%30===0){
-    const friend=others[0];npc.relationships[friend.id]=clamp((npc.relationships[friend.id]||0)+.004,0,1);
-    npc.needs.belonging=clamp(npc.needs.belonging-.03,0,100);
+    const friend=preferredSocialPartner(npc,others);
+    if(friend){
+      formRelationship(npc,friend,"conversation",minute);
+      npc.needs.belonging=clamp(npc.needs.belonging-.03,0,100);
+      remember(npc,{minute,day:state.day,kind:"social",importance:.5,text:"Compartí un momento con "+friend.name+"."});
+    }
   }
   const changed=old!==npc.activity||npc.cognition.plan?.goal!==chosen.id;
   if(changed){
@@ -95,6 +95,7 @@ export function tickNPC(npc,index,state){
   }
   // A brief reflection consolidates experience rather than logging every simulation tick.
   if(minute%360===0){
+    consolidateMemory(npc,state.day);
     const skill=SKILL_BY_JOB[npc.job];
     if(skill&&chosen.id==="work"){
       npc.skills[skill]=clamp((npc.skills[skill]||0)+.002,0,1);
