@@ -6,6 +6,21 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, 'leonida-engine');
 const edits = [
   {
+    path: 'src/ui/TitleScreen.ts',
+    replacements: [
+      ["this.el.append(el('div', 'title-logo', 'Leonida'), el('div', 'title-sub', 'Vice City, Leonida'));",
+       "this.el.append(el('div', 'title-logo', 'DAN'), el('div', 'title-sub', 'VERSIÓN GTA VI · MUNDO ABIERTO'));"],
+      ["'Non-commercial fan project'", "'Proyecto independiente · No afiliado a Rockstar Games'"],
+    ],
+  },
+  {
+    path: 'src/ui/PauseMenu.ts',
+    replacements: [
+      ["left.append(el('h1', 'menu-heading', 'Leonida'), el('div', 'menu-subheading', 'Paused'));",
+       "left.append(el('h1', 'menu-heading', 'DAN'), el('div', 'menu-subheading', 'VERSIÓN GTA VI'));"],
+    ],
+  },
+  {
     path: 'src/gfx/PedBuilder.ts',
     replacements: [
       [
