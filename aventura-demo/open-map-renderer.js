@@ -34,7 +34,7 @@ function makeLabel(THREE,text){
   sprite.scale.set(12,3,1);return sprite;
 }
 export function renderOpenMap(THREE,scene,data,heightAt,origin=CENTER){
-  const mapCenter={lat:Number(origin.lat)||CENTER.lat,lon:Number(origin.lon)||CENTER.lon};
+  const mapCenter={lat:Number.isFinite(Number(origin.lat))?Number(origin.lat):CENTER.lat,lon:Number.isFinite(Number(origin.lon))?Number(origin.lon):CENTER.lon};
   const group=new THREE.Group();group.name="tikk-openstreetmap";
   const roadMaterials={
     major:new THREE.MeshStandardMaterial({color:0x454a4a,roughness:1}),
