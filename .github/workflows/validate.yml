@@ -20,6 +20,7 @@ jobs:
           node --check workers/flow-checkout/src/index.js
           node --check aventura-demo/world-client.js
           node --check aventura-demo/open-map-renderer.js
+          node --check planet-home.js
           node --check world-server/src/index.js
           node --check world-server/src/npc-ai.js
           node --check world-server/src/npc-society.js
