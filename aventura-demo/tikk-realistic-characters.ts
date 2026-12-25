@@ -126,7 +126,7 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
       }
 
       const playerPos = game.player.position;
-      const nearby = (peds?.all ?? []) as readonly PedLike[];
+      const nearby = (peds?.all ?? []) as unknown as readonly PedLike[];
       const selected = nearby
         .filter((ped) => ped.active && ped.isAlive && !ped.vehicle && !ped.ragdolled)
         .map((ped) => ({ ped, d2: ped.position.distanceToSquared(playerPos) }))
