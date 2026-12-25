@@ -40,3 +40,35 @@ test("el trabajo mejora una habilidad y produce un plan explícito",()=>{
   assert.equal(npc.cognition.plan.activity,"Trabajando");
   assert.ok(npc.skills.agriculture>.2);
 });
+
+
+import {recordMemory,formRelationship,consolidateMemory,evolveNeeds} from "../src/npc-society.js";
+
+test("la sociedad conserva recuerdos y compacta experiencias antiguas",()=>{
+  const npc=resident();
+  for(let i=0;i<55;i++)recordMemory(npc,{minute:i,day:1,kind:i%2?"work":"social",text:"Experiencia "+i,importance:.5});
+  assert.ok(npc.memory.length<=48);
+  assert.ok(npc.longTermMemories.length>0);
+  assert.ok(npc.memories.length<=12);
+});
+test("las relaciones son recíprocas y registran interacciones",()=>{
+  const a=resident({id:"a"}),b=resident({id:"b",name:"Benjamín"});
+  const trust=formRelationship(a,b,"help",90);
+  assert.equal(trust,.012);
+  assert.equal(b.relationships.a,.012);
+  assert.equal(a.relationshipDetails.b.interactions,1);
+});
+test("las necesidades de sed y hambre evolucionan con el tiempo",()=>{
+  const npc=resident();
+  npc.needs={food:30,thirst:40,rest:20};
+  evolveNeeds(npc);
+  assert.ok(npc.needs.food>30);
+  assert.ok(npc.needs.thirst>40);
+  assert.equal(npc.hunger,npc.needs.food);
+});
+test("la reflexión consolida patrones de trabajo",()=>{
+  const npc=resident();
+  npc.memory=[{kind:"work"},{kind:"work"},{kind:"work"}];
+  consolidateMemory(npc,2);
+  assert.ok(npc.longTermMemories.some(m=>m.text.includes("oficio")));
+});
