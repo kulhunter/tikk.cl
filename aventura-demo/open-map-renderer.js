@@ -54,7 +54,7 @@ export function renderOpenMap(THREE,scene,data,heightAt,origin=CENTER){
     if(tags.building&&Array.isArray(coords)&&coords.length>=4){
       const shape=polygonShape(THREE,coords,mapCenter);if(!shape)continue;
       const levels=clamp(Number(tags["building:levels"])||2,1,35);
-      const h=clamp(Number(String(tags.height||"").replace(/[^d.]/g,""))||levels*3.1,3,110);
+      const h=clamp(Number(String(tags.height||"").replace(/[^0-9.]/g,""))||levels*3.1,3,110);
       const geo=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:1});
       geo.rotateX(-Math.PI/2);
       const mesh=new THREE.Mesh(geo,buildingMaterial.clone());
