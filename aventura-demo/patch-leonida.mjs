@@ -9,7 +9,7 @@ const edits = [
     replacements: [
       [
         "import { BoxGeometry, Color, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type BufferGeometry } from 'three';",
-        "import { BoxGeometry, Color, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RoundedBoxGeometry, SphereGeometry, Vector3, type BufferGeometry } from 'three';",
+        "import { BoxGeometry, Color, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3, type BufferGeometry } from 'three';\nimport { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';",
       ],
       [
         `  const arm = new BoxGeometry(d.arm.w, d.arm.h, d.arm.d);
@@ -58,7 +58,7 @@ const edits = [
     replacements: [
       [
         "import { BoxGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, type BufferGeometry, type Group } from 'three';",
-        "import { Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, RoundedBoxGeometry, type BufferGeometry, type Group } from 'three';",
+        "import { Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, type BufferGeometry, type Group } from 'three';\nimport { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';",
       ],
       [
         "new BoxGeometry(PED_HAIR.w, PED_HAIR.h, PED_HAIR.d)",
