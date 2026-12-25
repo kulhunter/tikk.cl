@@ -71,16 +71,25 @@ export function tickNPC(npc,index,state){
   npc.x+=(tx-npc.x)*factor;npc.z+=(tz-npc.z)*factor;
   npc.mood=clamp((npc.mood||50)+(npc.hunger>82?-.09:.012)+(npc.energy<12?-.07:0),0,100);
   if(others.length&&minute%30===0){
-    const friend=preferredSocialPartner(npc,others);
+    // A pair cannot generate two encounters in the same tick or repeat endlessly.
+    // The reciprocal timestamp is written to both minds by formRelationship.
+    const eligible=others.filter(person=>minute-(npc.relationshipDetails?.[person.id]?.lastInteraction??-180)>=180);
+    const friend=preferredSocialPartner(npc,eligible);
     if(friend){
       const trust=npc.relationships[friend.id]??0;
-      const encounterKind=trust<-.25?"conflict":"conversation";
+      // A strained relationship may still produce a normal conversation; conflict is not automatic.
+      const encounterKind=trust<-.25&&r<.18?"conflict":"conversation";
       formRelationship(npc,friend,encounterKind,minute);
       npc.needs.belonging=clamp(npc.needs.belonging-.08,0,100);
       friend.needs=friend.needs||{};
       friend.needs.belonging=clamp((friend.needs.belonging??35)-.04,0,100);
       remember(npc,{minute,day:state.day,kind:"social",importance:.58,text:encounterKind==="conflict"?"Tuve una discusión con "+friend.name+".":"Compartí un momento con "+friend.name+"; nuestro vínculo es "+(npc.relationshipDetails[friend.id]?.stage||"nuevo")+"."});
       remember(friend,{minute,day:state.day,kind:"social",importance:.52,text:"Me encontré con "+npc.name+" en el valle."});
+      if(Array.isArray(state.events)){
+        const text=encounterKind==="conflict"?npc.name+" y "+friend.name+" tuvieron un desacuerdo.":npc.name+" y "+friend.name+" compartieron un encuentro.";
+        state.events.push({minute,day:state.day,text});
+        if(state.events.length>40)state.events.shift();
+      }
       npc.lastKnownMinute=minute;friend.lastKnownMinute=minute;
     }
   }
