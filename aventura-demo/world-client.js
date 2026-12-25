@@ -32,7 +32,9 @@ function render(state,online){
   $("world-day").textContent="DÍA "+state.day+" · "+formatTime(state.minute);
   $("world-mode").textContent=online?"SERVIDOR PERSISTENTE":"SIMULACIÓN LOCAL";
   $("world-mode").dataset.online=online?"true":"false";
-  $("world-activity").textContent=state.npcs.filter(n=>n.activity==="Trabajando").length+" trabajando · "+state.npcs.filter(n=>n.activity==="Durmiendo").length+" durmiendo";
+  const count=goal=>state.npcs.filter(n=>n.goal===goal).length;
+  const stocks=(state.locations||[]).reduce((sum,place)=>{for(const [key,value] of Object.entries(place.stock||{}))sum[key]=(sum[key]||0)+value;return sum;},{});
+  $("world-activity").textContent=state.npcs.filter(n=>n.goal==="work"||n.activity==="Trabajando").length+" trabajando · "+count("fetch_water")+" buscando agua · "+count("gather_food")+" consiguiendo comida · "+count("gather_wood")+" recolectando madera · "+count("socialize")+" socializando · "+count("rest")+" descansando · "+"Reservas: "+(stocks.water||0)+" agua / "+(stocks.food||0)+" comida / "+(stocks.wood||0)+" madera";
   const events=(state.events||[]).slice(-4).reverse();
   $("world-events").innerHTML=events.map(e=>"<li><b>D"+e.day+" "+formatTime(e.minute)+"</b> "+String(e.text).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+"</li>").join("");
 }

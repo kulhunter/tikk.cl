@@ -50,10 +50,11 @@ export function resolveWorldAction(npc,state,action){
   const amount=Math.min(resource==="water"?18:resource==="food"?12:resource==="wood"?8:2,available);
   location.stock[resource]-=amount;
   npc.inventory=npc.inventory||{food:0,water:0,wood:0,tools:0};
-  if(resource==="water"){npc.needs.thirst=clamp(npc.needs.thirst-amount*1.8,0,100);return {amount,memory:"Fui a "+location.name+" y conseguí agua para beber."};}
-  if(resource==="food"){npc.needs.food=clamp(npc.needs.food-amount*1.35,0,100);npc.hunger=npc.needs.food;return {amount,memory:"Conseguí alimentos en "+location.name+" y pude alimentarme."};}
+  if(resource==="water"){npc.needs.thirst=clamp(npc.needs.thirst-amount*1.8,0,100);const text=(npc.name||"Un habitante")+" consiguió agua en "+location.name+".";if(Array.isArray(state.events)){state.events.push({day:state.day,minute:state.minute,text});if(state.events.length>40)state.events.shift();}return {amount,memory:"Fui a "+location.name+" y conseguí agua para beber."};}
+  if(resource==="food"){npc.needs.food=clamp(npc.needs.food-amount*1.35,0,100);npc.hunger=npc.needs.food;const text=(npc.name||"Un habitante")+" consiguió alimentos en "+location.name+".";if(Array.isArray(state.events)){state.events.push({day:state.day,minute:state.minute,text});if(state.events.length>40)state.events.shift();}return {amount,memory:"Conseguí alimentos en "+location.name+" y pude alimentarme."};}
   npc.inventory[resource]=(npc.inventory[resource]||0)+amount;
   if(resource==="wood")npc.skills.craft=clamp((npc.skills.craft||0)+.003,0,1);
   if(resource==="tools")npc.skills.engineering=clamp((npc.skills.engineering||0)+.002,0,1);
+  const text=(npc.name||"Un habitante")+" recolectó "+amount+" de "+resource+" en "+location.name+".";if(Array.isArray(state.events)){state.events.push({day:state.day,minute:state.minute,text});if(state.events.length>40)state.events.shift();}
   return {amount,memory:"Recolecté "+amount+" de "+resource+" en "+location.name+" para mi trabajo."};
 }
