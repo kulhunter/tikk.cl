@@ -24,13 +24,17 @@ async function unpackMaps(id: keyof typeof PACKS): Promise<Maps> {
   const normal = find('_NormalGL.jpg') || find('_Normal.jpg');
   const roughness = find('_Roughness.jpg');
   if (!color || !normal || !roughness) throw new Error(id + ' PBR package missing maps');
-  const urls = [color, normal, roughness].map((name) => URL.createObjectURL(new Blob([files[name]], { type: 'image/jpeg' })));
+  const urls = [color, normal, roughness].map((name) => {
+    const bytes = new Uint8Array(files[name]);
+    return URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: 'image/jpeg' }));
+  });
   return { color: urls[0], normal: urls[1], roughness: urls[2] };
 }
 
 async function makeMaterial(loader: TextureLoader, id: keyof typeof PACKS, repeat: number, roughness = 1): Promise<MeshStandardMaterial> {
   const urls = await unpackMaps(id);
   const [map, normalMap, roughnessMap] = await Promise.all([urls.color, urls.normal, urls.roughness].map((url) => loader.loadAsync(url)));
+  Object.values(urls).forEach((url) => URL.revokeObjectURL(url));
   for (const texture of [map, normalMap, roughnessMap]) {
     texture.wrapS = texture.wrapT = RepeatWrapping;
     texture.repeat.set(repeat, repeat);
