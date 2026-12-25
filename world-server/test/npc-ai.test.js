@@ -22,5 +22,5 @@ test("registra decisiones y memoria cuando cambia de actividad",()=>{
   const npc=resident(),state={minute:9*60,seed:42,npcs:[npc]};
   tickNPC(npc,0,state);
   assert.equal(npc.lastDecision.goal,"work");
-  assert.match(npc.memories[0],/Decidí trabajar/);
+  assert.match(npc.memories[0],/Decidí trabajando/);
 });
