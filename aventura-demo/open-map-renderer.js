@@ -34,7 +34,7 @@ function makeLabel(THREE,text){
   sprite.scale.set(12,3,1);return sprite;
 }
 export function renderOpenMap(THREE,scene,data,heightAt,origin=CENTER){
-  const center={lat:Number(origin.lat)||CENTER.lat,lon:Number(origin.lon)||CENTER.lon};
+  const mapCenter={lat:Number(origin.lat)||CENTER.lat,lon:Number(origin.lon)||CENTER.lon};
   const group=new THREE.Group();group.name="tikk-openstreetmap";
   const roadMaterials={
     major:new THREE.MeshStandardMaterial({color:0x454a4a,roughness:1}),
@@ -49,20 +49,20 @@ export function renderOpenMap(THREE,scene,data,heightAt,origin=CENTER){
     if(tags.highway&&Array.isArray(coords)){
       const kind=["motorway","trunk","primary","secondary","tertiary"].includes(tags.highway)?"major":["footway","path","steps","pedestrian"].includes(tags.highway)?"path":"minor";
       const width=kind==="major"?Math.max(3,Math.min(8,Number(tags.width)||5)):kind==="path"?1.15:Math.max(1.8,Math.min(4,Number(tags.width)||2.8));
-      const mesh=roadMesh(THREE,coords,width,roadMaterials[kind],heightAt,center);if(mesh){group.add(mesh);roads++;}
+      const mesh=roadMesh(THREE,coords,width,roadMaterials[kind],heightAt,mapCenter);if(mesh){group.add(mesh);roads++;}
     }
     if(tags.building&&Array.isArray(coords)&&coords.length>=4){
-      const shape=polygonShape(THREE,coords,center);if(!shape)continue;
+      const shape=polygonShape(THREE,coords,mapCenter);if(!shape)continue;
       const levels=clamp(Number(tags["building:levels"])||2,1,35);
       const h=clamp(Number(String(tags.height||"").replace(/[^d.]/g,""))||levels*3.1,3,110);
       const geo=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:1});
       geo.rotateX(-Math.PI/2);
       const mesh=new THREE.Mesh(geo,buildingMaterial.clone());
       const center=coords.reduce((a,p)=>({lat:a.lat+p.lat/lonSafe(coords.length),lon:a.lon+p.lon/lonSafe(coords.length)}),{lat:0,lon:0});
-      const c=project(center.lat,center.lon,center);mesh.position.y=heightAt(c.x,c.z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);buildings++;
+      const c=project(center.lat,center.lon,mapCenter);mesh.position.y=heightAt(c.x,c.z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);buildings++;
     }
     if((tags.tourism||tags.amenity||tags.historic)&&el.type==="node"){
-      const p=project(el.lat,el.lon,center),base=heightAt(p.x,p.z);
+      const p=project(el.lat,el.lon,mapCenter),base=heightAt(p.x,p.z);
       const marker=new THREE.Mesh(new THREE.CylinderGeometry(.32,.48,1.2,8),poiMaterial);
       marker.position.set(p.x,base+.65,p.z);group.add(marker);
       const label=makeLabel(THREE,tags.name||tags.tourism||tags.amenity||tags.historic);label.position.set(p.x,base+3,p.z);group.add(label);places++;
