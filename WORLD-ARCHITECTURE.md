@@ -1,20 +1,33 @@
 # Tikk Aventura — arquitectura de mundo abierto
 
-## Referencias open source verificadas
+## Motor y generación del mundo
 
-- [ProceduralTerrains](https://github.com/ZyFou/ProceduralTerrains) — MIT. Motor Three.js con terreno infinito por chunks, modo planeta, nubes, agua y exportación GLB. Se mantiene como candidato para la siguiente sustitución del terreno actual; no se copia código en esta entrega.
-- [Worldloom](https://github.com/IotA-asce/worldloom) — MIT. Framework experimental de civilizaciones autónomas persistentes. Se estudia como referencia de simulación social, no como dependencia de producción.
-- [Roamwright](https://github.com/enestaylan/roamwright) — motor de worldbuilding Three.js con clima, paisajes y rutas de personajes; requiere revisión adicional de licencia y madurez antes de adoptarlo.
+- Renderer web en Three.js con terreno procedural por chunks, primera persona, biomas, caminos, asentamientos y carga por proximidad.
+- Los chunks se crean al explorar y se descargan al alejarse. La geometría del terreno se libera sin destruir geometrías GLB compartidas por otros chunks.
+- El cliente usa niveles de detalle: LOD1 en escritorio y LOD2 en dispositivos táctiles; sombras y mapas ambientCG pesados se omiten en móviles.
+- Modelos CC0 Tevy: personajes humanoides rigged de 56 huesos con clips idle/walk/wave/look, fauna animada, vehículos, árboles, plantas, casas e interiores amoblados.
+- Quaternius sigue como biblioteca auxiliar y fallback procedural.
+- Texturas PBR de Poly Haven y ambientCG, cielo atmosférico, nubes, niebla, iluminación física y sombras en escritorio.
 
-## Implementado en esta fase
+## Persistencia y simulación autónoma
 
-- Servicio independiente Cloudflare Workers + Durable Objects.
-- Estado canónico persistente con 24 habitantes.
+- Servicio Cloudflare Workers + Durable Objects con estado canónico de 24 habitantes.
 - Reloj, rutinas, hambre, energía, ánimo, habilidades, relaciones, recuerdos y registro de eventos.
-- Alarmas de un minuto para simular sin jugadores conectados.
-- Recuperación temporal al volver después de una interrupción.
-- Panel de estado en el juego con distinción explícita entre servidor compartido y simulación local.
+- Alarmas de un minuto para simular sin jugadores conectados; recuperación de hasta siete días al volver después de una interrupción.
+- La simulación actual es determinista e incremental: los habitantes desarrollan habilidades y relaciones, pero no ejecutan un LLM ni entrenan una red neuronal.
+- El cliente renderiza habitantes del servidor cuando sus chunks están cargados; la simulación global vive en el Worker.
 
-## Límite importante
+## Límite y despliegue
 
-El cliente actual sigue siendo un mundo procedural Three.js con NPCs geométricos. Esta entrega construye la base de persistencia y simulación, pero aún no reemplaza los modelos humanos por personajes hiperrealistas ni el terreno por ProceduralTerrains. El backend requiere desplegarse en una cuenta Cloudflare y conectar su URL al juego para que la simulación sea realmente compartida entre jugadores.
+El cliente incorpora modelos 3D detallados con animación esquelética, pero no todos los recursos son fotogrametría. Las casas, árboles y personajes de Tevy son modelos CC0 authored; no se ha validado una biblioteca de escaneos fotogramétricos apta para sustituir todo el mundo. El sistema conserva fallbacks si falla una descarga externa.
+
+El backend requiere desplegarse en una cuenta Cloudflare y conectar su URL `workers.dev` desde el panel MUNDO VIVO. Mientras no se configure esa conexión, el panel usa la simulación local del navegador y no existe un mundo compartido persistente entre jugadores.
+
+## Fuentes
+
+- [Tevy — modelos CC0 con LODs](https://tevy.dev/models)
+- [Quaternius](https://quaternius.com)
+- [Poly Haven](https://polyhaven.com)
+- [ambientCG](https://ambientcg.com)
+- [ProceduralTerrains](https://github.com/ZyFou/ProceduralTerrains) — referencia MIT para terreno procedural avanzado; todavía no integrado.
+- [Worldloom](https://github.com/IotA-asce/worldloom) — referencia MIT para simulación social autónoma; no se integra como dependencia.
