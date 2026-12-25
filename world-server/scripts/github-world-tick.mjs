@@ -1,6 +1,7 @@
 import {mkdir,readFile,writeFile} from "node:fs/promises";
 import {dirname,resolve} from "node:path";
 import {advance,createWorld} from "../src/index.js";
+import {initializeNPCIdentity} from "../src/npc-cognition.js";
 
 const statePath=resolve("world-server/state/world.json");
 const now=Date.now();
@@ -12,6 +13,7 @@ try {
   state=createWorld(now);
   console.log("Initialized the persistent Tikk world.");
 }
+for(const npc of state.npcs||[])initializeNPCIdentity(npc);
 const before=state.stats?.simulatedMinutes||0;
 advance(state,now);
 const elapsed=(state.stats?.simulatedMinutes||0)-before;
