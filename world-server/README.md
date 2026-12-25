@@ -29,7 +29,12 @@ El juego seguirá funcionando sin el backend, pero en ese caso el panel indica c
 
 - `GET /api/world` — estado y habitantes.
 - `GET /api/world/events` — últimos acontecimientos.
+- `GET /api/map?bbox=sur,oeste,norte,este` — edificios, calles, amenidades, lugares turísticos/históricos, áreas verdes y cuerpos de agua de OpenStreetMap para una zona pequeña. Limita cada consulta a 0.025 grados cuadrados y 1.500 elementos; cachea resultados una hora. Incluye atribución OSM y licencia ODbL.
 - Solo lectura pública; no hay endpoint para alterar el estado desde el navegador.
+
+## Datos geográficos reales
+
+El endpoint de mapas consulta Overpass API sobre datos de OpenStreetMap. Está deliberadamente limitado a ventanas pequeñas para no descargar el planeta ni abusar de servidores comunitarios. El cliente debe solicitar solo el área cercana al jugador, reutilizar respuestas cacheadas y mostrar siempre la atribución «© OpenStreetMap contributors». Para producción a escala planetaria habrá que migrar a extractos regionales propios o un proveedor de tiles/3D Tiles con capacidad y licencia verificadas; Overpass no es un backend de streaming global.
 
 ## Desarrollo local
 
