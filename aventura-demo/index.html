@@ -322,7 +322,7 @@ for(const n of npcs){
  n.legPivots[1].rotation.x=isMoving?-swing*.68:THREE.MathUtils.damp(n.legPivots[1].rotation.x,0,dt*5);
  n.armPivots[0].rotation.x=isMoving?-swing*.48:Math.sin(now*.001+n.phase)*.045;
  n.armPivots[1].rotation.x=isMoving?swing*.48:Math.sin(now*.0014+n.phase)*.045;
- n.armPivots[0].rotation.z=n.state==='talk'?.12:0;n.armPivots[1].rotation.z=n.state==='talk'?.-0.08:0;
+ n.armPivots[0].rotation.z=n.state==='talk' ? 0.12 : 0;n.armPivots[1].rotation.z=n.state==='talk' ? -0.08 : 0;
  n.head.rotation.y=n.state==='talk'?THREE.MathUtils.damp(n.head.rotation.y,0,dt*4):Math.sin(now*.0008+n.phase)*.11;
  n.head.rotation.x=n.state==='talk'?Math.sin(now*.003+n.phase)*.035:Math.sin(now*.001+n.phase)*.025;
  n.rig.position.y=Math.abs(Math.sin(n.walk*4.8))*(isMoving?.045:0);
