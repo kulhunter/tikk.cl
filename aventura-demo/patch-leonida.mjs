@@ -88,13 +88,15 @@ console.log('[tikk-visual] copied self-hosted MakeHuman CC0 model chunks');
 
 copyFileSync(join(here, 'tikk-realistic-characters.ts'), join(root, 'src/tikk-realistic-characters.ts'));
 console.log('[tikk-visual] copied realistic character runtime');
+copyFileSync(join(here, 'tikk-world-state.ts'), join(root, 'src/tikk-world-state.ts'));
+console.log('[tikk-world] copied autonomous world state bridge');
 
 const mainPath = join(root, 'src/main.ts');
 let mainSource = readFileSync(mainPath, 'utf8');
 if (!mainSource.includes("import { installTikkRealisticCharacters }")) {
   mainSource = mainSource.replace(
     "import { Game } from './core/Game';",
-    "import { Game } from './core/Game';\nimport { installTikkRealisticCharacters } from './tikk-realistic-characters';",
+    "import { Game } from './core/Game';\nimport { installTikkRealisticCharacters } from './tikk-realistic-characters';\nimport { installTikkWorldState } from './tikk-world-state';",
   );
 }
 if (!mainSource.includes('void installTikkRealisticCharacters(game)')) {
@@ -102,8 +104,17 @@ if (!mainSource.includes('void installTikkRealisticCharacters(game)')) {
   if (patched === mainSource) throw new Error('LEONIDA main.ts start hook not found');
   mainSource = patched;
 }
+
+if (!mainSource.includes('void installTikkWorldState(game)')) {
+  const patched = mainSource.replace('  await game.start();', '  await game.start();\n  void installTikkWorldState(game);');
+  if (patched === mainSource) throw new Error('LEONIDA main.ts world-state hook not found');
+  mainSource = patched;
+}
 if (!mainSource.includes("import { installTikkRealisticCharacters }") || !mainSource.includes('void installTikkRealisticCharacters(game)')) {
   throw new Error('Tikk realistic character runtime was not connected to LEONIDA boot');
+}
+if (!mainSource.includes("import { installTikkWorldState }") || !mainSource.includes('void installTikkWorldState(game)')) {
+  throw new Error('Tikk autonomous world state was not connected to LEONIDA boot');
 }
 writeFileSync(mainPath, mainSource);
 console.log('[tikk-visual] patched src/main.ts');
