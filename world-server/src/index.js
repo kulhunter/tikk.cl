@@ -1,3 +1,4 @@
+import {getOpenMap} from "./open-map.js";
 import {tickNPC} from "./npc-ai.js";
 const WORLD_KEY = "tikk-main-world";
 const DAY = 1440;
@@ -116,6 +117,7 @@ export default {
     const origin=request.headers.get("Origin")||"https://tikk.cl";
     if(request.method==="OPTIONS")return new Response(null,{headers:headers(origin)});
     if(url.pathname.startsWith("/api/assets/")&&request.method==="GET")return polyHavenModel(url.pathname.split("/").pop(),origin);
+    if(url.pathname==="/api/map"&&request.method==="GET")return getOpenMap(request,safeOrigin(origin),headers);
     if(!url.pathname.startsWith("/api/world"))return new Response("Tikk World API",{status:200,headers:headers(origin)});
     if(request.method!=="GET")return new Response("Method not allowed",{status:405,headers:headers(origin)});
     const id=env.WORLD.idFromName(WORLD_KEY);
