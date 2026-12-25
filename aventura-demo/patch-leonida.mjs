@@ -89,8 +89,8 @@ for (const edit of edits) {
   const path = join(root, edit.path);
   let content = readFileSync(path, 'utf8');
   for (const [before, after] of edit.replacements) {
-    if (content.includes(after)) continue;
     if (!content.includes(before)) {
+      if (content.includes(after)) continue;
       throw new Error(`LEONIDA patch drift in ${edit.path}: expected source fragment not found.`);
     }
     content = content.replace(before, after);
