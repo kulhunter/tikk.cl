@@ -310,7 +310,7 @@ const frontSight=new THREE.Mesh(new THREE.BoxGeometry(.035,.07,.045),gunMetal);f
 const muzzleFlash=new THREE.Mesh(new THREE.ConeGeometry(.095,.34,8),new THREE.MeshBasicMaterial({color:0xffc36b,transparent:true,opacity:.92}));
 muzzleFlash.rotation.x=-Math.PI/2;muzzleFlash.position.set(0,.015,-1.22);muzzleFlash.visible=false;weapon.add(muzzleFlash);
 const muzzleLight=new THREE.PointLight(0xffa34e,0,3);muzzleLight.position.set(0,.02,-1.12);weapon.add(muzzleLight);
-const weaponProcedural=new THREE.Group();for(const part of [...weapon.children])if(part!==weaponProcedural)weaponProcedural.add(part);weapon.add(weaponProcedural);
+const weaponProcedural=new THREE.Group();for(const part of [...weapon.children])if(part!==weaponProcedural&&part!==muzzleFlash&&part!==muzzleLight)weaponProcedural.add(part);weapon.add(weaponProcedural);weapon.add(muzzleFlash,muzzleLight);
 const weaponAssetRoot=new THREE.Group();weapon.add(weaponAssetRoot);
 loadLibraryModel('survival_pack','Shotgun_1').then(model=>{
  const bounds=new THREE.Box3().setFromObject(model),size=new THREE.Vector3();bounds.getSize(size);
