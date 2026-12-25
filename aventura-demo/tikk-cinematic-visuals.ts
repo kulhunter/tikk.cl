@@ -23,6 +23,26 @@ async function loadMaps(loader: TextureLoader, id: PbrKind): Promise<Maps> {
   return { normal, roughness };
 }
 
+let environmentTarget: WebGLRenderTarget | null = null;
+
+async function applyUrbanEnvironment(game: Game): Promise<void> {
+  const loader = new RGBELoader();
+  const hdr = await loader.loadAsync(new URL('urban_street_01_1k.hdr', PBR_ROOT).href);
+  const generator = new PMREMGenerator(game.renderer);
+  generator.compileEquirectangularShader();
+  try {
+    const target = generator.fromEquirectangular(hdr);
+    environmentTarget?.dispose();
+    environmentTarget = target;
+    game.scene.environment = target.texture;
+    game.scene.environmentIntensity = 0.48;
+    console.info('[DAN visuals] Poly Haven CC0 urban HDRI environment ready');
+  } finally {
+    hdr.dispose();
+    generator.dispose();
+  }
+}
+
 function applyMaps(material: Material, maps: Maps, strength: number): boolean {
   const standard = material as MeshStandardMaterial;
   if (!standard.isMeshStandardMaterial) return false;
