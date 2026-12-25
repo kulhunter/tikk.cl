@@ -1,28 +1,28 @@
 # Third-party notices
 
-## Rompehielo question prompts
+## OpenStreetMap
+Tikk Aventura uses geographic data from OpenStreetMap contributors under the Open Database License (ODbL) 1.0. Attribution is displayed by the map controls.
+- https://www.openstreetmap.org/
+- https://www.openstreetmap.org/copyright
+- https://opendatacommons.org/licenses/odbl/1-0/
 
-The curated conversation-question data in `data/rompehielo.json` is adapted from the user's repository `kulhunter/Rompehielo`.
+## OpenFreeMap, OpenMapTiles and MapLibre
+The global basemap uses MapLibre GL JS with OpenFreeMap's public vector-tile service. OpenStreetMap-derived data attribution is displayed in the map controls.
+- OpenFreeMap: https://openfreemap.org/
+- Quick start: https://openfreemap.org/quick_start/
+- MapLibre GL JS: https://github.com/maplibre/maplibre-gl-js
 
-Copyright (c) 2026 ROMPEHIELO
+## Autonomous World
+Tikk's NPC society layer is an independent JavaScript implementation informed by needs, memory compaction, routines and relationship concepts in https://github.com/gddickinson/autonomous_world.
+- License: MIT
+- Copyright: George D. Dickinson, 2026
+- Tikk's world-server/src/npc-society.js is a new implementation; it does not vendor the original Python source files.
 
-Licensed under the MIT License. The original license permits reuse, modification, distribution, sublicensing and sale, provided this copyright and permission notice are included.
+## Other projects reviewed
+These projects were reviewed as architecture references. Their source code is not claimed as copied into Tikk:
+- Latticefolk: https://github.com/ranzevor/Latticefolk (MIT)
+- AI Town: https://github.com/a16z-infra/ai-town (MIT)
+- Concordia: https://github.com/google-deepmind/concordia (Apache-2.0)
 
-The question prompts have been curated for the Regalitos card-deck experience. The original source repository and full license are available at https://github.com/kulhunter/Rompehielo.
-
-## Pixel character sprite
-
-The Ludi pixel sprite drawing routine in `pixel-character.js` is adapted from the user's own repository `kulhunter/ludumbar` (`js/characters.js`). It is reused here with the user's permission as a companion character for Regalitos. The Ludum Bar menus, brand dialogue, game logic and other venue-specific content are not included.
-
-## Chiptune and sound effects
-
-`audio.js` contains a new Regalitos Web Audio implementation and an original short chiptune melody. It does not include the Ludum Bar melody sequence or any external music recording.
-
-## Tikk Aventura 3D assets
-
-- [Tevy CC0 3D library](https://tevy.dev/models): rigged people, animated wildlife, vehicles, trees, plants, buildings and furnished interiors. Models are distributed under CC0 1.0 and loaded as glTF/GLB with device-specific LODs. The game credits Tevy in its start screen.
-- [Quaternius](https://quaternius.com): supplemental CC0 1.0 GLB props and legacy fallback assets, catalogued in `aventura-demo/assets/asset-library.json`.
-- [Poly Haven](https://polyhaven.com): CC0 PBR ground textures and photogrammetry-derived nature models. Tikk's Worker calls the public API with a project User-Agent, caches the file manifest, and proxies only an allowlist of model IDs. The game displays Poly Haven credit because it uses the live API.
-- [ambientCG](https://ambientcg.com): CC0 PBR ground texture maps, loaded lazily on desktop.
-
-The newer Tevy buildings, trees, plants and characters are detailed authored 3D assets, not verified photogrammetry scans. Do not describe them as photogrammetric captures. Assets are fetched on demand from their upstream CDNs; the project does not mirror their binary files.
+## Building-data limitation
+OpenStreetMap building footprints and height attributes are geographic data, not photogrammetric meshes. Tikk extrudes available building polygons into 3D at close zoom; not every building has a measured height or a photorealistic interior.
