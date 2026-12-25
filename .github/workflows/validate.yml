@@ -16,6 +16,7 @@ jobs:
           node-version: 22
       - name: Install and validate LEONIDA engine
         run: |
+          node ../patch-leonida.mjs
           npm ci
           npm run typecheck
           npm test
