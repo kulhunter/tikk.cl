@@ -433,12 +433,16 @@ addEventListener('resize',resize);
 async function loadRealGeography(){
  try{
   const api='https://tikk-world.dan-tagle.workers.dev';
-  const bbox='-33.4569,-70.6773,-33.4409,-70.6613';
-  const response=await fetch(api+'/api/map?bbox='+bbox,{signal:AbortSignal.timeout(18000)});
+  const params=new URLSearchParams(location.search);
+  const lat=Math.max(-84,Math.min(84,Number(params.get('lat'))||-33.4489));
+  const lon=Math.max(-179,Math.min(179,Number(params.get('lon'))||-70.6693));
+  const delta=.008;
+  const bbox=[lat-delta,lon-delta,lat+delta,lon+delta].join(',');
+  const response=await fetch(api+'/api/map?bbox='+encodeURIComponent(bbox),{signal:AbortSignal.timeout(18000)});
   if(!response.ok)throw new Error('Mapa OSM HTTP '+response.status);
   const data=await response.json();
   const {renderOpenMap}=await import('./open-map-renderer.js');
-  const layer=renderOpenMap(THREE,scene,data,heightAt);
+  const layer=renderOpenMap(THREE,scene,data,heightAt,{lat,lon});
   window.__tikkRealMap=layer;
   let badge=$('map-attribution');
   if(!badge){badge=document.createElement('div');badge.id='map-attribution';badge.style.cssText='position:fixed;left:12px;bottom:12px;z-index:4;padding:6px 9px;border:1px solid #ffffff35;border-radius:8px;background:#071015aa;color:#e8eee8;font:10px system-ui;pointer-events:none';document.body.appendChild(badge);}
