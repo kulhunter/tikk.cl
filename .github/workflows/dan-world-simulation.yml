@@ -1,6 +1,11 @@
 name: DAN — Autonomous World Simulation
 
 on:
+  push:
+    paths:
+      - ".github/workflows/dan-world-simulation.yml"
+      - "world-server/scripts/github-world-tick.mjs"
+      - "world-server/src/**"
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
