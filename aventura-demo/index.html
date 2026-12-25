@@ -405,7 +405,8 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min(.04,(now-
   const steer=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+stick.x;
   stepVehiclePhysics(vehicleState,{throttle,brake:keys.Space?1:0,steer,handbrake:!!keys.Space},dt,heightAt);
   const obstacles=[...landmarks.map(p=>({...p,radius:1.8})),...interactables.map(p=>({x:p.x,z:p.z,radius:p.kind==='crate'?1.1:1.4}))];
-  const impacts=resolveVehicleCollisions(vehicleState,obstacles,1.55);
+  let impacts=resolveVehicleCollisions(vehicleState,obstacles,1.55)?1:0;
+  if(window.__tikkResolveMapCollision?.(vehicleState,window.__tikkRealMap?.colliders||[],1.45)){vehicleState.vx*=.28;vehicleState.vz*=.28;vehicleState.health=Math.max(0,vehicleState.health-3);impacts++;}
   if(impacts&&Math.abs(vehicleState.speed)>7&&now-lastCrashToast>1400){toast('Impacto: reduce la velocidad para controlar el vehículo.');lastCrashToast=now}
   player.x=vehicleState.x;player.z=vehicleState.z;player.y=heightAt(player.x,player.z);player.yaw=vehicleState.yaw;speed=Math.abs(vehicleState.speed);moving=speed>.5;
   vehicleRoot.position.set(vehicleState.x,player.y+vehicleState.y,vehicleState.z);
@@ -416,6 +417,7 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min(.04,(now-
   const len=Math.hypot(forward,strafe)||1,run=keys.ShiftLeft||keys.ShiftRight;speed=player.speed*(run?1.65:1);
   const fx=-Math.sin(player.yaw),fz=-Math.cos(player.yaw),rx=Math.cos(player.yaw),rz=-Math.sin(player.yaw);
   player.x+=(fx*forward+rx*strafe)/len*speed*dt;player.z+=(fz*forward+rz*strafe)/len*speed*dt;
+  window.__tikkResolveMapCollision?.(player,window.__tikkRealMap?.colliders||[],.38);
   if(keys.Space)jump();player.vy-=18*dt;player.y+=player.vy*dt;
   const ground=heightAt(player.x,player.z);if(player.y<ground){player.y=ground;player.vy=0;player.onGround=true}else player.onGround=false;
   moving=Math.abs(forward)+Math.abs(strafe)>.1;
@@ -516,7 +518,7 @@ async function loadRealGeography(){
   const response=await fetch(api+'/api/map?bbox='+encodeURIComponent(bbox),{signal:AbortSignal.timeout(18000)});
   if(!response.ok)throw new Error('Mapa OSM HTTP '+response.status);
   const data=await response.json();
-  const {renderOpenMap}=await import('./open-map-renderer.js');
+  const {renderOpenMap,resolveOpenMapCollision}=await import('./open-map-renderer.js');window.__tikkResolveMapCollision=resolveOpenMapCollision;
   const layer=renderOpenMap(THREE,scene,data,heightAt,{lat,lon});
   window.__tikkRealMap=layer;
   let badge=$('map-attribution');
