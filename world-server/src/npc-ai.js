@@ -61,7 +61,8 @@ export function tickNPC(npc,index,state){
   if(chosen.target==="home"){
     tx=npc.homeX;tz=npc.homeZ;
     if(chosen.id==="rest"){npc.energy=clamp((npc.energy||0)+.22,0,100);npc.needs.rest=clamp(npc.needs.rest-.22,0,100);}
-    if(chosen.id==="eat"){npc.hunger=clamp(npc.hunger-.8,0,100);npc.needs.food=npc.hunger;}\n    if(chosen.id==="drink"){npc.needs.thirst=clamp(npc.needs.thirst-.8,0,100);}
+    if(chosen.id==="eat"){npc.hunger=clamp(npc.hunger-.8,0,100);npc.needs.food=npc.hunger;}
+    if(chosen.id==="drink"){npc.needs.thirst=clamp(npc.needs.thirst-.8,0,100);}
   }else if(chosen.target==="work"){
     tx=npc.workX;tz=npc.workZ;npc.energy=clamp((npc.energy||0)-.055,0,100);
     const skill=SKILL_BY_JOB[npc.job];if(skill)npc.skills[skill]=clamp((npc.skills[skill]||0)+.00015,0,1);
