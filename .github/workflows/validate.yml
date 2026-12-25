@@ -18,6 +18,10 @@ jobs:
           node --check audio.js
           node --check pixel-character.js
           node --check workers/flow-checkout/src/index.js
+          node --check aventura-demo/world-client.js
+          node --check world-server/src/index.js
+          node -e "const fs=require('fs');const h=fs.readFileSync('aventura-demo/index.html','utf8');const m=[...h.matchAll(/<script type=\"module\">([\\s\\S]*?)<\\/script>/g)];if(!m.length)throw Error('Adventure module missing');fs.writeFileSync('/tmp/adventure-inline.mjs',m[m.length-1][1]);"
+          node --check /tmp/adventure-inline.mjs
       - name: Check required files
         run: |
           test -s index.html
@@ -30,5 +34,9 @@ jobs:
           test -s terminos/index.html
           test -s reembolsos/index.html
           test -s DNS-SETUP.md
+          test -s aventura-demo/world-client.js
+          test -s world-server/src/index.js
+          test -s world-server/wrangler.toml
+          test -s WORLD-ARCHITECTURE.md
           grep -q 'name:"Tikk"' index.html || grep -q 'name":"Tikk' index.html
           grep -q 'function publishGift' app.js
