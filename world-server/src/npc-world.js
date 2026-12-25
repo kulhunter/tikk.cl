@@ -10,6 +10,9 @@ const STARTING_LOCATIONS=[
 ];
 export function ensureWorldLocations(state){
   if(!Array.isArray(state.locations))state.locations=STARTING_LOCATIONS.map(item=>({...item,stock:{...item.stock},capacity:{...item.capacity}}));
+  if(!state.locations.some(item=>item.id==="community-shelter")){
+    state.locations.push({id:"community-shelter",name:"Refugio comunitario",kind:"project",x:8,z:8,stock:{wood:0,tools:0},capacity:{wood:48,tools:16},completed:false});
+  }
   return state.locations;
 }
 export function perceiveWorld(npc,state,radius=52){
@@ -39,17 +42,34 @@ export function worldActionOptions(npc,state,perception=perceiveWorld(npc,state)
     if(location.kind==="workshop"&&npc.job==="MECÁNICA"&&(location.stock.tools||0)>0){
       options.push({id:"collect_tools",score:31+(npc.skills?.engineering||0)*10,activity:"Retirando herramientas",target:"location",locationId:location.id,reason:"necesito herramientas para reparar y mantener",resource:"tools"});
     }
+    if(location.kind==="project"&&!location.completed){
+      if((npc.inventory?.wood||0)>=2)options.push({id:"deliver_project_wood",score:58+(npc.skills?.craft||0)*8,activity:"Construyendo el refugio",target:"location",locationId:location.id,reason:"quiero aportar madera para construir un refugio para la comunidad",resource:"project_wood"});
+      if((npc.inventory?.tools||0)>=1)options.push({id:"deliver_project_tools",score:56+(npc.skills?.engineering||0)*8,activity:"Construyendo el refugio",target:"location",locationId:location.id,reason:"quiero aportar herramientas para construir un refugio para la comunidad",resource:"project_tools"});
+    }
   }
   return options;
 }
 export function resolveWorldAction(npc,state,action){
   const location=state.locations?.find(item=>item.id===action.locationId);
   if(!location||distance(npc,location)>3.5)return null;
-  const resource=action.resource,available=location.stock?.[resource]||0;
+  const resource=action.resource;
+  npc.inventory=npc.inventory||{food:0,water:0,wood:0,tools:0};
+  if(resource==="project_wood"||resource==="project_tools"){
+    const key=resource==="project_wood"?"wood":"tools",amount=resource==="project_wood"?2:1;
+    if(location.completed||(npc.inventory[key]||0)<amount)return null;
+    npc.inventory[key]-=amount;
+    location.stock[key]=Math.min(location.capacity[key]||Infinity,(location.stock[key]||0)+amount);
+    const complete=location.stock.wood>=(location.capacity.wood||48)&&location.stock.tools>=(location.capacity.tools||16);
+    if(complete&&!location.completed){
+      location.completed=true;
+      if(Array.isArray(state.events)){state.events.push({day:state.day,minute:state.minute,text:"La comunidad terminó el Refugio comunitario gracias al trabajo colectivo."});if(state.events.length>40)state.events.shift();}
+    }
+    return {amount,memory:"Aporté "+amount+" "+key+" al proyecto "+location.name+". La obra lleva "+location.stock.wood+"/"+location.capacity.wood+" de madera y "+location.stock.tools+"/"+location.capacity.tools+" herramientas."};
+  }
+  const available=location.stock?.[resource]||0;
   if(available<=0)return null;
   const amount=Math.min(resource==="water"?18:resource==="food"?12:resource==="wood"?8:2,available);
   location.stock[resource]-=amount;
-  npc.inventory=npc.inventory||{food:0,water:0,wood:0,tools:0};
   if(resource==="water"){npc.needs.thirst=clamp(npc.needs.thirst-amount*1.8,0,100);const text=(npc.name||"Un habitante")+" consiguió agua en "+location.name+".";if(Array.isArray(state.events)){state.events.push({day:state.day,minute:state.minute,text});if(state.events.length>40)state.events.shift();}return {amount,memory:"Fui a "+location.name+" y conseguí agua para beber."};}
   if(resource==="food"){npc.needs.food=clamp(npc.needs.food-amount*1.35,0,100);npc.hunger=npc.needs.food;const text=(npc.name||"Un habitante")+" consiguió alimentos en "+location.name+".";if(Array.isArray(state.events)){state.events.push({day:state.day,minute:state.minute,text});if(state.events.length>40)state.events.shift();}return {amount,memory:"Conseguí alimentos en "+location.name+" y pude alimentarme."};}
   npc.inventory[resource]=(npc.inventory[resource]||0)+amount;
