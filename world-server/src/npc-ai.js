@@ -70,7 +70,20 @@ export function tickNPC(npc,index,state){
   const factor=chosen.target==="social"?.018:chosen.target==="wander"?.012:chosen.target==="location"?.12:.035;
   npc.x+=(tx-npc.x)*factor;npc.z+=(tz-npc.z)*factor;
   npc.mood=clamp((npc.mood||50)+(npc.hunger>82?-.09:.012)+(npc.energy<12?-.07:0),0,100);
-  if(others.length&&minute%30===0){const friend=preferredSocialPartner(npc,others);if(friend){formRelationship(npc,friend,"conversation",minute);npc.needs.belonging=clamp(npc.needs.belonging-.03,0,100);remember(npc,{minute,day:state.day,kind:"social",importance:.5,text:"Compartí un momento con "+friend.name+"."});}}
+  if(others.length&&minute%30===0){
+    const friend=preferredSocialPartner(npc,others);
+    if(friend){
+      const trust=npc.relationships[friend.id]??0;
+      const encounterKind=trust<-.25?"conflict":"conversation";
+      formRelationship(npc,friend,encounterKind,minute);
+      npc.needs.belonging=clamp(npc.needs.belonging-.08,0,100);
+      friend.needs=friend.needs||{};
+      friend.needs.belonging=clamp((friend.needs.belonging??35)-.04,0,100);
+      remember(npc,{minute,day:state.day,kind:"social",importance:.58,text:encounterKind==="conflict"?"Tuve una discusión con "+friend.name+".":"Compartí un momento con "+friend.name+"; nuestro vínculo es "+(npc.relationshipDetails[friend.id]?.stage||"nuevo")+"."});
+      remember(friend,{minute,day:state.day,kind:"social",importance:.52,text:"Me encontré con "+npc.name+" en el valle."});
+      npc.lastKnownMinute=minute;friend.lastKnownMinute=minute;
+    }
+  }
   const changed=old!==npc.activity||npc.cognition.plan?.goal!==chosen.id;
   if(changed){npc.cognition.plan={goal:chosen.id,activity:chosen.activity,startedAt:minute,reason:decision.reason};npc.cognition.decisions++;npc.lastDecision={minute,goal:chosen.id,reason:decision.reason,alternatives:decision.alternatives};remember(npc,{minute,day:state.day,kind:"decision",importance:.65,text:"Decidí "+chosen.activity.toLowerCase()+" porque "+decision.reason+"."});}
   if(minute%360===0){consolidateMemory(npc,state.day);const skill=SKILL_BY_JOB[npc.job];if(skill&&chosen.id==="work"){npc.skills[skill]=clamp((npc.skills[skill]||0)+.002,0,1);npc.cognition.lastReflection="Mi oficio mejora con la práctica.";remember(npc,{minute,day:state.day,kind:"reflection",importance:.55,text:"Hoy practiqué "+npc.job.toLowerCase()+" y siento que estoy mejorando."});}}
