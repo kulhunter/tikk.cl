@@ -44,6 +44,15 @@ const edits = [
       ["const box = new BoxGeometry(1, 1, 1);", "const box = new RoundedBoxGeometry(1, 1, 1, 5, 0.09);"],
     ],
   },
+  {
+    path: 'scripts/smoke.mjs',
+    replacements: [
+      [
+        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });",
+        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ !== undefined, null, { timeout: 60000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n    }",
+      ],
+    ],
+  },
 ];
 
 copyFileSync(join(here, 'tikk-realistic-characters.ts'), join(root, 'src/tikk-realistic-characters.ts'));
