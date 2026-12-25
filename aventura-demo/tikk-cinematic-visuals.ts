@@ -1,4 +1,5 @@
-import { Mesh, MeshStandardMaterial, NoColorSpace, PCFSoftShadowMap, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2 } from 'three';
+import { Mesh, MeshStandardMaterial, NoColorSpace, PCFSoftShadowMap, PMREMGenerator, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, type WebGLRenderTarget } from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import type { Material, Texture } from 'three';
 import type { Game } from './core/Game';
 
@@ -40,6 +41,26 @@ async function loadMaps(loader: TextureLoader, id: PbrKind): Promise<Maps> {
     return { normal: normalMap, roughness: roughnessMap };
   } finally {
     urls.forEach((url) => URL.revokeObjectURL(url));
+  }
+}
+
+let environmentTarget: WebGLRenderTarget | null = null;
+
+async function applyUrbanEnvironment(game: Game): Promise<void> {
+  const loader = new RGBELoader();
+  const hdr = await loader.loadAsync('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/urban_street_01_1k.hdr');
+  const generator = new PMREMGenerator(game.renderer);
+  generator.compileEquirectangularShader();
+  try {
+    const target = generator.fromEquirectangular(hdr);
+    environmentTarget?.dispose();
+    environmentTarget = target;
+    game.scene.environment = target.texture;
+    game.scene.environmentIntensity = 0.48;
+    console.info('[DAN visuals] Poly Haven CC0 urban HDRI environment ready');
+  } finally {
+    hdr.dispose();
+    generator.dispose();
   }
 }
 
@@ -102,6 +123,8 @@ export async function installTikkCinematicVisuals(game: Game): Promise<void> {
       mesh.material = Array.isArray(mesh.material) ? upgraded : upgraded[0];
       changed++;
     });
+    try { await applyUrbanEnvironment(game); }
+    catch (error) { console.warn('[DAN visuals] HDRI unavailable; keeping existing scene lighting', error); }
     const renderer = game.renderer;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFSoftShadowMap;
