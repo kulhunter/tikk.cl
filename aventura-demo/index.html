@@ -310,6 +310,19 @@ const frontSight=new THREE.Mesh(new THREE.BoxGeometry(.035,.07,.045),gunMetal);f
 const muzzleFlash=new THREE.Mesh(new THREE.ConeGeometry(.095,.34,8),new THREE.MeshBasicMaterial({color:0xffc36b,transparent:true,opacity:.92}));
 muzzleFlash.rotation.x=-Math.PI/2;muzzleFlash.position.set(0,.015,-1.22);muzzleFlash.visible=false;weapon.add(muzzleFlash);
 const muzzleLight=new THREE.PointLight(0xffa34e,0,3);muzzleLight.position.set(0,.02,-1.12);weapon.add(muzzleLight);
+const weaponProcedural=new THREE.Group();for(const part of [...weapon.children])if(part!==weaponProcedural)weaponProcedural.add(part);weapon.add(weaponProcedural);
+const weaponAssetRoot=new THREE.Group();weapon.add(weaponAssetRoot);
+loadLibraryModel('survival_pack','Shotgun_1').then(model=>{
+ const bounds=new THREE.Box3().setFromObject(model),size=new THREE.Vector3();bounds.getSize(size);
+ const longest=Math.max(size.x,size.y,size.z);if(!longest||!Number.isFinite(longest))throw new Error('Dimensiones inválidas en el modelo de escopeta');
+ if(size.x>=size.y&&size.x>=size.z)model.rotation.y=Math.PI/2;
+ else if(size.y>=size.x&&size.y>=size.z)model.rotation.x=Math.PI/2;
+ else model.rotation.y=Math.PI;
+ model.scale.setScalar(1.08/longest);
+ model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice;if(o.material){o.material.roughness=Math.max(.48,o.material.roughness??.7);o.material.envMapIntensity=1}}});
+ weaponAssetRoot.add(model);weaponProcedural.visible=false;
+ console.info('Modelo 3D CC0 de escopeta cargado desde la biblioteca de Tikk.');
+}).catch(e=>console.warn('Modelo externo de arma no disponible; se conserva el modelo procedural.',e));
 weapon.traverse(o=>{if(o.isMesh){o.castShadow=true;o.material.side=THREE.DoubleSide}});
 const wildlife=[],interactables=[],npcs=[];
 const persistentNPCs=new Map();let persistentWorldState=null;
