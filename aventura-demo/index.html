@@ -127,8 +127,6 @@ renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerId===lookPoin
 renderer.domElement.addEventListener('pointerup',e=>{if(e.pointerId===lookPointer){lookPointer=null;lastTouch=null}});
 let toastTimer=0;function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
 const landmarks=[{x:24,z:-34,name:'El viejo camino',desc:'Una huella de tierra atraviesa el valle. Alguien la ha recorrido durante generaciones.'},{x:-82,z:54,name:'Claro del bosque',desc:'La luz se abre paso entre los árboles. Un buen lugar para detenerse un momento.'},{x:145,z:92,name:'Casas del valle',desc:'Un pequeño asentamiento aparece entre las colinas. El mundo sigue mucho más allá.'}];
-function interact(){const p=landmarks.map(l=>({...l,d:Math.hypot(player.x-l.x,player.z-l.z)})).sort((a,b)=>a.d-b.d)[0];if(p&&p.d<9)toast(p.name+' — '+p.desc);else toast('El horizonte sigue abierto. Explora un poco más para descubrir nuevos lugares.')}
-
 // --- Equipo, energía, objetos y fauna interactiva ---
 let energy=100,ammo=24,weaponKick=0,shotCooldown=0;
 const weapon=new THREE.Group();camera.add(weapon);weapon.position.set(.34,-.34,-.62);
