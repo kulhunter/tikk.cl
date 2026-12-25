@@ -31,6 +31,9 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: aventura-demo/leonida-engine/package-lock.json
+      - name: Apply Tikk visual upgrade to LEONIDA
+        run: node ../patch-leonida.mjs
+        working-directory: aventura-demo/leonida-engine
       - name: Install LEONIDA dependencies
         run: npm ci
         working-directory: aventura-demo/leonida-engine
