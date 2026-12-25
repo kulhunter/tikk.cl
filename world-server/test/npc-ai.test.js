@@ -72,7 +72,8 @@ test("la reflexión consolida patrones de trabajo",()=>{
   consolidateMemory(npc,2);
   assert.ok(npc.longTermMemories.some(m=>m.text.includes("oficio")));
 });
-\n
+
+
 test("la sed crítica puede interrumpir otros planes",()=>{
   const npc=resident({hunger:10,energy:80});
   npc.needs={food:10,thirst:98,rest:20,belonging:20,curiosity:20};
