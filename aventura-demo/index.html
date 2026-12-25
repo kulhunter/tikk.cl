@@ -75,6 +75,9 @@ const THREE = await (async () => {
 // Quaternius: 1,545 CC0 GLB models catalogued in assets/asset-library.json.
 let GLTFLoaderClass=null;try{({GLTFLoader:GLTFLoaderClass}=await import('https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/loaders/GLTFLoader.js'));}catch(e){console.warn('Biblioteca 3D externa no disponible; se usarán modelos de respaldo.',e)}
 const gltfLoader=GLTFLoaderClass?new GLTFLoaderClass():null;
+const REALISTIC_PEOPLE=[{name:'latino-man',url:'https://cdn.mint.gg/owned-artifacts/bd8472dbdaf4f01693548df1c2b53051785f1b64e5f8ab724d0946d84e266615'},{name:'latina-woman',url:'https://cdn.mint.gg/owned-artifacts/53011b81fe76b97fbde1a93b013ec9be2e2741937cbef053d1ecff6916aeb43a'},{name:'realistic-person',url:'https://cdn.mint.gg/owned-artifacts/345db537d9511721361ece8f359731975285020afc400473d4a92256a73449f1'}];
+const realisticPersonCache=new Map();
+async function loadRealisticPerson(index){if(!gltfLoader)throw new Error('GLTFLoader no disponible');const item=REALISTIC_PEOPLE[index%REALISTIC_PEOPLE.length];if(!realisticPersonCache.has(item.name))realisticPersonCache.set(item.name,gltfLoader.loadAsync(item.url).then(g=>g.scene).catch(e=>{realisticPersonCache.delete(item.name);throw e}));return (await realisticPersonCache.get(item.name)).clone(true)}
 const ASSET_LIBRARY_URL='./assets/asset-library.json';
 const assetLibraryPromise=fetch(ASSET_LIBRARY_URL).then(r=>{if(!r.ok)throw new Error('No se pudo leer el catálogo 3D');return r.json()}).catch(e=>{console.warn(e);return null});
 const libraryModelCache=new Map();
@@ -90,17 +93,18 @@ scene.fog=new THREE.FogExp2(0xa9c3bf,.0025);
 const camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.08,650);
 camera.rotation.order='YXZ';
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.5:2));
 renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
 $('game').appendChild(renderer.domElement);
 
-const hemi=new THREE.HemisphereLight(0xd9efff,0x53614b,1.55);scene.add(hemi);
+const hemi=new THREE.HemisphereLight(0xd9efff,0x4b5545,1.05);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffe2b4,2.25);sun.position.set(-90,150,70);sun.castShadow=true;
-sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-90;sun.shadow.camera.right=90;sun.shadow.camera.top=90;sun.shadow.camera.bottom=-90;sun.shadow.bias=-.00018;scene.add(sun);
-const fill=new THREE.DirectionalLight(0xa4c9d4,.45);fill.position.set(80,50,-100);scene.add(fill);
+sun.shadow.mapSize.set(matchMedia('(pointer:coarse)').matches?2048:4096,matchMedia('(pointer:coarse)').matches?2048:4096);sun.shadow.camera.left=-110;sun.shadow.camera.right=110;sun.shadow.camera.top=110;sun.shadow.camera.bottom=-110;sun.shadow.camera.near=1;sun.shadow.camera.far=360;sun.shadow.bias=-.00012;sun.shadow.normalBias=.025;sun.shadow.radius=3;scene.add(sun);
+const fill=new THREE.DirectionalLight(0x9bbbd0,.7);fill.position.set(80,50,-100);scene.add(fill);
+(async()=>{try{const {Sky}=await import('https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/objects/Sky.js');const sky=new Sky();sky.scale.setScalar(450000);sky.material.uniforms.turbidity.value=7.5;sky.material.uniforms.rayleigh.value=2.2;sky.material.uniforms.mieCoefficient.value=.004;sky.material.uniforms.mieDirectionalG.value=.82;const sunVector=new THREE.Vector3().setFromSphericalCoords(1,THREE.MathUtils.degToRad(82),THREE.MathUtils.degToRad(225));sky.material.uniforms.sunPosition.value.copy(sunVector);scene.add(sky);sun.position.copy(sunVector).multiplyScalar(180);const pmrem=new THREE.PMREMGenerator(renderer);const skyScene=new THREE.Scene();skyScene.add(sky.clone());scene.environment=pmrem.fromScene(skyScene).texture;scene.environmentIntensity=.72;pmrem.dispose();console.info('Atmospheric sky and PBR environment ready')}catch(e){console.warn('Atmospheric sky unavailable; fallback sky retained.',e)}})();
 
 const mat=(color,rough=.9,extra={})=>new THREE.MeshStandardMaterial({color,roughness:rough,...extra});
 // Procedural surface detail: generated locally, so no external texture download is required.
@@ -108,7 +112,7 @@ function makeGroundTexture(){const c=document.createElement('canvas');c.width=c.
 const groundTexture=makeGroundTexture();
 const terrainMaterials=[];let polyHavenGroundMaps=null,ambientCGPromise=null;
 function applyGroundMaps(color,normal,rough){polyHavenGroundMaps={color,normal,rough};terrainMaterials.forEach(m=>{m.map=color;m.normalMap=normal;m.roughnessMap=rough;m.normalScale.set(.55,.55);m.needsUpdate=true})}
-function loadPolyHavenSurface(slug,apply,repeat){const loader=new THREE.TextureLoader(),base='https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/'+slug+'/'+slug+'_';return Promise.all([loader.loadAsync(base+'diff_1k.jpg'),loader.loadAsync(base+'nor_gl_1k.jpg'),loader.loadAsync(base+'rough_1k.jpg')]).then(([color,normal,rough])=>{for(const t of [color,normal,rough]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repeat,repeat);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())}color.colorSpace=THREE.SRGBColorSpace;apply(color,normal,rough);return true})}
+function loadPolyHavenSurface(slug,apply,repeat){const loader=new THREE.TextureLoader(),base='https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/'+slug+'/'+slug+'_';return Promise.all([loader.loadAsync(base+'diff_2k.jpg'),loader.loadAsync(base+'nor_gl_2k.jpg'),loader.loadAsync(base+'rough_2k.jpg')]).then(([color,normal,rough])=>{for(const t of [color,normal,rough]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repeat,repeat);t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())}color.colorSpace=THREE.SRGBColorSpace;apply(color,normal,rough);return true})}
 function loadPbrSurfaces(){loadPolyHavenSurface('brown_mud_leaves_01',(color,normal,rough)=>applyGroundMaps(color,normal,rough),14).then(()=>console.info('Poly Haven forest-floor PBR ready')).catch(e=>console.warn('Poly Haven ground texture unavailable; procedural ground remains active.',e));loadPolyHavenSurface('gravel_ground_01',(color,normal,rough)=>{mats.road.map=color;mats.road.normalMap=normal;mats.road.roughnessMap=rough;mats.road.normalScale.set(.45,.45);mats.road.needsUpdate=true},5).then(()=>console.info('Poly Haven road PBR ready')).catch(e=>console.warn('Poly Haven road texture unavailable; procedural road remains active.',e))}
 const mats={
 grass:mat(0x6d8957),grass2:mat(0x809461),dirt:mat(0x9b8665),road:mat(0x746f62),rock:mat(0x777c78),bark:mat(0x554536),leaf:mat(0x315c42),leaf2:mat(0x52764a),roof:mat(0x66584b),wall:mat(0xc0b39a),wall2:mat(0x8f9b91),glass:mat(0x5e8290,.3,{metalness:.12}),water:mat(0x3f8791,.25,{metalness:.15}),flower:mat(0xd5b96f),trunk:mat(0x5b4734)
@@ -264,7 +268,9 @@ function createHuman(group,x,z,cx,cz,index,resident=null){
  const names=['MATEO','VALENTINA','RODRIGO','CAMILA','TOMÁS','SOFÍA','MARTÍN','ISIDORA','BENJAMÍN','ANTONIA'];
  const jobs=['AGRICULTOR','MECÁNICA','VECINO','GUARDABOSQUES','COMERCIANTE'];
  const npc={root,rig,head,armPivots,legPivots,x,z,cx,cz,phase:seeded(seed,7,8)*6.28,name:resident?.name||names[Math.floor(seeded(seed,8,9)*names.length)],job:resident?.job||jobs[Math.floor(seeded(seed,9,10)*jobs.length)],state:'idle',timer:seeded(seed,10,11)*4,goalX:x,goalZ:z,alert:0,conversation:0,walk:0,homeX:resident?.homeX??x,homeZ:resident?.homeZ??z,trust:0,fear:0,socialCooldown:seeded(seed,15,16)*8,lookTimer:2+seeded(seed,17,18)*4,lookX:x,lookZ:z,workX:resident?.workX??x+(seeded(seed,19,20)-.5)*9,workZ:resident?.workZ??z+(seeded(seed,20,21)-.5)*9,dayMood:seeded(seed,22,23),persistent:!!resident,serverId:resident?.id||null,memories:resident?.memories||[],skills:resident?.skills||{},serverTargetX:x,serverTargetZ:z,serverActivity:resident?.activity||'Paseando'};
- root.userData.npc=npc;npcs.push(npc);return npc;
+ root.userData.npc=npc;npcs.push(npc);
+ loadRealisticPerson(Math.abs(seed)%REALISTIC_PEOPLE.length).then(model=>{if(!root.parent)return;const bounds=new THREE.Box3().setFromObject(model),h=Math.max(.01,bounds.max.y-bounds.min.y),scale=1.78/h;model.scale.setScalar(scale);model.position.y=-bounds.min.y*scale;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});rig.children.forEach(o=>{o.visible=false});rig.add(model);npc.realisticModel=model}).catch(e=>console.warn('NPC realista no disponible; se mantiene el ciudadano procedural:',e));
+ return npc;
 }
 function applyPersistentWorld(state){
  if(!state||!Array.isArray(state.npcs))return;persistentWorldState=state;window.__tikkWorldState=state;
@@ -380,7 +386,7 @@ for(const n of npcs){
  n.armPivots[0].rotation.z=n.state==='talk' ? 0.12 : 0;n.armPivots[1].rotation.z=n.state==='talk' ? -0.08 : 0;
  n.head.rotation.y=n.state==='talk'?THREE.MathUtils.damp(n.head.rotation.y,0,dt*4):Math.sin(now*.0008+n.phase)*.11;
  n.head.rotation.x=n.state==='talk'?Math.sin(now*.003+n.phase)*.035:Math.sin(now*.001+n.phase)*.025;
- n.rig.position.y=Math.abs(Math.sin(n.walk*4.8))*(isMoving?.045:0);
+ n.rig.position.y=Math.abs(Math.sin(n.walk*4.8))*(isMoving?.045:0);if(n.realisticModel){n.realisticModel.rotation.z=Math.sin(n.walk*2.2)*.018;n.realisticModel.rotation.x=n.state==='talk'?Math.sin(now*.002+n.phase)*.012:0;}
 }
 for(const a of wildlife){if(!a.userData.alive)continue;const u=a.userData;u.phase+=dt*(u.type==='bird'?1.8:.7);if(u.type==='bird'){a.position.y=heightAt(u.homeX,u.homeZ)+17+Math.sin(u.phase)*2.4;a.position.x+=Math.sin(u.phase*.31)*dt*1.8;a.position.z+=Math.cos(u.phase*.27)*dt*1.8;if(u.wing)u.wing.rotation.z=Math.sin(u.phase*7)*.48;}else{a.position.x=u.homeX+Math.sin(u.phase*.35)*1.8;a.position.z=u.homeZ+Math.cos(u.phase*.28)*1.8;a.position.y=heightAt(u.homeX,u.homeZ);a.rotation.y=Math.sin(u.phase*.35)*.5;}}}clouds.position.x=Math.sin(now*.000025)*10;renderer.render(scene,camera)}
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.75))}
