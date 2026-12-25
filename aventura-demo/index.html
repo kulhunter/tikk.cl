@@ -41,8 +41,23 @@
 <div id="start" hidden><div class="start-card"><div class="eyebrow">EXPLORACIÓN EN PRIMERA PERSONA</div><h1>El mundo<br>es tuyo.</h1><p>Camina por valles, bosques, caminos y pequeños asentamientos. El paisaje se genera a medida que exploras: no hay un borde visible ni una ruta obligatoria.</p><div class="start-actions"><button class="primary" id="enter">COMENZAR A EXPLORAR</button><span class="subtle">WASD · Mouse · Shift correr · E interactuar · Click disparar<br>En móvil: joystick + deslizar · botón acción para usar arma</span></div></div></div>
 <div id="mobile"><div id="stick"><div id="nub"></div></div><div id="looklabel">DESLIZA PARA MIRAR</div><button id="jump">SALTAR</button><button id="fire" style="position:absolute;right:102px;bottom:4px;width:66px;height:66px;border-radius:50%;border:1px solid #f5d38a99;background:#76552dcc;color:#fff;font-weight:900;pointer-events:auto">USAR</button></div>
 <div id="help">WASD · MOUSE · SHIFT CORRER · E HABLAR / INTERACTUAR · CLICK / F USAR ARMA · ESC LIBERAR CURSOR</div>
+<script>
+(() => {
+  const fail = (message) => {
+    const loading = document.getElementById('loading');
+    if (!loading || !document.body.contains(loading) || document.getElementById('start')?.hidden === false) return;
+    loading.innerHTML = '<div class="load-card"><div class="brand">TIKK · AVENTURA</div><h2>No pudimos iniciar el mundo</h2><p class="load-copy">' + String(message).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) + '</p><button onclick="location.reload()" style="margin-top:18px;padding:13px 20px;border:0;border-radius:9px;background:#f5d38a;color:#17211e;font-weight:900">VOLVER A INTENTAR</button></div>';
+  };
+  window.addEventListener('error', e => fail(e.message || 'Error al cargar los recursos 3D.'));
+  window.addEventListener('unhandledrejection', e => fail(e.reason?.message || 'No se pudo descargar un recurso necesario.'));
+  setTimeout(() => {
+    if (document.getElementById('loading') && document.getElementById('start')?.hidden !== false) {
+      fail('La carga está tardando demasiado. Comprueba tu conexión e inténtalo otra vez.');
+    }
+  }, 18000);
+})();
+</script>
 <script type="module">
-import { bootPersistentWorld } from './world-client.js';
 const THREE = await (async () => {
   const sources = [
     'https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js',
@@ -343,7 +358,7 @@ function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMa
 addEventListener('resize',resize);
 async function boot(){try{$('progress').style.width='22%';await new Promise(r=>setTimeout(r,80));updateChunks();$('progress').style.width='70%';camera.lookAt(0,heightAt(0,0)+1.72,-1);renderer.render(scene,camera);$('progress').style.width='100%';await new Promise(r=>setTimeout(r,300));$('loading').style.opacity='0';setTimeout(()=>$('loading').remove(),750);$('start').hidden=false;}catch(err){console.error(err);$('loading').innerHTML='<div class="load-card"><h2>No pudimos iniciar el mundo 3D</h2><p class="load-copy">Revisa tu conexión e inténtalo nuevamente. Este juego necesita WebGL y cargar Three.js desde CDN.</p></div>'}}
 $('enter').addEventListener('click',()=>{$('start').style.display='none';started=true;if(!matchMedia('(pointer:coarse)').matches)renderer.domElement.requestPointerLock?.();toast('Bienvenido. Busca los asentamientos: sus habitantes tienen rutinas y reacciones propias.')});
-bootPersistentWorld().catch(err => console.warn('Mundo persistente no disponible; continúa la partida local:', err));
+import('./world-client.js').then(module => module.bootPersistentWorld()).catch(err => console.warn('Mundo persistente no disponible; continúa la partida local:', err));
 boot();requestAnimationFrame(animate);
 </script>
 </body>
