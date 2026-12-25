@@ -22,7 +22,7 @@ export function stepVehiclePhysics(vehicle,input={},dt=.016,groundHeight=()=>0){
     const amount=brake*27*t;
     forwardSpeed=Math.abs(forwardSpeed)<=amount?0:forwardSpeed-Math.sign(forwardSpeed)*amount;
   }
-  forwardSpeed*=Math.exp(-(handbrake?.48:.34)*t);
+  forwardSpeed*=Math.exp(-(handbrake ? 0.48 : 0.34)*t);
   forwardSpeed=clamp(forwardSpeed,-13,46);
   const steerAuthority=clamp(Math.abs(forwardSpeed)/3.2,0,1.25);
   vehicle.yaw+=steer*steerAuthority*(forwardSpeed>=0?1:-1)*1.48*t;
