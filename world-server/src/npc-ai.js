@@ -29,7 +29,8 @@ function scoreActions(npc,hour,nearby){
   const workSkill=npc.skills?.[SKILL_BY_JOB[npc.job]]||0;
   return [
     {id:"rest",score:(night?32:0)+fatigue*1.15+(npc.energy<25?28:0),activity:"Descansando",target:"home",reason:"necesito recuperar energía"},
-    {id:"eat",score:hunger*1.12+(hunger>70?24:0),activity:"Comiendo",target:"home",reason:"tengo hambre"},\n    {id:"drink",score:thirst*1.16+(thirst>70?24:0),activity:"Bebiendo",target:"home",reason:"tengo sed"},
+    {id:"eat",score:hunger*1.12+(hunger>70?24:0),activity:"Comiendo",target:"home",reason:"tengo hambre"},
+    {id:"drink",score:thirst*1.16+(thirst>70?24:0),activity:"Bebiendo",target:"home",reason:"tengo sed"},
     {id:"work",score:(workHours?37:8)+workSkill*12+(npc.job?8:0)-(fatigue>75?25:0),activity:"Trabajando",target:"work",reason:"quiero cumplir con mi oficio"},
     {id:"socialize",score:socialNeed*.72+Math.min(nearby,3)*9*p.social+(npc.mood<25?-12:0),activity:"Socializando",target:"social",reason:"necesito compañía"},
     {id:"explore",score:curiosity*.68+(hour>=6&&hour<20?14:0)*p.exploration,activity:"Explorando",target:"wander",reason:"quiero conocer algo nuevo"},
