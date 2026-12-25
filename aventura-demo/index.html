@@ -33,6 +33,7 @@
 @media(max-width:700px){#world-control{top:58px;right:10px}#world-toggle{padding:8px 10px;font-size:9px}}
 </style>
 
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js"}}</script>
 </head>
 <body>
 <div id="game"></div>
@@ -57,7 +58,6 @@
   }, 18000);
 })();
 </script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js"}}</script>
 <script type="module">
 const THREE = await (async () => {
   const sources = [
