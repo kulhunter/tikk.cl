@@ -11,9 +11,9 @@
 
 ## Persistencia y simulación autónoma
 
-- Servicio Cloudflare Workers + Durable Objects con estado canónico de 24 habitantes.
+- Servicio Cloudflare Workers + Durable Objects con estado canónico de 24 habitantes en el valle experimental.\n- El home de tikk.cl ahora abre un globo interactivo MapLibre + OpenFreeMap, con datos vectoriales globales derivados de OpenStreetMap y extrusión 3D de edificios donde existen alturas disponibles.\n- Al elegir un punto del globo, la URL de Tikk Aventura transmite latitud/longitud; el Worker consulta Overpass para traer edificios, calles y puntos de interés de esa región, y el renderer Three.js proyecta esos datos al terreno local.
 - Reloj, rutinas, hambre, energía, ánimo, habilidades, relaciones, recuerdos y registro de eventos.
-- Alarmas de un minuto para simular sin jugadores conectados; recuperación de hasta siete días al volver después de una interrupción.
+- Alarmas de un minuto para simular sin jugadores conectados; el catch-up actual está limitado a 60 minutos por petición y requiere mejoras para grandes periodos offline.
 - La simulación actual es determinista e incremental: los habitantes desarrollan habilidades y relaciones, pero no ejecutan un LLM ni entrenan una red neuronal.
 - El cliente renderiza habitantes del servidor cuando sus chunks están cargados; la simulación global vive en el Worker.
 
@@ -21,7 +21,7 @@
 
 El cliente incorpora modelos 3D detallados con animación esquelética, pero no todos los recursos son fotogrametría. Las casas, árboles y personajes de Tevy son modelos CC0 authored; no se ha validado una biblioteca de escaneos fotogramétricos apta para sustituir todo el mundo. El sistema conserva fallbacks si falla una descarga externa.
 
-El backend requiere desplegarse en una cuenta Cloudflare y conectar su URL `workers.dev` desde el panel MUNDO VIVO. Mientras no se configure esa conexión, el panel usa la simulación local del navegador y no existe un mundo compartido persistente entre jugadores.
+El Worker está desplegado en Cloudflare y el cliente usa su URL por defecto. La población persistente sigue siendo un valle experimental: la cartografía del planeta es global, pero todavía no existe población distribuida por todas las regiones ni un sistema planetario de economía y ecosistemas.
 
 ## Fuentes
 
@@ -31,3 +31,4 @@ El backend requiere desplegarse en una cuenta Cloudflare y conectar su URL `work
 - [ambientCG](https://ambientcg.com)
 - [ProceduralTerrains](https://github.com/ZyFou/ProceduralTerrains) — referencia MIT para terreno procedural avanzado; todavía no integrado.
 - [Worldloom](https://github.com/IotA-asce/worldloom) — referencia MIT para simulación social autónoma; no se integra como dependencia.
+\n## Sociedad autónoma y atribución\n\n- `world-server/src/npc-society.js` adapta en JavaScript conceptos de necesidades, memoria episódica/compacción y relaciones sociales inspirados por [Autonomous World](https://github.com/gddickinson/autonomous_world), cuyo código está bajo MIT. La implementación Tikk es nueva y se documenta en `THIRD_PARTY_NOTICES.md`.\n- `world-server/src/npc-ai.js` puntúa motivos competidores, conserva planes, explica decisiones y registra reflexiones. Es autonomía simulada determinista; no es conciencia ni un LLM.\n- El mapa global utiliza OpenFreeMap/OpenMapTiles y OpenStreetMap; ver `THIRD_PARTY_NOTICES.md` para atribuciones y licencias.\n
