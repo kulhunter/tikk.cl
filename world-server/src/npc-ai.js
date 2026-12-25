@@ -1,6 +1,7 @@
 import {initializeSociety,recordMemory,evolveNeeds,formRelationship,consolidateMemory,preferredSocialPartner} from "./npc-society.js";
 import {brainFeatures,neuralActionScores,learnFromOutcome,rememberBrainChoice} from "./npc-brain.js";
 import {ensureWorldLocations,perceiveWorld,worldActionOptions,resolveWorldAction} from "./npc-world.js";
+import {buildCognitiveContext,reflectOnLife} from "./npc-cognition.js";
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const SKILL_BY_JOB={AGRICULTOR:"agriculture",CARPINTERO:"craft",COMERCIANTE:"trade",GUARDABOSQUES:"nature",MECÁNICA:"engineering",COCINERO:"cooking"};
 const distance=(a,b)=>Math.hypot((a.x||0)-(b.x||0),(a.z||0)-(b.z||0));
@@ -37,7 +38,9 @@ export function think(npc,hour,nearby=0,state=null){
   ensureMind(npc);learnFromOutcome(npc);const features=brainFeatures(npc,hour,nearby,state);const neural=neuralActionScores(npc,features);const ranked=scoreActions(npc,hour,nearby,state);for(const action of ranked)action.score+=neural[action.id]||0;const current=npc.cognition.plan;
   const currentScore=ranked.find(a=>a.id===current?.goal)?.score??-Infinity,best=ranked[0];
   const chosen=current&&currentScore>=best.score-8?ranked.find(a=>a.id===current.goal):best;
-  return {chosen,ranked,features,reason:chosen.reason,alternatives:ranked.slice(0,3).map(a=>({goal:a.id,score:Math.round(a.score*100)/100}))};
+  const alternatives=ranked.slice(0,3).map(a=>({goal:a.id,score:Math.round(a.score*100)/100}));
+  const context=buildCognitiveContext(npc,{goal:chosen.id,reason:chosen.reason},npc.lastKnownMinute||0);
+  return {chosen,ranked,features,context,reason:chosen.reason,alternatives};
 }
 function remember(npc,entry){recordMemory(npc,entry);}
 export function tickNPC(npc,index,state){
@@ -95,5 +98,5 @@ export function tickNPC(npc,index,state){
   }
   const changed=old!==npc.activity||npc.cognition.plan?.goal!==chosen.id;
   if(changed){npc.cognition.plan={goal:chosen.id,activity:chosen.activity,startedAt:minute,reason:decision.reason};npc.cognition.decisions++;npc.lastDecision={minute,goal:chosen.id,reason:decision.reason,alternatives:decision.alternatives};remember(npc,{minute,day:state.day,kind:"decision",importance:.65,text:"Decidí "+chosen.activity.toLowerCase()+" porque "+decision.reason+"."});}
-  if(minute%360===0){consolidateMemory(npc,state.day);const skill=SKILL_BY_JOB[npc.job];if(skill&&chosen.id==="work"){npc.skills[skill]=clamp((npc.skills[skill]||0)+.002,0,1);npc.cognition.lastReflection="Mi oficio mejora con la práctica.";remember(npc,{minute,day:state.day,kind:"reflection",importance:.55,text:"Hoy practiqué "+npc.job.toLowerCase()+" y siento que estoy mejorando."});}}
+  if(minute%360===0){consolidateMemory(npc,state.day);const reflection=reflectOnLife(npc,state.day,minute);npc.cognition.lastReflection=reflection.text;const skill=SKILL_BY_JOB[npc.job];if(skill&&chosen.id==="work"){npc.skills[skill]=clamp((npc.skills[skill]||0)+.002,0,1);npc.cognition.lastReflection="Mi oficio mejora con la práctica.";remember(npc,{minute,day:state.day,kind:"reflection",importance:.55,text:"Hoy practiqué "+npc.job.toLowerCase()+" y siento que estoy mejorando."});}}
 }
