@@ -24,6 +24,13 @@ jobs:
           npx playwright install --with-deps chromium
           npm run smoke -- --seconds=5 --name=tikk-leonida --realistic=1
         working-directory: aventura-demo/leonida-engine
+      - name: Upload LEONIDA browser smoke screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tikk-leonida-smoke-${{ github.run_id }}
+          path: aventura-demo/leonida-engine/docs/screenshots/tikk-leonida.png
+          if-no-files-found: ignore
       - name: Check JavaScript syntax
         run: |
           node --check app.js
