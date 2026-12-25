@@ -1,5 +1,4 @@
 import { Mesh, MeshStandardMaterial, NoColorSpace, PCFSoftShadowMap, RepeatWrapping, SRGBColorSpace, TextureLoader } from 'three';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import type { Game } from './core/Game';
 
 const PACKS = {
