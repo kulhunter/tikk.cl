@@ -114,3 +114,17 @@ test("el NPC se desplaza hacia un recurso percibido antes de usarlo",()=>{
   assert.equal(npc.goal,"gather_wood");
   assert.ok(npc.x>0&&npc.z>0);
 });
+
+test("un NPC hambriento busca alimento real si no tiene comida en inventario",()=>{
+  const npc=resident({hunger:98,energy:80,x:0,z:0});
+  const state={minute:600,day:1,seed:42,npcs:[npc]};
+  const result=think(npc,10,0,state);
+  assert.equal(result.chosen.id,"gather_food");
+});
+test("un NPC sediento busca agua real si no tiene agua en inventario",()=>{
+  const npc=resident({hunger:10,energy:80,x:0,z:0});
+  npc.needs={food:10,thirst:98,rest:20,belonging:20,curiosity:20};
+  const state={minute:600,day:1,seed:42,npcs:[npc]};
+  const result=think(npc,10,0,state);
+  assert.equal(result.chosen.id,"fetch_water");
+});
