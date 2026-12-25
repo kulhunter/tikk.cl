@@ -54,10 +54,25 @@ test("la sociedad conserva recuerdos y compacta experiencias antiguas",()=>{
 test("las relaciones son recíprocas y registran interacciones",()=>{
   const a=resident({id:"a"}),b=resident({id:"b",name:"Benjamín"});
   const trust=formRelationship(a,b,"help",90);
-  assert.equal(trust,.012);
+  assert.equal(trust,.018);
   assert.equal(b.relationships.a,.012);
   assert.equal(a.relationshipDetails.b.interactions,1);
 });
+
+test("un encuentro social se registra una sola vez por pareja y respeta el enfriamiento",()=>{
+  const a=resident({id:"resident-1",x:0,z:0,relationships:{"resident-2":-.5}});
+  const b=resident({id:"resident-2",name:"Benjamín",x:1,z:1,relationships:{"resident-1":-.5}});
+  const state={minute:630,day:1,seed:42,npcs:[a,b],events:[]};
+  tickNPC(a,0,state);tickNPC(b,1,state);
+  assert.equal(a.relationshipDetails["resident-2"].interactions,1);
+  assert.equal(b.relationshipDetails["resident-1"].interactions,1);
+  assert.equal(a.lifeHistory.socialEncounters,1);
+  assert.equal(b.lifeHistory.socialEncounters,1);
+  assert.equal(state.events.length,1);
+  state.minute+=30;tickNPC(a,0,state);tickNPC(b,1,state);
+  assert.equal(a.relationshipDetails["resident-2"].interactions,1);
+});
+
 test("las necesidades de sed y hambre evolucionan con el tiempo",()=>{
   const npc=resident();
   npc.needs={food:30,thirst:40,rest:20};
@@ -122,6 +137,21 @@ test("un NPC hambriento busca alimento real si no tiene comida en inventario",()
   const result=think(npc,10,0,state);
   assert.equal(result.chosen.id,"gather_food");
 });
+
+test("el refugio comunitario solo se completa al reunir todos sus materiales",()=>{
+  const npc=resident({x:8,z:8});
+  npc.inventory={food:0,water:0,wood:48,tools:16};
+  const state={minute:100,day:1,npcs:[npc],events:[]};
+  const project=ensureWorldLocations(state).find(x=>x.id==="community-shelter");
+  for(let i=0;i<24;i++)resolveWorldAction(npc,state,{locationId:project.id,resource:"project_wood"});
+  assert.equal(project.stock.wood,48);
+  assert.equal(project.completed,false);
+  for(let i=0;i<16;i++)resolveWorldAction(npc,state,{locationId:project.id,resource:"project_tools"});
+  assert.equal(project.completed,true);
+  assert.equal(project.stock.tools,16);
+  assert.equal(state.events.length,1);
+});
+
 test("un NPC sediento busca agua real si no tiene agua en inventario",()=>{
   const npc=resident({hunger:10,energy:80,x:0,z:0});
   npc.needs={food:10,thirst:98,rest:20,belonging:20,curiosity:20};
