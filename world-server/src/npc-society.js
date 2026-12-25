@@ -51,18 +51,28 @@ export function evolveNeeds(npc){
   npc.hunger=npc.needs.food;
 }
 
+function relationshipStage(value){
+  if(value>=.82)return "amistad profunda";
+  if(value>=.62)return "amistad";
+  if(value>=.38)return "confianza";
+  if(value>=.18)return "conocidos";
+  if(value<=-.35)return "enemistad";
+  if(value<0)return "desconfianza";
+  return "desconocidos";
+}
 export function formRelationship(a,b,kind="conversation",minute=0){
   initializeSociety(a);initializeSociety(b);
-  const gain=kind==="help"?0.012:kind==="trade"?.006:kind==="conflict"?-.018:.004;
+  const gain=kind==="help"?.018:kind==="trade"?.009:kind==="conflict"?-.035:kind==="betrayal"?-.12:.006;
   const oldA=a.relationships[b.id]??0,oldB=b.relationships[a.id]??0;
-  const nextA=clamp(oldA+gain,0,1),nextB=clamp(oldB+gain,0,1);
+  const nextA=clamp(oldA+gain, -1, 1),nextB=clamp(oldB+gain, -1, 1);
   a.relationships[b.id]=nextA;b.relationships[a.id]=nextB;
-  for(const [owner,other,next] of [[a,b,nextA],[b,a,nextB]]){
-    const key=other.id;
-    const detail=owner.relationshipDetails[key]||{trust:next,interactions:0,lastInteraction:0,kind};
+  for(const [owner,other,previous,next] of [[a,b,oldA,nextA],[b,a,oldB,nextB]]){
+    const key=other.id,detail=owner.relationshipDetails[key]||{trust:previous,interactions:0,lastInteraction:0,kind};
     detail.trust=next;detail.interactions++;detail.lastInteraction=minute;detail.kind=kind;
-    owner.relationshipDetails[key]=detail;
+    detail.stage=relationshipStage(next);owner.relationshipDetails[key]=detail;
     owner.lifeHistory.socialEncounters++;
+    const before=relationshipStage(previous),after=relationshipStage(next);
+    if(before!==after)recordMemory(owner,{minute,kind:"relationship",importance:.78,text:"Mi vínculo con "+other.name+" cambió: ahora somos "+after+"."});
   }
   return nextA;
 }
@@ -81,5 +91,15 @@ export function consolidateMemory(npc,day=1){
 
 export function preferredSocialPartner(npc,nearby){
   if(!nearby.length)return null;
-  return [...nearby].sort((a,b)=>(npc.relationships[b.id]??0)-(npc.relationships[a.id]??0))[0];
+  return [...nearby].sort((a,b)=>{
+    const score=other=>{
+      const trust=npc.relationships[other.id]??0;
+      const detail=npc.relationshipDetails?.[other.id];
+      const familiarity=Math.min(1,(detail?.interactions||0)/12);
+      const recent=detail?.lastInteraction?Math.max(0,1-(Math.abs((npc.lastKnownMinute||0)-detail.lastInteraction)/1440)):0;
+      const distance=Math.hypot((npc.x||0)-(other.x||0),(npc.z||0)-(other.z||0));
+      return trust*2+familiarity*.22+recent*.12-distance*.006;
+    };
+    return score(b)-score(a);
+  })[0];
 }
