@@ -43,7 +43,7 @@ export function renderOpenMap(THREE,scene,data,heightAt,origin=CENTER){
   };
   const buildingMaterial=new THREE.MeshStandardMaterial({color:0xb8b2a5,roughness:.88,metalness:.02});
   const poiMaterial=new THREE.MeshStandardMaterial({color:0xf5d38a,emissive:0x5a3810,roughness:.45});
-  let buildings=0,roads=0,places=0;
+  let buildings=0,roads=0,places=0;const colliders=[];
   for(const el of data.elements||[]){
     const tags=el.tags||{},coords=el.geometry;
     if(tags.highway&&Array.isArray(coords)){
@@ -53,6 +53,9 @@ export function renderOpenMap(THREE,scene,data,heightAt,origin=CENTER){
     }
     if(tags.building&&Array.isArray(coords)&&coords.length>=4){
       const shape=polygonShape(THREE,coords,mapCenter);if(!shape)continue;
+      const projected=coords.map(p=>project(p.lat,p.lon,mapCenter));
+      const xs=projected.map(p=>p.x),zs=projected.map(p=>p.z);
+      colliders.push({minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)});
       const levels=clamp(Number(tags["building:levels"])||2,1,35);
       const h=clamp(Number(String(tags.height||"").replace(/[^0-9.]/g,""))||levels*3.1,3,110);
       const geo=new THREE.ExtrudeGeometry(shape,{depth:h,bevelEnabled:false,curveSegments:1});
@@ -69,6 +72,29 @@ export function renderOpenMap(THREE,scene,data,heightAt,origin=CENTER){
     }
   }
   scene.add(group);
-  return {group,buildings,roads,places,source:data.source||"© OpenStreetMap contributors"};
+  return {group,buildings,roads,places,colliders,source:data.source||"© OpenStreetMap contributors"};
 }
 function lonSafe(n){return Math.max(1,n);}
+
+
+// Circle-vs-building-footprint resolution for the streamed OSM geometry.
+export function resolveOpenMapCollision(position,colliders=[],radius=.4){
+  let hit=false;
+  for(const box of colliders){
+    const cx=clamp(position.x,box.minX,box.maxX),cz=clamp(position.z,box.minZ,box.maxZ);
+    let dx=position.x-cx,dz=position.z-cz,d=Math.hypot(dx,dz);
+    const inside=position.x>=box.minX&&position.x<=box.maxX&&position.z>=box.minZ&&position.z<=box.maxZ;
+    if(inside){
+      const edges=[
+        {d:position.x-box.minX,x:box.minX-radius,z:position.z},
+        {d:box.maxX-position.x,x:box.maxX+radius,z:position.z},
+        {d:position.z-box.minZ,x:position.x,z:box.minZ-radius},
+        {d:box.maxZ-position.z,x:position.x,z:box.maxZ+radius}
+      ].sort((a,b)=>a.d-b.d);
+      position.x=edges[0].x;position.z=edges[0].z;hit=true;continue;
+    }
+    if(d>=radius||d===0)continue;
+    const push=(radius-d)/(d||1);position.x+=dx*push;position.z+=dz*push;hit=true;
+  }
+  return hit;
+}
