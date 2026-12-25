@@ -9,4 +9,6 @@ class_name = "WorldDurableObject"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["WorldDurableObject"]\n[triggers]\ncrons = ["* * * * *"]\n
+new_sqlite_classes = ["WorldDurableObject"]
+[triggers]
+crons = ["* * * * *"]
