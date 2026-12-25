@@ -23,13 +23,13 @@ function scoreActions(npc,hour,nearby){
   const p=PERSONALITY[npc.personality]||PERSONALITY.prudente;
   const workHours=(hour>=8&&hour<12)||(hour>=13&&hour<18);
   const night=hour>=22||hour<6;
-  const hunger=clamp(npc.hunger||0,0,100),fatigue=100-clamp(npc.energy||0,0,100);
+  const hunger=clamp(npc.hunger||0,0,100),thirst=clamp(npc.needs.thirst||0,0,100),fatigue=100-clamp(npc.energy||0,0,100);
   const socialNeed=clamp(npc.needs.belonging||0,0,100);
   const curiosity=clamp(npc.needs.curiosity||0,0,100);
   const workSkill=npc.skills?.[SKILL_BY_JOB[npc.job]]||0;
   return [
     {id:"rest",score:(night?32:0)+fatigue*1.15+(npc.energy<25?28:0),activity:"Descansando",target:"home",reason:"necesito recuperar energía"},
-    {id:"eat",score:hunger*1.12+(hunger>70?24:0),activity:"Comiendo",target:"home",reason:"tengo hambre"},
+    {id:"eat",score:hunger*1.12+(hunger>70?24:0),activity:"Comiendo",target:"home",reason:"tengo hambre"},\n    {id:"drink",score:thirst*1.16+(thirst>70?24:0),activity:"Bebiendo",target:"home",reason:"tengo sed"},
     {id:"work",score:(workHours?37:8)+workSkill*12+(npc.job?8:0)-(fatigue>75?25:0),activity:"Trabajando",target:"work",reason:"quiero cumplir con mi oficio"},
     {id:"socialize",score:socialNeed*.72+Math.min(nearby,3)*9*p.social+(npc.mood<25?-12:0),activity:"Socializando",target:"social",reason:"necesito compañía"},
     {id:"explore",score:curiosity*.68+(hour>=6&&hour<20?14:0)*p.exploration,activity:"Explorando",target:"wander",reason:"quiero conocer algo nuevo"},
@@ -60,7 +60,7 @@ export function tickNPC(npc,index,state){
   if(chosen.target==="home"){
     tx=npc.homeX;tz=npc.homeZ;
     if(chosen.id==="rest"){npc.energy=clamp((npc.energy||0)+.22,0,100);npc.needs.rest=clamp(npc.needs.rest-.22,0,100);}
-    if(chosen.id==="eat"){npc.hunger=clamp(npc.hunger-.8,0,100);npc.needs.food=npc.hunger;}
+    if(chosen.id==="eat"){npc.hunger=clamp(npc.hunger-.8,0,100);npc.needs.food=npc.hunger;}\n    if(chosen.id==="drink"){npc.needs.thirst=clamp(npc.needs.thirst-.8,0,100);}
   }else if(chosen.target==="work"){
     tx=npc.workX;tz=npc.workZ;npc.energy=clamp((npc.energy||0)-.055,0,100);
     const skill=SKILL_BY_JOB[npc.job];if(skill)npc.skills[skill]=clamp((npc.skills[skill]||0)+.00015,0,1);
