@@ -13,5 +13,12 @@ for(const slug of assets){
   if(!response.ok)throw new Error(slug+" API HTTP "+response.status);
   const tree=await response.json(),model=findModelFile(tree.gltf||tree);
   if(!model)throw new Error(slug+" has no glTF/glb file. keys="+Object.keys(tree).join(","));
-  console.log(slug,model.size||"size unknown",model.url);
+  if(!model.include)throw new Error(slug+" manifest is missing glTF dependencies");
+  const gltfResponse=await fetch(model.url);
+  if(!gltfResponse.ok)throw new Error(slug+" glTF HTTP "+gltfResponse.status);
+  const gltf=await gltfResponse.json();
+  const refs=[...(gltf.buffers||[]),...(gltf.images||[])].map(item=>item.uri).filter(Boolean);
+  const missing=refs.filter(uri=>!/^https?:\\/\\//i.test(uri)&&!model.include[uri]);
+  if(missing.length)throw new Error(slug+" missing dependency URLs: "+missing.join(", "));
+  console.log(slug,model.size||"size unknown",model.url,"dependencies",refs.length);
 }
