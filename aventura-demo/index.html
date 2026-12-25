@@ -96,7 +96,7 @@ function makeChunk(cx,cz){
  const roadZ=chunkSize*(.24+seeded(cx,cz,24)*.52),road=new THREE.Mesh(new THREE.PlaneGeometry(chunkSize,5.2),mats.road);road.rotation.x=-Math.PI/2;road.position.set(chunkSize/2,heightAt(cx*chunkSize+chunkSize/2,cz*chunkSize+roadZ)+.06,roadZ);road.receiveShadow=true;group.add(road);
  // Small homesteads appear in settlement regions.
  if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,42)>.3){for(let j=0;j<2;j++){const x=18+seeded(cx+j,cz,51)*56,z=18+seeded(cx,cz+j,52)*56,y=heightAt(cx*chunkSize+x,cz*chunkSize+z);addMesh(group,new THREE.BoxGeometry(8,4.4,7),j?mats.wall2:mats.wall,x,y+2.2,z);addMesh(group,new THREE.ConeGeometry(6.2,3.2,4),mats.roof,x,y+5.8,z,1,1,1,Math.PI/4);addMesh(group,new THREE.BoxGeometry(1.1,1.8,.15),mats.glass,x+1.5,y+1.6,z+3.58)}}
- addWildlifeForChunk(group,cx,cz);\n chunkMap.set(key,group);
+ addWildlifeForChunk(group,cx,cz);\n chunkMap.set(key,group);if(window.__tikkApplyWorldState&&window.__tikkWorldState)window.__tikkApplyWorldState(window.__tikkWorldState);
 }
 function updateChunks(){const cx=Math.floor(camera.position.x/chunkSize),cz=Math.floor(camera.position.z/chunkSize),keep=new Set();for(let z=-2;z<=2;z++)for(let x=-2;x<=2;x++){const k=(cx+x)+','+(cz+z);keep.add(k);makeChunk(cx+x,cz+z)}for(const [k,g] of chunkMap)if(!keep.has(k)){wildlife.splice(0,wildlife.length,...wildlife.filter(a=>a.parent!==g));npcs.splice(0,npcs.length,...npcs.filter(n=>n.root.parent!==g));interactables.splice(0,interactables.length,...interactables.filter(p=>p.object.parent!==g));worldGroup.remove(g);g.traverse(o=>{if(o.geometry&&o.geometry!==treeGeo&&o.geometry!==crownGeo&&o.geometry!==rockGeo)o.geometry.dispose()});chunkMap.delete(k)}}
 const skyGeo=new THREE.SphereGeometry(600,32,16),skyMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{top:{value:new THREE.Color(0x527b91)},bottom:{value:new THREE.Color(0xc4d0c2)},sunDir:{value:new THREE.Vector3(-.5,.65,.2)}},vertexShader:'varying vec3 vWorld;void main(){vec4 p=modelMatrix*vec4(position,1.0);vWorld=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',fragmentShader:'uniform vec3 top;uniform vec3 bottom;uniform vec3 sunDir;varying vec3 vWorld;void main(){vec3 d=normalize(vWorld-cameraPosition);float h=max(d.y,0.0);vec3 c=mix(bottom,top,pow(h,.65));float s=pow(max(dot(d,normalize(sunDir)),0.0),180.0);c+=vec3(1.0,.72,.43)*s*.8;gl_FragColor=vec4(c,1.0);}'});const sky=new THREE.Mesh(skyGeo,skyMat);scene.add(sky);
@@ -138,7 +138,7 @@ const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,.38,10),mat(0x1
 const grip=new THREE.Mesh(new THREE.BoxGeometry(.105,.24,.14),mat(0x514536));grip.position.set(0,-.18,.02);grip.rotation.x=-.18;weapon.add(grip);
 const sight=new THREE.Mesh(new THREE.BoxGeometry(.035,.07,.045),mat(0x11191c));sight.position.set(0,.16,-.1);weapon.add(sight);
 weapon.traverse(o=>{if(o.isMesh){o.castShadow=true;o.material.side=THREE.DoubleSide}});
-const wildlife=[],interactables=[],npcs=[];\nlet lastGunshot=0;
+const wildlife=[],interactables=[],npcs=[];\nconst persistentNPCs=new Map();let persistentWorldState=null;\nlet lastGunshot=0;
 const animalMats={fur:mat(0x9b7650),furLight:mat(0xc6a77c),dark:mat(0x382e27),white:mat(0xe8e1cf),beak:mat(0xd49b4c),feather:mat(0x394b4a)};
 const sphere=new THREE.SphereGeometry(1,12,9);
 function makeAnimal(group,x,z,type,seed,cx,cz){
@@ -158,7 +158,7 @@ const pantsMats=[mat(0x333b42),mat(0x5a5144),mat(0x3c4b3b),mat(0x77736b)];
 const hairMats=[mat(0x30251f),mat(0x5a3b2b),mat(0xaaa08a),mat(0x17191b)];
 const eyeMat=mat(0x171a19,.4),shoeMat=mat(0x292725,.85),mouthMat=mat(0x754b43);
 const capsule=(r,len,material)=>new THREE.Mesh(new THREE.CapsuleGeometry(r,len,4,8),material);
-function createHuman(group,x,z,cx,cz,index){
+function createHuman(group,x,z,cx,cz,index,resident=null){
  const seed=index+cx*17+cz*29,skin=skinMats[Math.floor(seeded(seed,1,2)*skinMats.length)],shirt=shirtMats[Math.floor(seeded(seed,2,3)*shirtMats.length)],pants=pantsMats[Math.floor(seeded(seed,3,4)*pantsMats.length)],hair=hairMats[Math.floor(seeded(seed,4,5)*hairMats.length)];
  const root=new THREE.Group();root.position.set(x-cx*chunkSize,heightAt(x,z),z-cz*chunkSize);group.add(root);
  const rig=new THREE.Group();root.add(rig);
@@ -210,11 +210,23 @@ function createHuman(group,x,z,cx,cz,index){
  const nameplate=new THREE.Mesh(new THREE.BoxGeometry(.09,.045,.015),mat(0xd5c18c,.4,{metalness:.3}));nameplate.position.set(-.13,1.25,.275);rig.add(nameplate);
  const names=['MATEO','VALENTINA','RODRIGO','CAMILA','TOMÁS','SOFÍA','MARTÍN','ISIDORA','BENJAMÍN','ANTONIA'];
  const jobs=['AGRICULTOR','MECÁNICA','VECINO','GUARDABOSQUES','COMERCIANTE'];
- const npc={root,rig,head,armPivots,legPivots,x,z,cx,cz,phase:seeded(seed,7,8)*6.28,name:names[Math.floor(seeded(seed,8,9)*names.length)],job:jobs[Math.floor(seeded(seed,9,10)*jobs.length)],state:'idle',timer:seeded(seed,10,11)*4,goalX:x,goalZ:z,alert:0,conversation:0,walk:0,homeX:x,homeZ:z,trust:0,fear:0,socialCooldown:seeded(seed,15,16)*8,lookTimer:2+seeded(seed,17,18)*4,lookX:x,lookZ:z,workX:x+(seeded(seed,19,20)-.5)*9,workZ:z+(seeded(seed,20,21)-.5)*9,dayMood:seeded(seed,22,23)};
+ const npc={root,rig,head,armPivots,legPivots,x,z,cx,cz,phase:seeded(seed,7,8)*6.28,name:resident?.name||names[Math.floor(seeded(seed,8,9)*names.length)],job:resident?.job||jobs[Math.floor(seeded(seed,9,10)*jobs.length)],state:'idle',timer:seeded(seed,10,11)*4,goalX:x,goalZ:z,alert:0,conversation:0,walk:0,homeX:resident?.homeX??x,homeZ:resident?.homeZ??z,trust:0,fear:0,socialCooldown:seeded(seed,15,16)*8,lookTimer:2+seeded(seed,17,18)*4,lookX:x,lookZ:z,workX:resident?.workX??x+(seeded(seed,19,20)-.5)*9,workZ:resident?.workZ??z+(seeded(seed,20,21)-.5)*9,dayMood:seeded(seed,22,23),persistent:!!resident,serverId:resident?.id||null,memories:resident?.memories||[],skills:resident?.skills||{},serverTargetX:x,serverTargetZ:z,serverActivity:resident?.activity||'Paseando'};
  root.userData.npc=npc;npcs.push(npc);return npc;
 }
+function applyPersistentWorld(state){
+ if(!state||!Array.isArray(state.npcs))return;persistentWorldState=state;window.__tikkWorldState=state;
+ state.npcs.forEach((resident,index)=>{
+  const cx=Math.floor(resident.x/chunkSize),cz=Math.floor(resident.z/chunkSize),group=chunkMap.get(cx+','+cz);if(!group)return;
+  let npc=persistentNPCs.get(resident.id);
+  if(!npc||!npc.root.parent){npc=createHuman(group,resident.x,resident.z,cx,cz,9000+index,resident);persistentNPCs.set(resident.id,npc)}
+  npc.name=resident.name;npc.job=resident.job;npc.memories=resident.memories||[];npc.skills=resident.skills||{};npc.homeX=resident.homeX??npc.homeX;npc.homeZ=resident.homeZ??npc.homeZ;npc.workX=resident.workX??npc.workX;npc.workZ=resident.workZ??npc.workZ;npc.serverTargetX=resident.x;npc.serverTargetZ=resident.z;npc.serverActivity=resident.activity||'Paseando';
+ });
+}
+window.addEventListener('tikk-world-state',event=>applyPersistentWorld(event.detail));
+window.__tikkApplyWorldState=applyPersistentWorld;
 function npcSay(npc){
  if(npc.fear>0)return 'No te acerques tanto. Todavía me acuerdo del último disparo.';
+ if(npc.persistent&&npc.memories?.length&&npc.trust>.25)return 'Me acuerdo de lo que hemos vivido. '+npc.memories[npc.memories.length-1];
  if(npc.trust>.55)return 'Me alegra verte de nuevo. Ya eres casi parte de este valle.';
  const lines={
  'AGRICULTOR':['La cosecha viene bien este año. Si no cambia el clima, tendremos una buena temporada.','Por el camino del este se llega al arroyo. Ten cuidado cuando llueve.','Los animales bajan al valle al amanecer. Es mejor observarlos de lejos.'],
@@ -248,6 +260,7 @@ for(const n of npcs){
  if(!n.root.parent)continue;
  const dist=Math.hypot(player.x-n.x,player.z-n.z);
  n.timer-=dt;n.socialCooldown-=dt;n.lookTimer-=dt;
+ if(n.persistent&&n.state!=='talk'){n.goalX=n.serverTargetX;n.goalZ=n.serverTargetZ;n.state=n.serverActivity==='Durmiendo'?'rest':n.serverActivity==='Trabajando'?'work':n.serverActivity==='Socializando'?'social':n.serverActivity==='Comiendo'?'idle':'walk';n.timer=1;}
  if(n.alert>0)n.alert=Math.max(0,n.alert-dt);
  if(n.fear>0)n.fear=Math.max(0,n.fear-dt);
  // Ambient attention: residents notice the player, wildlife and nearby neighbours.
