@@ -41,7 +41,7 @@ jobs:
         run: npm run build -- --base=./ --outDir=../leonida --emptyOutDir
         working-directory: aventura-demo/leonida-engine
       - name: Remove build-only dependencies from Pages artifact
-        run: rm -rf aventura-demo/leonida-engine/node_modules
+        run: rm -rf aventura-demo/leonida-engine/node_modules aventura-demo/leonida-engine/public/tikk-assets aventura-demo/assets/characters/models
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
