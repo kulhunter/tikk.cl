@@ -2,7 +2,7 @@ import {tickNPC} from "./npc-ai.js";
 const WORLD_KEY = "tikk-main-world";
 const DAY = 1440;
 const MINUTE_MS = 60_000;
-const MAX_CATCHUP_MINUTES = 10_080;
+const MAX_CATCHUP_MINUTES = 60;
 const NAMES = ["Amalia","Benjamín","Camila","Diego","Elena","Felipe","Gabriela","Hugo","Isidora","Joaquín","Karen","Lucas","Martina","Nicolás","Olivia","Pedro","Renata","Samuel","Trinidad","Vicente","Antonia","Bruno","Catalina","Tomás"];
 const JOBS = ["AGRICULTOR","CARPINTERO","COMERCIANTE","GUARDABOSQUES","MECÁNICA","COCINERO"];
 const SKILLS = {AGRICULTOR:"agriculture",CARPINTERO:"craft",COMERCIANTE:"trade",GUARDABOSQUES:"nature",MECÁNICA:"engineering",COCINERO:"cooking"};
