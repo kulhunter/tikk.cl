@@ -4,6 +4,12 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, 'leonida-engine');
+const packagePath = join(root, 'package.json');
+const packageJson = JSON.parse(readFileSync(packagePath, 'utf8'));
+packageJson.dependencies = packageJson.dependencies || {};
+packageJson.dependencies.fflate = '^0.8.2';
+writeFileSync(packagePath, JSON.stringify(packageJson, null, 2) + '\n');
+console.log('[tikk-visual] enabled fflate for CC0 PBR packages');
 const edits = [
   {
     path: 'src/ui/TitleScreen.ts',
@@ -90,13 +96,26 @@ copyFileSync(join(here, 'tikk-realistic-characters.ts'), join(root, 'src/tikk-re
 console.log('[tikk-visual] copied realistic character runtime');
 copyFileSync(join(here, 'tikk-world-state.ts'), join(root, 'src/tikk-world-state.ts'));
 console.log('[tikk-world] copied autonomous world state bridge');
+copyFileSync(join(here, 'tikk-cinematic-visuals.ts'), join(root, 'src/tikk-cinematic-visuals.ts'));
+console.log('[tikk-visual] copied CC0 cinematic PBR runtime');
 
 const mainPath = join(root, 'src/main.ts');
 let mainSource = readFileSync(mainPath, 'utf8');
+if (!mainSource.includes('void installTikkCinematicVisuals(game)')) {
+  const patched = mainSource.replace('  await game.start();', '  await game.start();\n  void installTikkCinematicVisuals(game);');
+  if (patched === mainSource) throw new Error('LEONIDA main.ts cinematic hook not found');
+  mainSource = patched;
+}
 if (!mainSource.includes("import { installTikkRealisticCharacters }")) {
   mainSource = mainSource.replace(
     "import { Game } from './core/Game';",
     "import { Game } from './core/Game';\nimport { installTikkRealisticCharacters } from './tikk-realistic-characters';\nimport { installTikkWorldState } from './tikk-world-state';",
+  );
+}
+if (!mainSource.includes("import { installTikkCinematicVisuals }")) {
+  mainSource = mainSource.replace(
+    "import { Game } from './core/Game';",
+    "import { Game } from './core/Game';\nimport { installTikkCinematicVisuals } from './tikk-cinematic-visuals';",
   );
 }
 if (!mainSource.includes('void installTikkRealisticCharacters(game)')) {
