@@ -27,10 +27,10 @@ test("guarda decisiones como recuerdos episódicos persistentes",()=>{
   const npc=resident({hunger:98});
   const state={minute:600,day:1,seed:42,npcs:[npc]};
   tickNPC(npc,0,state);
-  assert.equal(npc.goal,"eat");
+  assert.equal(npc.goal,"gather_food");
   assert.equal(npc.cognition.decisions,1);
   assert.equal(npc.memory.at(-1).kind,"decision");
-  assert.match(npc.lastDecision.reason,/hambre/);
+  assert.match(npc.lastDecision.reason,/alimentos/);
 });
 test("el trabajo mejora una habilidad y produce un plan explícito",()=>{
   const npc=resident({personality:"trabajador"});
@@ -78,7 +78,7 @@ test("la sed crítica puede interrumpir otros planes",()=>{
   const npc=resident({hunger:10,energy:80});
   npc.needs={food:10,thirst:98,rest:20,belonging:20,curiosity:20};
   const result=think(npc,10,0);
-  assert.equal(result.chosen.id,"drink");
+  assert.equal(result.chosen.id,"fetch_water");
 });
 
 import {ensureWorldLocations,perceiveWorld,worldActionOptions,resolveWorldAction} from "../src/npc-world.js";
