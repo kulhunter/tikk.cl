@@ -59,7 +59,7 @@ export function tickNPC(npc,index,state){
     const location=state.locations?.find(item=>item.id===chosen.locationId);
     if(location){tx=location.x;tz=location.z;if(distance(npc,location)<3.5&&minute-(npc.lastWorldActionMinute??-100)>=10){
       const result=resolveWorldAction(npc,state,chosen);
-      if(result){npc.lastWorldActionMinute=minute;remember(npc,{minute,day:state.day,kind:"world-action",importance:.72,text:result.memory});}
+      if(result){npc.lastWorldActionMinute=minute;remember(npc,{minute,day:state.day,kind:chosen.id.startsWith("deliver_project")?"community-project":"world-action",importance:.78,text:result.memory});}
     }}
   }else if(chosen.target==="social"){
     const friend=preferredSocialPartner(npc,others);tx=friend?friend.x:npc.homeX+(r-.5)*12;tz=friend?friend.z:npc.homeZ+(r-.5)*12;
