@@ -4,7 +4,7 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import type { AnimationClip, Vector3 } from 'three';
 import type { Game } from './core/Game';
 
-const MODEL_ROOT = new URL('../assets/characters/models/', window.location.href);
+const MODEL_ROOT = new URL('tikk-assets/', window.location.href);
 const CHARACTER_FILES = [
   { file: 'clothing_tshirt.glb', parts: 1 },
   { file: 'clothing_jeans.glb', parts: 1 },
