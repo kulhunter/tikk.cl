@@ -1,4 +1,5 @@
 import {initializeSociety,recordMemory,evolveNeeds,formRelationship,consolidateMemory,preferredSocialPartner} from "./npc-society.js";
+import {brainFeatures,neuralActionScores,learnFromOutcome,rememberBrainChoice} from "./npc-brain.js";
 import {ensureWorldLocations,perceiveWorld,worldActionOptions,resolveWorldAction} from "./npc-world.js";
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const SKILL_BY_JOB={AGRICULTOR:"agriculture",CARPINTERO:"craft",COMERCIANTE:"trade",GUARDABOSQUES:"nature",MECÁNICA:"engineering",COCINERO:"cooking"};
@@ -33,16 +34,16 @@ function scoreActions(npc,hour,nearby,state){
 }
 /** Deliberation compares motives, nearby affordances and the current plan. */
 export function think(npc,hour,nearby=0,state=null){
-  ensureMind(npc);const ranked=scoreActions(npc,hour,nearby,state),current=npc.cognition.plan;
+  ensureMind(npc);learnFromOutcome(npc);const features=brainFeatures(npc,hour,nearby,state);const neural=neuralActionScores(npc,features);const ranked=scoreActions(npc,hour,nearby,state);for(const action of ranked)action.score+=neural[action.id]||0;const current=npc.cognition.plan;
   const currentScore=ranked.find(a=>a.id===current?.goal)?.score??-Infinity,best=ranked[0];
   const chosen=current&&currentScore>=best.score-8?ranked.find(a=>a.id===current.goal):best;
-  return {chosen,ranked,reason:chosen.reason,alternatives:ranked.slice(0,3).map(a=>({goal:a.id,score:Math.round(a.score*100)/100}))};
+  return {chosen,ranked,features,reason:chosen.reason,alternatives:ranked.slice(0,3).map(a=>({goal:a.id,score:Math.round(a.score*100)/100}))};
 }
 function remember(npc,entry){recordMemory(npc,entry);}
 export function tickNPC(npc,index,state){
   ensureMind(npc);ensureWorldLocations(state);
   const minute=state.minute,hour=Math.floor((minute%1440)/60),others=state.npcs.filter(other=>other.id!==npc.id&&distance(npc,other)<24);
-  const decision=think(npc,hour,others.length,state),chosen=decision.chosen,old=npc.activity;
+  const decision=think(npc,hour,others.length,state),chosen=decision.chosen,old=npc.activity;rememberBrainChoice(npc,decision.features,chosen.id);
   npc.goal=chosen.id;npc.activity=chosen.activity;evolveNeeds(npc);
   const r=(((state.seed+minute*97+index*7919)*1664525+1013904223)>>>0)/4294967296;
   let tx=npc.x||0,tz=npc.z||0;

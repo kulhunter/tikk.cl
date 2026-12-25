@@ -32,3 +32,11 @@ El Worker está desplegado en Cloudflare y el cliente usa su URL por defecto. La
 - [ProceduralTerrains](https://github.com/ZyFou/ProceduralTerrains) — referencia MIT para terreno procedural avanzado; todavía no integrado.
 - [Worldloom](https://github.com/IotA-asce/worldloom) — referencia MIT para simulación social autónoma; no se integra como dependencia.
 \n## Sociedad autónoma y atribución\n\n- `world-server/src/npc-society.js` adapta en JavaScript conceptos de necesidades, memoria episódica/compacción y relaciones sociales inspirados por [Autonomous World](https://github.com/gddickinson/autonomous_world), cuyo código está bajo MIT. La implementación Tikk es nueva y se documenta en `THIRD_PARTY_NOTICES.md`.\n- `world-server/src/npc-ai.js` puntúa motivos competidores, conserva planes, explica decisiones y registra reflexiones. Es autonomía simulada determinista; no es conciencia ni un LLM.\n- El mapa global utiliza OpenFreeMap/OpenMapTiles y OpenStreetMap; ver `THIRD_PARTY_NOTICES.md` para atribuciones y licencias.\n
+## Cognición neuronal local sin tokens
+
+- Cada residente tiene una política neuronal compacta (10 entradas, 12 neuronas ocultas, 11 acciones).
+- La inferencia se ejecuta en JavaScript dentro del Worker y no llama a proveedores de modelos ni requiere API keys o tokens.
+- Aprende de resultados observables de sus acciones mediante actualización online de la capa de salida: necesidades satisfechas, energía, ánimo y progreso de habilidades.
+- Los parámetros y experiencias se guardan dentro del estado persistente del NPC en Durable Objects.
+- La red no genera lenguaje natural ni equivale a un LLM. La personalidad, memoria episódica, relaciones, planes y reglas del mundo aportan el contexto narrativo; la política neuronal adapta preferencias y decisiones.
+- El motor conserva una capa heurística de seguridad y necesidades, de modo que el NPC sigue funcionando incluso si el aprendizaje no está disponible.
