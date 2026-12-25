@@ -80,6 +80,8 @@ function setActorAnimation(actor: Actor, requested: string, speed: number): void
 }
 
 export async function installTikkRealisticCharacters(game: Game): Promise<void> {
+  (window as unknown as { __TIKK_REALISTIC_CHARACTERS_READY__?: boolean | 'loading' }).__TIKK_REALISTIC_CHARACTERS_READY__ = 'loading';
+  console.info('[tikk-characters] starting pinned MakeHuman CC0 asset load');
   const loader = new GLTFLoader();
   try {
     const base = await loadModel(loader, 'base_body_anim.glb');
@@ -163,7 +165,7 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
       requestAnimationFrame(update);
     };
 
-    (window as unknown as { __TIKK_REALISTIC_CHARACTERS_READY__?: boolean }).__TIKK_REALISTIC_CHARACTERS_READY__ = true;
+    (window as unknown as { __TIKK_REALISTIC_CHARACTERS_READY__?: boolean | 'loading' }).__TIKK_REALISTIC_CHARACTERS_READY__ = true;
     console.info('[tikk-characters] MakeHuman CC0 player + nearby skinned NPCs ready');
     requestAnimationFrame(update);
   } catch (error) {
