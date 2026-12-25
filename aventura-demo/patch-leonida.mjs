@@ -4,12 +4,6 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, 'leonida-engine');
-const packagePath = join(root, 'package.json');
-const packageJson = JSON.parse(readFileSync(packagePath, 'utf8'));
-packageJson.dependencies = packageJson.dependencies || {};
-packageJson.dependencies.fflate = '^0.8.2';
-writeFileSync(packagePath, JSON.stringify(packageJson, null, 2) + '\n');
-console.log('[tikk-visual] enabled fflate for CC0 PBR packages');
 const edits = [
   {
     path: 'src/ui/TitleScreen.ts',
