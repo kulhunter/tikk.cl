@@ -22,7 +22,7 @@ jobs:
           npm test
           npm run build
           npx playwright install --with-deps chromium
-          npm run smoke -- --seconds=5 --name=tikk-leonida
+          npm run smoke -- --seconds=5 --name=tikk-leonida --realistic=1
         working-directory: aventura-demo/leonida-engine
       - name: Check JavaScript syntax
         run: |
