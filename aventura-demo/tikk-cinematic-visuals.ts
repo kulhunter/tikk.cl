@@ -1,6 +1,5 @@
-import { Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2 } from 'three';
+import { Mesh, MeshStandardMaterial, NoColorSpace, PCFSoftShadowMap, RepeatWrapping, SRGBColorSpace, TextureLoader } from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { PMREMGenerator } from 'three';
 import type { Game } from './core/Game';
 
 const PACKS = {
@@ -14,7 +13,7 @@ const readyFlag = () => (window as unknown as { __TIKK_PBR_READY__?: boolean | '
 
 async function unpackMaps(id: keyof typeof PACKS): Promise<Maps> {
   const [{ unzipSync }, response] = await Promise.all([
-    import('https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js'),
+    import('fflate'),
     fetch(PACKS[id], { mode: 'cors', cache: 'force-cache' }),
   ]);
   if (!response.ok) throw new Error(id + ' PBR HTTP ' + response.status);
@@ -39,8 +38,8 @@ async function makeMaterial(loader: TextureLoader, id: keyof typeof PACKS, repea
     texture.needsUpdate = true;
   }
   map.colorSpace = SRGBColorSpace;
-  normalMap.colorSpace = SRGBColorSpace === 'srgb' ? 'none' as never : normalMap.colorSpace;
-  roughnessMap.colorSpace = 'none' as never;
+  normalMap.colorSpace = NoColorSpace;
+  roughnessMap.colorSpace = NoColorSpace;
   return new MeshStandardMaterial({ map, normalMap, roughnessMap, roughness, metalness: 0.02, vertexColors: true });
 }
 
@@ -67,7 +66,7 @@ export async function installTikkCinematicVisuals(game: Game): Promise<void> {
     });
     const renderer = game.renderer;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = 2;
+    renderer.shadowMap.type = PCFSoftShadowMap;
     renderer.toneMappingExposure = 1.12;
     renderer.outputColorSpace = SRGBColorSpace;
     const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
