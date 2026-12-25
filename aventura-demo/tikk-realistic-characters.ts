@@ -4,7 +4,7 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import type { AnimationClip, Vector3 } from 'three';
 import type { Game } from './core/Game';
 
-const ASSET_ROOT = 'https://cdn.jsdelivr.net/gh/kblood/CharacterCreator@e41b9b4368fe923ea2d83e4e635b898ce233d815/output/';
+const ASSET_ROOT = 'https://raw.githubusercontent.com/kblood/CharacterCreator/e41b9b4368fe923ea2d83e4e635b898ce233d815/output/';
 const CHARACTER_FILES = [
   'clothing_tshirt.glb',
   'clothing_jeans.glb',
@@ -37,7 +37,10 @@ type Actor = {
 };
 
 function loadModel(loader: GLTFLoader, file: string) {
-  return loader.loadAsync(ASSET_ROOT + file);
+  return Promise.race([
+    loader.loadAsync(ASSET_ROOT + file),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Timed out loading ' + file)), 30000)),
+  ]);
 }
 
 function attachRiggedPart(base: Group, part: Group): void {
