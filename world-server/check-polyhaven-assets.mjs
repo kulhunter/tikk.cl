@@ -18,7 +18,7 @@ for(const slug of assets){
   if(!gltfResponse.ok)throw new Error(slug+" glTF HTTP "+gltfResponse.status);
   const gltf=await gltfResponse.json();
   const refs=[...(gltf.buffers||[]),...(gltf.images||[])].map(item=>item.uri).filter(Boolean);
-  const missing=refs.filter(uri=>!/^https?:\\/\\//i.test(uri)&&!model.include[uri]);
+  const missing=refs.filter(uri=>!uri.startsWith("http://")&&!uri.startsWith("https://")&&!model.include[uri]);
   if(missing.length)throw new Error(slug+" missing dependency URLs: "+missing.join(", "));
   console.log(slug,model.size||"size unknown",model.url,"dependencies",refs.length);
 }
