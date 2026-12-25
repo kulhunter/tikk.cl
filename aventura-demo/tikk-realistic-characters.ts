@@ -81,7 +81,8 @@ function actorFromTemplate(template: Group, clips: AnimationClip[], parent: Grou
 }
 
 function setActorAnimation(actor: Actor, requested: string, speed: number): void {
-  const key = actor.actions.has(requested) ? requested : actor.actions.has('idle') ? 'idle' : '';
+  const preferred = requested === 'idle' && actor.actions.has('idle_breathe') ? 'idle_breathe' : requested;
+  const key = actor.actions.has(preferred) ? preferred : actor.actions.has('idle') ? 'idle' : '';
   if (!key) return;
   if (actor.current !== key) {
     const next = actor.actions.get(key);
