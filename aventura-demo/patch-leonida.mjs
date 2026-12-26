@@ -26,6 +26,19 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/audio/index.ts',
+    replacements: [
+      ["    this.ambient.update(dt);", "    // DAN starts without a continuous synthetic sound bed.\n    if (this.game.params.get('ambient') === 'on') this.ambient.update(dt);"],
+    ],
+  },
+  {
+    path: 'src/systems/vehicles/VehicleAudio.ts',
+    replacements: [
+      ["    const audio = this.game.audio;", "    const audio = this.game.audio;\n    const player = this.game.systems.has('player') ? this.game.player.entity : null;"],
+      ["      const engine = this.sync('engine', v, running && d2 < RANGE2.engine);", "      // Keep the car Dan drives, not a stack of synthesized traffic engines.\n      const playerDriving = player !== null && v.driverEntity === player;\n      const engine = this.sync('engine', v, running && playerDriving && d2 < RANGE2.engine);"],
+    ],
+  },
+  {
     path: 'src/core/Input.ts',
     replacements: [
       ["    if (this.pointerLocked) return;", "    if (this.pointerLocked || typeof this.canvas.requestPointerLock !== 'function' || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
