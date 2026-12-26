@@ -161,6 +161,51 @@ const chunkSize=96,chunkMap=new Map(),worldGroup=new THREE.Group();scene.add(wor
 const treeGeo=new THREE.CylinderGeometry(.12,.24,2.8,9);const crownGeo=new THREE.ConeGeometry(1.25,3.4,9);const roundGeo=new THREE.IcosahedronGeometry(1,2);const rockGeo=new THREE.DodecahedronGeometry(1,0);
 const dummy=new THREE.Object3D();
 function addMesh(group,geo,material,x,y,z,sx=1,sy=1,sz=1,rot=0){const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.y=rot;m.castShadow=true;m.receiveShadow=true;group.add(m);return m}
+function addTownStreetDetails(group,cx,cz,roadSegments,roadWidth){
+ const sidewalkMat=new THREE.MeshStandardMaterial({color:0xaaa79c,roughness:.94});
+ const curbMat=new THREE.MeshStandardMaterial({color:0xd0cbbd,roughness:.88});
+ const paintMat=new THREE.MeshStandardMaterial({color:0xe8e4d8,roughness:.8});
+ const poleMat=new THREE.MeshStandardMaterial({color:0x303a3d,metalness:.72,roughness:.38});
+ const lampMat=new THREE.MeshStandardMaterial({color:0xffe5ad,emissive:0xffc66c,emissiveIntensity:2.2,roughness:.28});
+ const urbanRoadWidth=roadWidth;
+ // Continuous sidewalks and raised kerbs follow the exact same road spline as the asphalt.
+ for(const side of [-1,1]){
+  const positions=[],indices=[],curbPositions=[],curbIndices=[];
+  for(let i=0;i<=roadSegments;i++){
+   const x=i/roadSegments*chunkSize,wx=cx*chunkSize+x;
+   const center=chunkSize*(.5+.16*Math.sin(wx*.0031+cz*.71)+.055*Math.sin(wx*.0087+cz*1.9));
+   const inner=center+side*(urbanRoadWidth*.5+.16),outer=center+side*(urbanRoadWidth*.5+2.65);
+   const y=heightAt(wx,cz*chunkSize+center);
+   positions.push(x,y+.12,inner,x,y+.12,outer);
+   const curbInner=center+side*(urbanRoadWidth*.5),curbOuter=center+side*(urbanRoadWidth*.5+.18);
+   curbPositions.push(x,y+.12,curbInner,x,y+.34,curbInner,x,y+.12,curbOuter,x,y+.34,curbOuter);
+   if(i<roadSegments){const a=i*2,b=a+1,c=a+2,d=a+3;indices.push(a,c,b,b,c,d);const q=i*4;curbIndices.push(q,q+4,q+1,q+1,q+4,q+5,q+2,q+3,q+6,q+3,q+7,q+6)}
+  }
+  const sidewalkGeo=new THREE.BufferGeometry();sidewalkGeo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));sidewalkGeo.setIndex(indices);sidewalkGeo.computeVertexNormals();
+  const sidewalk=new THREE.Mesh(sidewalkGeo,sidewalkMat);sidewalk.receiveShadow=true;sidewalk.userData.chunkOwnedGeometry=true;group.add(sidewalk);
+  const curbGeo=new THREE.BufferGeometry();curbGeo.setAttribute('position',new THREE.Float32BufferAttribute(curbPositions,3));curbGeo.setIndex(curbIndices);curbGeo.computeVertexNormals();
+  const curb=new THREE.Mesh(curbGeo,curbMat);curb.castShadow=true;curb.receiveShadow=true;curb.userData.chunkOwnedGeometry=true;group.add(curb);
+ }
+ // Lane dashes, a marked pedestrian crossing and paired streetlights make the settlement read as a town.
+ const centerX=chunkSize*.5,worldX=cx*chunkSize+centerX;
+ const centerZ=chunkSize*(.5+.16*Math.sin(worldX*.0031+cz*.71)+.055*Math.sin(worldX*.0087+cz*1.9));
+ for(let x=8;x<chunkSize;x+=13){
+  const wx=cx*chunkSize+x,z=chunkSize*(.5+.16*Math.sin(wx*.0031+cz*.71)+.055*Math.sin(wx*.0087+cz*1.9));
+  const dash=addMesh(group,new THREE.BoxGeometry(5,.025,.13),paintMat,x,heightAt(wx,cz*chunkSize+z)+.105,z);dash.userData.chunkOwnedGeometry=true;
+ }
+ for(let stripe=0;stripe<7;stripe++){
+  const x=centerX-2.7+stripe*.9,wx=cx*chunkSize+x,z=chunkZRoad(wx,cz);
+  const mark=addMesh(group,new THREE.BoxGeometry(.48,.035,urbanRoadWidth-1.0),paintMat,x,heightAt(wx,cz*chunkSize+z)+.115,z);mark.userData.chunkOwnedGeometry=true;
+ }
+ for(const x of [18,70])for(const side of [-1,1]){
+  const wx=cx*chunkSize+x,z=chunkZRoad(wx,cz)+side*(urbanRoadWidth*.5+2.25),y=heightAt(wx,cz*chunkSize+z);
+  const pole=addMesh(group,new THREE.CylinderGeometry(.075,.12,6.2,8),poleMat,x,y+3.1,z);
+  const arm=addMesh(group,new THREE.BoxGeometry(1.35,.09,.09),poleMat,x-side*.58,y+6.05,z);
+  const bulb=addMesh(group,new THREE.SphereGeometry(.19,10,8),lampMat,x-side*1.12,y+5.92,z);
+  const glow=new THREE.PointLight(0xffd69a,.75,15,2);glow.position.set(x-side*1.12,y+5.7,z);group.add(glow);
+ }
+}
+function chunkZRoad(worldX,cz){return chunkSize*(.5+.16*Math.sin(worldX*.0031+cz*.71)+.055*Math.sin(worldX*.0087+cz*1.9))}
 function makeChunk(cx,cz){
  const key=cx+','+cz;if(chunkMap.has(key))return;
  const group=new THREE.Group();group.position.set(cx*chunkSize,0,cz*chunkSize);worldGroup.add(group);
@@ -180,7 +225,7 @@ function makeChunk(cx,cz){
  addInstances(treeGeo,mats.bark,trunks);addInstances(crownGeo,mats.leaf,canopiesA);addInstances(crownGeo,mats.leaf2,canopiesB);addInstances(roundGeo,mats.leaf,leafClusters);addInstances(rockGeo,mats.rock,rocks);addInstances(grassGeo,mats.grass2,grassTufts);addLibraryTreeSet(group,libraryTreeSpots);
  // Terrain-following road ribbon: the centerline is a continuous function of world X,
  // so adjacent chunks meet without visible road jumps.
- const roadSegments=32,roadWidth=5.2,roadVertices=[],roadUvs=[],roadIndices=[];
+ const isTownChunk=biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO';const roadSegments=32,roadWidth=isTownChunk?9.4:5.2,roadVertices=[],roadUvs=[],roadIndices=[];
  for(let ri=0;ri<=roadSegments;ri++){
   const lx=ri/roadSegments*chunkSize,wx=cx*chunkSize+lx;
   const center=chunkSize*(.5+.16*Math.sin(wx*.0031+cz*.71)+.055*Math.sin(wx*.0087+cz*1.9));
@@ -195,6 +240,7 @@ function makeChunk(cx,cz){
  roadGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(roadUvs,2));
  roadGeometry.setIndex(roadIndices);roadGeometry.computeVertexNormals();
  const road=new THREE.Mesh(roadGeometry,mats.road);road.receiveShadow=true;road.userData.chunkOwnedGeometry=true;group.add(road);
+ if(isTownChunk)addTownStreetDetails(group,cx,cz,roadSegments,roadWidth);
  // Modern CC0 town landmarks: authored high-detail buildings with pinned versions and LODs.
  if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,94)>=.64){
   const variant=seeded(cx,cz,96),bx=22+seeded(cx,cz,97)*48,bz=22+seeded(cx,cz,98)*48;
