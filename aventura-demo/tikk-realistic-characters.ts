@@ -12,7 +12,7 @@ const CHARACTER_FILES = [
   { file: 'hair_short02.glb', parts: 2 },
 ] as const;
 const PLAYER_HEIGHT = 1.78;
-const MAX_REALISTIC_PEDS = 10;
+const MAX_REALISTIC_PEDS = window.matchMedia('(pointer: coarse)').matches ? 10 : 24;
 const NPC_RADIUS = 62;
 
 type PedLike = {
@@ -25,6 +25,7 @@ type PedLike = {
   vehicle: unknown;
   ragdolled: boolean;
   pose?: { speed01?: number };
+  object3d?: { userData?: { tikkResidentId?: string } } | null;
   tikkSkinned?: boolean;
 };
 
@@ -147,9 +148,9 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
       const nearby = (peds?.all ?? []) as unknown as readonly PedLike[];
       const selected = nearby
         .filter((ped) => ped.active && ped.isAlive && !ped.vehicle && !ped.ragdolled)
-        .map((ped) => ({ ped, d2: ped.position.distanceToSquared(playerPos) }))
+        .map((ped) => ({ ped, d2: ped.position.distanceToSquared(playerPos), resident: Boolean(ped.object3d?.userData?.tikkResidentId) }))
         .filter((item) => item.d2 <= NPC_RADIUS * NPC_RADIUS)
-        .sort((a, b) => a.d2 - b.d2)
+        .sort((a, b) => Number(b.resident) - Number(a.resident) || a.d2 - b.d2)
         .slice(0, MAX_REALISTIC_PEDS);
 
       const wanted = new Set(selected.map((item) => item.ped.id));
