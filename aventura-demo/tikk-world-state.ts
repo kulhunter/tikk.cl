@@ -147,6 +147,18 @@ function syncResidents(game:Game,state:WorldState):void {
   }
  }
 }
+function residentFallbackSpeech(resident:Resident):string {
+ const action=resident.llmDecision?.action||resident.goal||'';
+ const job=resident.job||'mi oficio';
+ if(action==='work')return 'Estoy trabajando en '+job+'. ¿Cómo va tu día?';
+ if(action==='socialize')return 'Me vendría bien conversar un rato. ¿Cómo estás?';
+ if(action==='explore')return 'Estoy recorriendo el barrio. ¿Conoces algún lugar interesante?';
+ if(action==='rest')return 'Estoy descansando un poco para recuperar fuerzas.';
+ if(action==='maintain')return 'Estoy poniendo en orden mis cosas. ¿Cómo va todo?';
+ if(action==='gather_wood')return 'Estoy reuniendo materiales para mi trabajo.';
+ if(action==='collect_tools')return 'Estoy buscando herramientas para terminar una tarea.';
+ return 'Sigo con mis tareas de hoy. ¿Cómo estás?';
+}
 function updateInteraction(game:Game):void {
  if(!game.systems.has('player')||!game.systems.has('peds')||!game.systems.has('ui'))return;
  const ui=game.ui;if(!ui)return;
@@ -171,7 +183,7 @@ function updateInteraction(game:Game):void {
   talkHeld=true;
   const resident=nearest.resident,minute=activeState?.minute||0;
   const fresh=resident.llmDialogue?.expiresAtMinute!==undefined&&resident.llmDialogue.expiresAtMinute>=minute;
-  const rawLine=resident.llmDialogue?.text||'';const safeLine=!/mi mente local|\b(?:IA|inteligencia artificial|modelo|prompt|candidato|decisi[oó]n|razonamiento)\b/i.test(rawLine);const line=fresh&&rawLine&&safeLine?rawLine:resident.llmDecision?.reason||resident.lastDecision?.reason||'Sigo con mis tareas de hoy. ¿Cómo estás?';
+  const rawLine=resident.llmDialogue?.text||'';const safeLine=!/mi mente local|\b(?:IA|inteligencia artificial|modelo|prompt|candidato|decisi[oó]n|razonamiento)\b/i.test(rawLine);const line=fresh&&rawLine&&safeLine?rawLine:residentFallbackSpeech(resident);
   void ui.dialogue.show([{speaker:resident.name,text:line,seconds:5}]);
  }
 }
