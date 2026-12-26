@@ -760,6 +760,10 @@ for(const n of npcs){
      dx+=ax*2.4;dz+=az*2.4;len=Math.hypot(dx,dz)||1;
      const v=n.state==='flee'?4.8:n.state==='approach'?1.05:n.state==='social'?.52:n.state==='work'?.68:.82;
      n.x+=dx/len*v*dt;n.z+=dz/len*v*dt;n.walk+=dt*v;
+     const nextCx=Math.floor(n.x/chunkSize),nextCz=Math.floor(n.z/chunkSize),nextGroup=chunkMap.get(nextCx+','+nextCz);
+     if(nextGroup&&(nextCx!==n.cx||nextCz!==n.cz)){
+      n.root.parent?.remove(n.root);nextGroup.add(n.root);n.cx=nextCx;n.cz=nextCz;n.root.position.y=heightAt(n.x,n.z);
+     }
      n.root.position.x=n.x-n.cx*chunkSize;n.root.position.z=n.z-n.cz*chunkSize;
      n.root.rotation.y=Math.atan2(dx,dz);
    }
