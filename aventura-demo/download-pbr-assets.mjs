@@ -11,9 +11,23 @@ const packs = [
   ['ground', 'https://ambientcg.com/get?file=Ground037_1K-JPG.zip'],
 ];
 const manifest = [];
+async function fetchWithRetry(url,label){
+  let lastError;
+  for(let attempt=1;attempt<=6;attempt++){
+    try{
+      const response=await fetch(url,{redirect:'follow',signal:AbortSignal.timeout(90000)});
+      if(!response.ok)throw new Error(label+': HTTP '+response.status);
+      return response;
+    }catch(error){
+      lastError=error;
+      console.warn('[PBR] '+label+' attempt '+attempt+'/6 failed: '+error.message);
+      if(attempt<6)await new Promise(resolve=>setTimeout(resolve,Math.min(30000,2500*2**(attempt-1))));
+    }
+  }
+  throw new Error(label+': all retries failed: '+lastError?.message);
+}
 for (const [id, url] of packs) {
-  const response = await fetch(url, { redirect: 'follow' });
-  if (!response.ok) throw new Error(id + ': download failed with HTTP ' + response.status);
+  const response = await fetchWithRetry(url,id);
   const zipPath = join('/tmp', 'tikk-' + id + '.zip');
   writeFileSync(zipPath, Buffer.from(await response.arrayBuffer()));
   const files = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
@@ -30,8 +44,7 @@ for (const [id, url] of packs) {
   console.log('[PBR] installed ' + id + ' maps from ambientCG');
 }
 const hdriUrl = 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/urban_street_01_1k.hdr';
-const hdriResponse = await fetch(hdriUrl, { redirect: 'follow' });
-if (!hdriResponse.ok) throw new Error('Poly Haven HDRI download failed with HTTP ' + hdriResponse.status);
+const hdriResponse = await fetchWithRetry(hdriUrl,'Poly Haven HDRI');
 writeFileSync(join(output, 'urban_street_01_1k.hdr'), Buffer.from(await hdriResponse.arrayBuffer()));
 manifest.push({ id: 'urban_street_01', source: hdriUrl, license: 'CC0-1.0', maps: ['urban_street_01_1k.hdr'] });
 writeFileSync(join(output, 'manifest.json'), JSON.stringify({ license: 'CC0-1.0', source: 'ambientCG', assets: manifest }, null, 2) + '\n');
