@@ -20,7 +20,7 @@ concurrency:
 jobs:
   simulate:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Checkout world state
         uses: actions/checkout@v4
@@ -30,16 +30,29 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Advance the world without players
-        run: node world-server/scripts/github-world-tick.mjs
-      - name: Persist NPC memories and world state
+      - name: Advance world and persist without overwriting concurrent changes
+        shell: bash
         run: |
+          set -euo pipefail
           git config user.name "dan-world-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add world-server/state/world.json
-          if git diff --cached --quiet; then
-            echo "No world-state changes to commit."
-          else
+          for attempt in 1 2 3 4 5; do
+            echo "Simulation attempt $attempt"
+            git fetch origin main
+            git reset --hard origin/main
+            node world-server/scripts/github-world-tick.mjs
+            git add world-server/state/world.json
+            if git diff --cached --quiet; then
+              echo "World state is already current."
+              exit 0
+            fi
             git commit -m "chore(world): advance autonomous simulation"
-            git push
-          fi
+            if git push origin HEAD:main; then
+              echo "Autonomous world state persisted."
+              exit 0
+            fi
+            echo "Concurrent repository update detected; reloading latest state before retry."
+            sleep $((attempt * 2))
+          done
+          echo "Could not persist world state after five safe retries."
+          exit 1
