@@ -9,6 +9,35 @@ const NAMES = ["Amalia","Benjamín","Camila","Diego","Elena","Felipe","Gabriela"
 const JOBS = ["AGRICULTOR","CARPINTERO","COMERCIANTE","GUARDABOSQUES","MECÁNICA","COCINERO"];
 const SKILLS = {AGRICULTOR:"agriculture",CARPINTERO:"craft",COMERCIANTE:"trade",GUARDABOSQUES:"nature",MECÁNICA:"engineering",COCINERO:"cooking"};
 const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+
+export function ensureHouseholds(state){
+  if(!Array.isArray(state.households)||!state.households.length){
+    const residents=state.npcs||[],groups=[];
+    for(let i=0;i<residents.length;i+=3){
+      const members=residents.slice(i,i+3);if(!members.length)continue;
+      const homeX=members.reduce((sum,n)=>sum+(n.homeX??n.x??0),0)/members.length;
+      const homeZ=members.reduce((sum,n)=>sum+(n.homeZ??n.z??0),0)/members.length;
+      const household={id:"household-"+String(groups.length+1).padStart(2,"0"),members:members.map(n=>n.id),homeX,homeZ,createdDay:state.day||1};
+      groups.push(household);
+      members.forEach((npc,index)=>{
+        npc.householdId=household.id;
+        npc.familyMembers=members.filter(other=>other.id!==npc.id).map(other=>other.id);
+        npc.homeX=homeX+(index-(members.length-1)/2)*1.8;
+        npc.homeZ=homeZ+(index%2?1.1:-1.1);
+        npc.relationships=npc.relationships||{};
+        npc.relationshipDetails=npc.relationshipDetails||{};
+        for(const other of members){
+          if(other.id===npc.id)continue;
+          npc.relationships[other.id]=Math.max(npc.relationships[other.id]??0,.46);
+          npc.relationshipDetails[other.id]={trust:npc.relationships[other.id],interactions:Math.max(1,npc.relationshipDetails[other.id]?.interactions||0),lastInteraction:state.minute||0,kind:"family",stage:"familia"};
+        }
+      });
+    }
+    state.households=groups;
+  }
+  return state.households;
+}
+
 function random(seed){let t=seed|0;t=Math.imul(t^(t>>>16),0x45d9f3b);t=Math.imul(t^(t>>>16),0x45d9f3b);t^=t>>>16;return (t>>>0)/4294967295;}
 function createWorld(now){
   const npcs=NAMES.map((name,i)=>{
@@ -20,6 +49,7 @@ function createWorld(now){
   });
   const world={schema:1,world:"valle-tikk",seed:240612,minute:7*60,updatedAt:now,day:1,npcs,events:[{minute:420,day:1,text:"Los primeros habitantes comienzan su jornada en el valle."}],stats:{ticks:0,simulatedMinutes:0},version:1};
   ensureWorldLocations(world);
+  ensureHouseholds(world);
   return world;
 }
 function addEvent(state,text){
@@ -54,6 +84,7 @@ function stepMinute(state){
   state.stats.ticks++;state.stats.simulatedMinutes++;
 }
 function advance(state,now){
+  ensureHouseholds(state);
   const elapsed=Math.max(0,Math.floor((now-state.updatedAt)/MINUTE_MS));
   if(!elapsed)return state;
   const steps=Math.min(elapsed,MAX_CATCHUP_MINUTES);
