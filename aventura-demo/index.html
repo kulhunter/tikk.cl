@@ -111,6 +111,50 @@ const libraryModelCache=new Map();
 async function loadLibraryModel(pack,name){if(!gltfLoader)throw new Error('GLTFLoader no disponible');const key=pack+'/'+name;if(!libraryModelCache.has(key)){libraryModelCache.set(key,(async()=>{const library=await assetLibraryPromise;if(!library)throw new Error('Catálogo 3D no disponible');const entry=library.assets.find(a=>a.pack===pack&&a.name===name);if(!entry)throw new Error('Modelo no encontrado: '+key);const gltf=await gltfLoader.loadAsync(library.cdn+entry.path);gltf.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){o.material.side=THREE.FrontSide}}});return gltf.scene})())}return (await libraryModelCache.get(key)).clone(true)}
 function addLibraryTreeSet(group,spots){if(!spots.length||!gltfLoader)return;const names=['plane-tree','scots-pine','rowan','aspen','olive-tree','apple-tree'];Promise.all(names.map(name=>loadTevyModel(name))).then(models=>{if(!group.parent)return;group.children.filter(o=>o.userData.quaterniusFallbackFoliage).forEach(o=>group.remove(o));spots.forEach(p=>{const seed=String(p.variant||'tree').split('').reduce((a,c)=>a+c.charCodeAt(0),0),index=seed%models.length,model=cloneSkinned(models[index]),bounds=new THREE.Box3().setFromObject(model),h=Math.max(.01,bounds.max.y-bounds.min.y),treeHeights=[16,17,8,12,6,5],scale=treeHeights[index]*p.scale/h;model.scale.setScalar(scale);model.position.set(p.x,p.y-bounds.min.y*scale,p.z);model.rotation.y=p.rot;model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});group.add(model)})}).catch(e=>console.warn('Se mantiene la vegetación de respaldo:',e))}
 function addLibraryHouse(group,fallback,x,y,z,index){if(!gltfLoader)return;const choices=[['red-cottage','v2'],['village-house','v2'],['adobe-house','v1'],['timber-frame-house','v1']],choice=choices[Math.abs(index+Math.round(x*3+z*5))%choices.length];loadTevyModel(choice[0],choice[1]).then(model=>{if(!group.parent)return;const bounds=new THREE.Box3().setFromObject(model),footprint=Math.max(bounds.max.x-bounds.min.x,bounds.max.z-bounds.min.z),scale=9.4/Math.max(.01,footprint);model.scale.setScalar(scale);model.position.set(x,y-bounds.min.y*scale,z);model.rotation.y=index*Math.PI*.5;model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});fallback.visible=false;group.add(model)}).catch(e=>console.warn('Se mantiene la casa de respaldo:',e))}
+// A fallback house should still read as an inhabited building, not a pair of primitives:
+// layered roof planes, real window reveals, mullions, sills, a framed entrance and a porch.
+function buildDetailedFallbackHouse(group,x,y,z,index){
+ const wall=index%2?mats.wall2:mats.wall,trim=new THREE.MeshStandardMaterial({color:0xe4d9c3,roughness:.82}),frame=new THREE.MeshStandardMaterial({color:0x51483c,roughness:.76}),glass=new THREE.MeshStandardMaterial({color:0x78969b,metalness:.08,roughness:.24,emissive:0x172c31,emissiveIntensity:.18}),roof=new THREE.MeshStandardMaterial({color:index%2?0x4c4942:0x66584a,roughness:.94});
+ const box=(w,h,d,material,px,py,pz,rz=0)=>{const mesh=addMesh(group,new THREE.BoxGeometry(w,h,d),material,px,py,pz);mesh.rotation.z=rz;return mesh};
+ // Raised plinth and main masonry volume.
+ box(9.2,.38,8.1,mats.rock,x,y+.2,z);
+ box(8.8,4.8,7.8,wall,x,y+2.75,z);
+ // Two sloped roof planes meet at a ridge; fascia and chimney add a readable silhouette.
+ box(5.05,.24,8.35,roof,x-2.15,y+5.25,z,.48);
+ box(5.05,.24,8.35,roof,x+2.15,y+5.25,z,-.48);
+ box(8.9,.2,.18,trim,x,y+4.95,z+3.94);
+ box(.85,2.2,.8,roof,x+2.85,y+6.15,z-1.9);
+ box(1.05,.16,1,trim,x+2.85,y+7.3,z-1.9);
+ // Front door, surround, transom and porch.
+ box(1.5,2.35,.16,trim,x,y+1.55,z+3.98);
+ box(1.12,2.02,.12,frame,x,y+1.45,z+4.08);
+ box(.12,.12,.08,mats.roof,x+.38,y+1.4,z+4.17);
+ box(2.25,.18,1.45,trim,x,y+.28,z+4.55);
+ for(const px of [-.9,.9])box(.14,2.45,.14,trim,x+px,y+1.45,z+4.55);
+ box(2.35,.16,1.55,roof,x,y+2.78,z+4.55);
+ // Three front windows with deep surrounds, divided glazing and projecting sills.
+ for(const px of [-3.05,0,3.05]){
+  if(Math.abs(px)<.1)continue;
+  box(1.55,1.8,.16,trim,x+px,y+2.9,z+3.98);
+  box(1.25,1.48,.1,glass,x+px,y+2.9,z+4.08);
+  box(.09,1.52,.08,frame,x+px,y+2.9,z+4.15);
+  box(1.3,.09,.08,frame,x+px,y+2.9,z+4.15);
+  box(1.75,.16,.34,trim,x+px,y+1.98,z+4.1);
+  for(const side of [-1,1])box(.16,1.9,.12,frame,x+px+side*.83,y+2.9,z+4.05);
+ }
+ // Side windows and rainwater downpipes.
+ for(const pz of [-2.35,2.25]){
+  box(.14,1.65,1.55,trim,x+4.48,y+2.9,z+pz);
+  box(.1,1.35,1.25,glass,x+4.56,y+2.9,z+pz);
+  box(.08,1.4,.08,frame,x+4.62,y+2.9,z+pz);
+  box(.08,.08,1.3,frame,x+4.62,y+2.9,z+pz);
+ }
+ box(.12,4.8,.12,frame,x-4.48,y+2.75,z+3.45);
+ // Eaves, corner boards and a small house number plate.
+ for(const px of [-4.35,4.35])box(.16,4.9,.18,trim,x+px,y+2.65,z+3.95);
+ box(.62,.42,.08,frame,x-1.45,y+2.25,z+4.1);
+ box(.42,.08,.04,trim,x-1.45,y+2.25,z+4.16);
+}
 function addLibraryProp(group,pack,name,x,z,scale=1,rotation=0,cx=0,cz=0){if(!gltfLoader)return;loadLibraryModel(pack,name).then(model=>{if(!group.parent)return;const bounds=new THREE.Box3().setFromObject(model),h=Math.max(.01,bounds.max.y-bounds.min.y);model.scale.setScalar(scale);model.position.set(x-cx*chunkSize,heightAt(x,z)-bounds.min.y*scale,z-cz*chunkSize);model.rotation.y=rotation;model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});group.add(model)}).catch(e=>console.warn('Elemento de entorno no disponible:',name,e))}
 function addTevyBuilding(group,cx,cz,x,z,name,version,targetWidth,rotation=0){loadTevyModel(name,version,touchDevice?'lod2':'lod0').then(model=>{if(!group.parent)return;const bounds=new THREE.Box3().setFromObject(model),width=Math.max(.01,bounds.max.x-bounds.min.x,bounds.max.z-bounds.min.z),scale=targetWidth/width;model.scale.setScalar(scale);model.position.set(x-cx*chunkSize,heightAt(cx*chunkSize+x,cz*chunkSize+z)-bounds.min.y*scale,z-cz*chunkSize);model.rotation.y=rotation;model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});model.userData.tikkHeroBuilding=true;group.add(model)}).catch(e=>console.warn('Edificio CC0 de alta geometría no disponible:',name,e))}
 function addParkedVehicle(group,cx,cz,x,z,i){loadVehicle(i%2?'hatchback':'estate-car').then(m=>{if(!group.parent)return;m.position.set(x,heightAt(cx*chunkSize+x,cz*chunkSize+z),z);m.rotation.y=(i%4)*Math.PI/2;m.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});group.add(m)}).catch(e=>console.warn('Vehículo no disponible',e))}
@@ -249,8 +293,15 @@ function makeChunk(cx,cz){
   const width=building==='office-tower'?38:building==='fire-station'?29:building==='concrete-frame-build'?27:28;
   addTevyBuilding(group,cx,cz,bx,bz,building,version,width,seeded(cx,cz,99)*Math.PI*2);
  }
- // Small homesteads appear in settlement regions.
- if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,42)>.3&&seeded(cx,cz,94)<.64){for(let j=0;j<2;j++){const x=18+seeded(cx+j,cz,51)*56,z=18+seeded(cx,cz+j,52)*56,y=heightAt(cx*chunkSize+x,cz*chunkSize+z),wall=j?mats.wall2:mats.wall,fallback=new THREE.Group();group.add(fallback);addMesh(fallback,new THREE.BoxGeometry(8.4,4.5,7.4),wall,x,y+2.25,z);addMesh(fallback,new THREE.ConeGeometry(6.35,3.35,4),mats.roof,x,y+5.85,z,1,1,1,Math.PI/4);addMesh(fallback,new THREE.BoxGeometry(1.12,1.95,.2),mats.bark,x,y+1.02,z+3.78);addMesh(fallback,new THREE.BoxGeometry(1.22,1.9,.12),mats.glass,x+2.15,y+2.25,z+3.78);addMesh(fallback,new THREE.BoxGeometry(1.22,1.9,.12),mats.glass,x-2.15,y+2.25,z+3.78);for(const wx of [-2.15,2.15]){addMesh(fallback,new THREE.BoxGeometry(1.42,.09,.18),mats.wall,x+wx,y+3.25,z+3.88);addMesh(fallback,new THREE.BoxGeometry(.09,1.95,.18),mats.wall,x+wx,y+2.25,z+3.88)}addMesh(fallback,new THREE.BoxGeometry(8.7,.28,7.7),mats.rock,x,y+.16,z);addMesh(fallback,new THREE.BoxGeometry(.8,2.2,.8),mats.roof,x+2.7,y+6.5,z-1.9);addMesh(fallback,new THREE.BoxGeometry(1.1,.16,1.1),mats.rock,x+2.7,y+7.65,z-1.9);addLibraryHouse(group,fallback,x,y,z,j);}}
+ // Populate a settlement as a street of homes rather than two isolated huts.
+ if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,42)>.3&&seeded(cx,cz,94)<.64){
+  const homes=touchDevice?2:3;
+  for(let j=0;j<homes;j++){
+   const x=12+seeded(cx+j*3,cz,51)*(chunkSize-24),z=12+seeded(cx,cz+j*3,52)*(chunkSize-24),y=heightAt(cx*chunkSize+x,cz*chunkSize+z),fallback=new THREE.Group();
+   group.add(fallback);buildDetailedFallbackHouse(fallback,x,y,z,j);
+   addLibraryHouse(group,fallback,x,y,z,j+cx*7+cz*11);
+  }
+ }
  addWildlifeForChunk(group,cx,cz);
  const shrubCount=touchDevice?7:18,plantModels=['hazel-shrub','heather-clump','cow-parsley','dandelion-patch','red-oat-grass-clump','wildflower-patch'];for(let si=0;si<shrubCount;si++){const sx=8+seeded(cx*17+si,cz*31,83)*(chunkSize-16),sz=8+seeded(cx*23+si,cz*37,84)*(chunkSize-16);if(biomeAt(cx*chunkSize+sx,cz*chunkSize+sz)!=='PUEBLO')addTevyProp(group,plantModels[si%plantModels.length],cx,cz,cx*chunkSize+sx,cz*chunkSize+sz,si%3===0?1.35:.72,seeded(si,cz,86)*6.28)}
  const playerChunkX=Math.floor(camera.position.x/chunkSize),playerChunkZ=Math.floor(camera.position.z/chunkSize),scanDistance=Math.max(Math.abs(cx-playerChunkX),Math.abs(cz-playerChunkZ)),scanRange=touchDevice?0:1;
