@@ -2,7 +2,7 @@ import type {Game} from './core/Game';
 import type {IPed} from './core/entities';
 import {Avatar,atlasCrowdBodies} from './rocketbox/entities/avatar.js';
 type Resident={id:string;name:string;llmDecision?:{action?:string}};
-type PedLike=IPed&{tikkSkinned?:boolean;tikkHighRes?:boolean;tikkRocketboxSkinned?:boolean;object3d?:{userData?:Record<string,unknown>}|null};
+type PedLike=IPed&{tikkSkinned?:boolean;tikkHighRes?:boolean;tikkRocketboxSkinned?:boolean};
 type ActorRecord={ped:PedLike;avatar:Avatar;type:string;sex:'m'|'f';residentId?:string;lastGestureAt:number};
 type WorldState={npcs:Resident[]};
 const TYPES=["female-adult-01","wood-male-01","business-female-01","construction-male-01","female-adult-02","construction-male-02","medical-female-01","security-male-01","female-adult-03","male-adult-01","business-female-02","business-male-01","medical-female-02","delivery-male-01","chef-female-01","police-male-01","female-adult-04","construction-male-03","female-adult-05","male-adult-02","female-adult-06","male-adult-03","female-adult-07","male-adult-04"];
@@ -15,7 +15,7 @@ function sexOf(type:string):'m'|'f'{return type.includes('female')?'f':'m';}
 function idleFor(sex:'m'|'f',id:number):string{return sex==='f'?(hash(id)%3===0?'f-idle-look-around-01':'f-idle-neutral-01'):(hash(id)%3===0?'m-idle-look-around-01':'m-idle-neutral-01');}
 function talkFor(sex:'m'|'f'):string{return sex==='f'?'f-gestic-talk-neutral-01':'m-gestic-talk-neutral-01';}
 function listenFor(sex:'m'|'f'):string{return sex==='f'?'f-gestic-listen-neutral-01':'m-gestic-listen-neutral-01';}
-function speedMps(ped:PedLike):number{const value=Math.max(ped.speed01??0,ped.pose?.speed01??0);return value<=.68?(value/.68)*1.4:1.4+((value-.68)/.32)*2.4;}
+function speedMps(ped:PedLike):number{return Math.min(6.8,ped.velocity.length());}
 export function installTikkRocketboxCharacters(game:Game):void{
  const win=window as unknown as {__TIKK_ROCKETBOX_READY__?:boolean|'loading'};win.__TIKK_ROCKETBOX_READY__='loading';
  const actors=new Map<number,ActorRecord>(),pending=new Set<number>(),queue:PedLike[]=[];let prepared=false,activeCreations=0,last=performance.now();
@@ -23,7 +23,7 @@ export function installTikkRocketboxCharacters(game:Game):void{
  async function createActor(ped:PedLike):Promise<void>{
   const type=modelFor(ped),sex=sexOf(type),resident=residentOf(ped),avatar=await Avatar.create(type,{crowd:true,castShadow:false});
   await avatar.setIdle(idleFor(sex,ped.id));
-  const peer=game.peds;if(!ped.active||!ped.isAlive||ped.tikkHighRes||!peer||!peer.all.includes(ped)){avatar.dispose();return;}
+  const peer=game.peds;if(!ped.isAlive||ped.vehicle||ped.state==='knockedDown'||ped.tikkHighRes||!peer||!peer.all.includes(ped)){avatar.dispose();return;}
   game.actorsRoot.add(avatar.root);ped.tikkRocketboxSkinned=true;ped.tikkSkinned=true;
   actors.set(ped.id,{ped,avatar,type,sex,residentId:resident?.id,lastGestureAt:0});
  }
@@ -42,7 +42,7 @@ export function installTikkRocketboxCharacters(game:Game):void{
   const dt=Math.min(.05,Math.max(.001,(now-last)/1000));last=now;const peer=game.peds;
   if(prepared&&peer){
    const peds=peer.all as readonly PedLike[],seen=new Set<number>();
-   for(const ped of peds){if(!ped.active||!ped.isAlive||ped.vehicle||ped.ragdolled){removeActor(ped.id);continue;}if(ped.tikkHighRes){removeActor(ped.id);continue;}seen.add(ped.id);schedule(ped);}
+   for(const ped of peds){if(!ped.isAlive||ped.vehicle||ped.state==='knockedDown'){removeActor(ped.id);continue;}if(ped.tikkHighRes){removeActor(ped.id);continue;}seen.add(ped.id);schedule(ped);}
    for(const [id,r] of actors){if(!seen.has(id)){removeActor(id);continue;}const ped=r.ped,distance=game.player.position.distanceTo(ped.position);
     r.avatar.root.position.copy(ped.position);r.avatar.root.rotation.y=ped.heading;r.avatar.root.visible=distance<100;r.avatar.setFar(distance>24);
     r.avatar.tickGesture(dt);r.avatar.updateLoco(speedMps(ped),dt);
