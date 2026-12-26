@@ -272,3 +272,29 @@
 .tikk-touch-nearby-mode:has(#tikk-touch .is-driving) .bottom-stack {
   bottom: calc(max(14px, env(safe-area-inset-bottom)) + 151px);
 }
+
+/* Keep the non-modal car feedback beside the controls, without taking camera touches. */
+.tikk-touch-vehicle-hint {
+  position: absolute;
+  right: var(--touch-safe-right);
+  bottom: calc(var(--touch-safe-bottom) + 50px);
+  max-width: min(55vw, 218px);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.tikk-touch-vehicle-hint:not(:empty) {
+  padding: 7px 10px;
+  border-left: 2px solid #eac98d;
+  border-radius: 6px;
+  background: #101821f0;
+  color: #fff6e1;
+}
+.tikk-touch-play:has(.tikk-touch-vehicle-hint:not(:empty)) .tikk-touch-nearby {
+  bottom: calc(var(--touch-safe-bottom) + 100px);
+}
+.tikk-touch-mode:has(.tikk-touch-vehicle-hint:not(:empty)) .bottom-stack {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 104px);
+}
+.tikk-touch-nearby-mode:has(.tikk-touch-vehicle-hint:not(:empty)) .bottom-stack {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 150px);
+}

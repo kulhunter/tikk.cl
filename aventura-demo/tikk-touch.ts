@@ -18,6 +18,8 @@ class Touch implements GameSystem {
   private readonly nearby = document.createElement('div');
   private readonly look = document.createElement('div');
   private readonly controls = document.createElement('div');
+  private readonly vehicleHint = document.createElement('div');
+  private vehicleHintTimer = 0;
   private readonly actions = document.createElement('div');
   private readonly tools = document.createElement('div');
   private readonly modalTools = document.createElement('div');
@@ -89,6 +91,9 @@ class Touch implements GameSystem {
     this.nearbyButton = this.button(this.nearby, 'Interactuar');
     this.bindNearbyTap();
     this.controls.className = 'tikk-touch-controls';
+    this.vehicleHint.className = 'tikk-touch-vehicle-hint';
+    this.vehicleHint.setAttribute('role', 'status');
+    this.play.append(this.vehicleHint);
     this.tools.className = 'tikk-touch-tools';
     this.actions.className = 'tikk-touch-actions';
     this.actions.id = 'tikk-touch-actions';
@@ -351,7 +356,12 @@ class Touch implements GameSystem {
   private useVehicle(): void {
     if (!this.playing || !this.game.player.isAlive) return;
     if (!this.game.player.isMounted) {
-      this.game.vehicles?.enterNearest();
+      const vehicles = this.game.vehicles;
+      if (!vehicles) return;
+      if (vehicles.enterNearest()) this.clearVehicleHint();
+      else this.showVehicleHint(this.game.state.interior === null
+        ? 'Acércate a un auto para subir.'
+        : 'No puedes subir a un auto aquí.');
       return;
     }
     if (!this.exitPress) {
@@ -359,6 +369,18 @@ class Touch implements GameSystem {
       this.exitPress = { armed: true, seenFixed: false, attempts: 1, gap: 0 };
       this.game.input.hold('KeyF');
     }
+  }
+
+  private showVehicleHint(text: string): void {
+    window.clearTimeout(this.vehicleHintTimer);
+    this.vehicleHint.textContent = text;
+    this.vehicleHintTimer = window.setTimeout(() => this.clearVehicleHint(), 3200);
+  }
+
+  private clearVehicleHint(): void {
+    window.clearTimeout(this.vehicleHintTimer);
+    this.vehicleHintTimer = 0;
+    if (this.vehicleHint.textContent) this.vehicleHint.textContent = '';
   }
 
   private finishExitFrame(): void {
@@ -537,6 +559,7 @@ class Touch implements GameSystem {
 
   private reset(): void {
     this.clearExitPress();
+    this.clearVehicleHint();
     this.vehicleTap = null;
     this.contextTouch = null;
     this.clearMovement();
