@@ -15,6 +15,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Cache Rocketbox crowd assets
+        uses: actions/cache@v4
+        with:
+          path: aventura-demo/leonida-engine/public/tikk-assets/rocketbox
+          key: rocketbox-${{ runner.os }}-${{ hashFiles('aventura-demo/download-rocketbox-assets.mjs') }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -23,6 +28,7 @@ jobs:
           node ../patch-leonida.mjs
           npm ci
           node ../download-pbr-assets.mjs
+          node ../download-rocketbox-assets.mjs
           npm run typecheck
           npm test
           npm run build

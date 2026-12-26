@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -70,7 +70,7 @@ const edits = [
     replacements: [
       [
         "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });",
-        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ !== 'loading', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n      await page.waitForFunction(() => window.__TIKK_PBR_READY__ !== 'loading', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n    }",
+        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ !== 'loading', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\\n      await page.waitForFunction(() => window.__TIKK_ROCKETBOX_READY__ !== 'loading', null, { timeout: 180000 });\\n      const rocketboxReady = await page.evaluate(() => window.__TIKK_ROCKETBOX_READY__ === true);\\n      if (!rocketboxReady) throw new Error('Rocketbox crowd avatars and animation rigs did not initialize');\\n      line('[smoke] Rocketbox rigged crowd avatars and LOD ready');\n      await page.waitForFunction(() => window.__TIKK_PBR_READY__ !== 'loading', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n    }",
       ],
     ],
   },
@@ -90,6 +90,10 @@ copyFileSync(join(here, 'tikk-realistic-characters.ts'), join(root, 'src/tikk-re
 console.log('[tikk-visual] copied realistic character runtime');
 copyFileSync(join(here, 'tikk-world-state.ts'), join(root, 'src/tikk-world-state.ts'));
 console.log('[tikk-world] copied autonomous world state bridge');
+copyFileSync(join(here, 'tikk-rocketbox-characters.ts'), join(root, 'src/tikk-rocketbox-characters.ts'));
+mkdirSync(join(root, 'src/rocketbox'), { recursive: true });
+cpSync(join(here, 'rocketbox'), join(root, 'src/rocketbox'), { recursive: true });
+console.log('[tikk-visual] copied MIT Rocketbox rigged crowd runtime');
 copyFileSync(join(here, 'tikk-cinematic-visuals.ts'), join(root, 'src/tikk-cinematic-visuals.ts'));
 console.log('[tikk-visual] copied CC0 cinematic PBR runtime');
 
@@ -103,7 +107,8 @@ if (!mainSource.includes('void installTikkCinematicVisuals(game)')) {
 if (!mainSource.includes("import { installTikkRealisticCharacters }")) {
   mainSource = mainSource.replace(
     "import { Game } from './core/Game';",
-    "import { Game } from './core/Game';\nimport { installTikkRealisticCharacters } from './tikk-realistic-characters';\nimport { installTikkWorldState } from './tikk-world-state';",
+    "import { Game } from './core/Game';\nimport { installTikkRealisticCharacters } from './tikk-realistic-characters';\nimport { installTikkWorldState } from './tikk-world-state';
+import { installTikkRocketboxCharacters } from './tikk-rocketbox-characters';",
   );
 }
 if (!mainSource.includes("import { installTikkCinematicVisuals }")) {
@@ -121,6 +126,11 @@ if (!mainSource.includes('void installTikkRealisticCharacters(game)')) {
 if (!mainSource.includes('void installTikkWorldState(game)')) {
   const patched = mainSource.replace('  await game.start();', '  await game.start();\n  void installTikkWorldState(game);');
   if (patched === mainSource) throw new Error('LEONIDA main.ts world-state hook not found');
+  mainSource = patched;
+}
+if (!mainSource.includes('void installTikkRocketboxCharacters(game)')) {
+  const patched = mainSource.replace('  await game.start();', '  await game.start();\\n  void installTikkRocketboxCharacters(game);');
+  if (patched === mainSource) throw new Error('LEONIDA main.ts Rocketbox hook not found');
   mainSource = patched;
 }
 if (!mainSource.includes("import { installTikkRealisticCharacters }") || !mainSource.includes('void installTikkRealisticCharacters(game)')) {

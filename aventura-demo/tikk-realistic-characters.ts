@@ -27,6 +27,8 @@ type PedLike = {
   pose?: { speed01?: number };
   object3d?: { userData?: { tikkResidentId?: string } } | null;
   tikkSkinned?: boolean;
+  tikkHighRes?: boolean;
+  tikkRocketboxSkinned?: boolean;
 };
 
 type Actor = {
@@ -156,7 +158,8 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
       const wanted = new Set(selected.map((item) => item.ped.id));
       for (const [id, entry] of npcActors) {
         if (wanted.has(id)) continue;
-        entry.ped.tikkSkinned = false;
+        entry.ped.tikkHighRes = false;
+        entry.ped.tikkSkinned = Boolean(entry.ped.tikkRocketboxSkinned);
         game.actorsRoot.remove(entry.actor.root);
         entry.actor.mixer.stopAllAction();
         npcActors.delete(id);
@@ -169,6 +172,7 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
           entry = { actor, ped };
           npcActors.set(ped.id, entry);
         }
+        ped.tikkHighRes = true;
         ped.tikkSkinned = true;
         const actor = entry.actor;
         actor.root.visible = true;

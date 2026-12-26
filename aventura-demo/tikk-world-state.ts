@@ -185,6 +185,7 @@ function updateInteraction(game:Game):void {
   const fresh=resident.llmDialogue?.expiresAtMinute!==undefined&&resident.llmDialogue.expiresAtMinute>=minute;
   const rawLine=resident.llmDialogue?.text||'';const safeLine=!/mi mente local|\b(?:IA|inteligencia artificial|modelo|prompt|candidato|decisi[oó]n|razonamiento)\b/i.test(rawLine);const line=fresh&&rawLine&&safeLine?rawLine:residentFallbackSpeech(resident);
   void ui.dialogue.show([{speaker:resident.name,text:line,seconds:5}]);
+  window.dispatchEvent(new CustomEvent('tikk-resident-talk',{detail:{id:resident.id}}));
  }
 }
 function render(state:WorldState,source:string):void {
