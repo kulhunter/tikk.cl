@@ -129,6 +129,10 @@ class Touch implements GameSystem {
     this.button(this.modalTools, 'Alejar', () => this.mapZoom(1));
     this.button(this.modalTools, 'Acercar', () => this.mapZoom(-1));
     this.button(this.modalTools, 'Cerrar mapa', () => this.tap('KeyM'));
+    if (this.game.ui?.recenterMap) {
+      this.button(this.modalTools, 'Volver a Dan', () => this.game.ui?.recenterMap?.())
+        .classList.add('tikk-touch-map-center');
+    }
     this.button(this.dialogueTools, 'Continuar diálogo', () => this.tap('Space'));
     this.button(this.dispatchTools, 'Cerrar despacho', () => this.tap('KeyN'));
 
