@@ -108,5 +108,5 @@ export function cognitionStatus(npc){
   const cognition=npc.cognition||{};
   return {mode:"offline-autonomous",memoryItems:(npc.memory||[]).length,longTermMemories:(npc.longTermMemories||[]).length,
     reflections:cognition.reflections||0,lastReflection:cognition.reflection?.text||null,
-    recalled:(cognition.lastRecall?.items||[]).length,llmCalls:0,externalDependencies:0};
+    recalled:(cognition.lastRecall?.items||[]).length,llmCalls:cognition.llmCalls||0,llmDecisions:cognition.llmDecisions||0,llmModel:cognition.llmModel||null,externalDependencies:0};
 }
