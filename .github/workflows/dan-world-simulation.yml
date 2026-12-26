@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: dan-autonomous-world
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   simulate:
@@ -82,24 +82,41 @@ jobs:
           set -euo pipefail
           git config user.name "dan-world-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git reset --hard origin/main
+          echo "Generating one resident decision cycle from the latest committed world."
+          DAN_LLM_URL=http://127.0.0.1:8080 DAN_LLM_MODEL=Qwen2.5-1.5B-Instruct-Q4_K_M node world-server/scripts/llm-decisions.mjs
+          node world-server/scripts/github-world-tick.mjs
+          git add world-server/state/world.json
+          if git diff --cached --quiet; then
+            echo "World state is already current."
+            exit 0
+          fi
+          git commit -m "chore(world): advance autonomous simulation"
+
+          # Rebase the computed world snapshot over code-only commits.
+          # Expensive LLM inference is repeated only if world.json itself conflicts.
           for attempt in 1 2 3 4 5; do
-            echo "Simulation attempt $attempt"
             git fetch origin main
-            git reset --hard origin/main
-            DAN_LLM_URL=http://127.0.0.1:8080 DAN_LLM_MODEL=Qwen2.5-1.5B-Instruct-Q4_K_M node world-server/scripts/llm-decisions.mjs
-            node world-server/scripts/github-world-tick.mjs
-            git add world-server/state/world.json
-            if git diff --cached --quiet; then
-              echo "World state is already current."
-              exit 0
+            if ! git rebase origin/main; then
+              echo "World-state conflict detected; recomputing from the newest persistent snapshot."
+              git rebase --abort || true
+              git reset --hard origin/main
+              DAN_LLM_URL=http://127.0.0.1:8080 DAN_LLM_MODEL=Qwen2.5-1.5B-Instruct-Q4_K_M node world-server/scripts/llm-decisions.mjs
+              node world-server/scripts/github-world-tick.mjs
+              git add world-server/state/world.json
+              if git diff --cached --quiet; then
+                echo "World state is already current after conflict recovery."
+                exit 0
+              fi
+              git commit -m "chore(world): advance autonomous simulation"
             fi
-            git commit -m "chore(world): advance autonomous simulation"
             if git push origin HEAD:main; then
               echo "Autonomous world state persisted."
               exit 0
             fi
-            echo "Concurrent repository update detected; reloading latest state before retry."
+            echo "Remote advanced during push; rebasing the existing simulation result (attempt $attempt)."
             sleep $((attempt * 2))
           done
-          echo "Could not persist world state after five safe retries."
+          echo "Could not persist world state after five safe rebases."
           exit 1
