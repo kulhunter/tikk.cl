@@ -1,6 +1,7 @@
 import {getOpenMap} from "./open-map.js";
 import {tickNPC} from "./npc-ai.js";
 import {ensureWorldLocations,regenerateWorldResources} from "./npc-world.js";
+import {formRelationship,recordMemory} from "./npc-society.js";
 const WORLD_KEY = "tikk-main-world";
 const DAY = 1440;
 const MINUTE_MS = 60_000;
@@ -56,11 +57,48 @@ function addEvent(state,text){
   state.events.push({minute:state.minute,day:state.day,text});
   if(state.events.length>40)state.events.splice(0,state.events.length-40);
 }
+
+export function tickHouseholds(state){
+  const minuteOfDay=state.minute%DAY,hour=Math.floor(minuteOfDay/60);
+  if(hour<18||hour>=22)return;
+  for(const household of ensureHouseholds(state)){
+    const members=(household.members||[]).map(id=>state.npcs.find(npc=>npc.id===id)).filter(Boolean);
+    if(!members.length)continue;
+    const targets=members.map((npc,index)=>({
+      npc,
+      x:household.homeX+(index-(members.length-1)/2)*1.8,
+      z:household.homeZ+(index%2?1.1:-1.1)
+    }));
+    for(const target of targets){
+      const dx=target.x-target.npc.x,dz=target.z-target.npc.z,distance=Math.hypot(dx,dz);
+      if(distance>1.6){
+        target.npc.x+=dx*.08;target.npc.z+=dz*.08;
+        target.npc.activity="Volviendo a casa";target.npc.goal="return_home";
+      }else{
+        target.npc.x=target.x;target.npc.z=target.z;
+        target.npc.activity="En casa con la familia";target.npc.goal="family_time";
+      }
+    }
+    if(minuteOfDay===20*60&&household.lastGatheringDay!==state.day&&targets.every(t=>Math.hypot(t.npc.x-t.x,t.npc.z-t.z)<4)){
+      for(let i=0;i<members.length;i++)for(let j=i+1;j<members.length;j++)formRelationship(members[i],members[j],"family",state.minute);
+      for(const npc of members){
+        recordMemory(npc,{minute:state.minute,day:state.day,kind:"family",importance:.72,text:"Compartí tiempo en casa con mi familia. Hablamos de nuestro día y nos apoyamos."});
+        npc.needs=npc.needs||{};npc.needs.belonging=clamp((npc.needs.belonging??35)-1.8,0,100);
+        npc.mood=clamp((npc.mood??50)+1,0,100);
+      }
+      household.lastGatheringDay=state.day;
+      state.events=state.events||[];state.events.push({minute:state.minute,day:state.day,text:"Las familias del valle se reúnen en sus hogares al terminar la jornada."});
+      if(state.events.length>40)state.events.shift();
+    }
+  }
+}
+
 function stepMinute(state){
   state.minute++;
   state.day=Math.floor(state.minute/DAY)+1;
   const minuteOfDay=state.minute%DAY,hour=Math.floor(minuteOfDay/60);
   for(let i=0;i<state.npcs.length;i++)tickNPC(state.npcs[i],i,state);
+  tickHouseholds(state);
   if(state.minute%60===0)regenerateWorldResources(state);
   if(minuteOfDay===8*60)addEvent(state,"El pueblo despierta: comienzan los oficios y el comercio.");
   if(minuteOfDay===12*60)addEvent(state,"La comunidad se reúne para compartir el almuerzo.");
