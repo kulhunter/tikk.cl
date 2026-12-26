@@ -1,7 +1,7 @@
 import type { Game } from './core/Game';
 const SNAPSHOT_URL = 'https://raw.githubusercontent.com/kulhunter/tikk.cl/main/world-server/state/world.json';
 const WORKER_URL = 'https://tikk-world.dan-tagle.workers.dev';
-type WorldState = { day:number; minute:number; npcs:Array<{id:string;name:string;activity?:string}>; events?:Array<{text?:string}> };
+type WorldState = { day:number; minute:number; npcs:Array<{id:string;name:string;activity?:string}>; events?:Array<{text?:string}>; stats?:{llmDecisionsLastRun?:number} };
 function clock(minute:number):string { const m=((minute%1440)+1440)%1440; return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
 function panel():HTMLDivElement {
  let el=document.getElementById('tikk-autonomous-world') as HTMLDivElement|null;
@@ -14,7 +14,7 @@ function panel():HTMLDivElement {
 function render(state:WorldState,source:string):void {
  const el=panel(); const meta=el.querySelector('[data-meta]'); const event=el.querySelector('[data-event]');
  const active=state.npcs.filter(n=>/trabaj|constru|recolect|cultiv/i.test(n.activity||'')).length;
- if(meta)meta.textContent=source+' · DÍA '+state.day+' · '+clock(state.minute)+' · '+state.npcs.length+' HABITANTES · '+active+' ACTIVOS';
+ if(meta)meta.textContent=source+' · DÍA '+state.day+' · '+clock(state.minute)+' · '+state.npcs.length+' HABITANTES · '+active+' ACTIVOS · LLM '+(state.stats?.llmDecisionsLastRun||0)+'/'+state.npcs.length;
  if(event)event.textContent=state.events?.[state.events.length-1]?.text||'La comunidad continúa con su vida.';
  (window as unknown as {__TIKK_WORLD_STATE__?:WorldState}).__TIKK_WORLD_STATE__=state;
  window.dispatchEvent(new CustomEvent('tikk-world-state',{detail:state}));
