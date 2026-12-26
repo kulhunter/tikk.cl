@@ -61,6 +61,7 @@ function addEvent(state,text){
 export function tickHouseholds(state){
   const minuteOfDay=state.minute%DAY,hour=Math.floor(minuteOfDay/60);
   if(hour<18||hour>=22)return;
+  let gatherings=0;
   for(const household of ensureHouseholds(state)){
     const members=(household.members||[]).map(id=>state.npcs.find(npc=>npc.id===id)).filter(Boolean);
     if(!members.length)continue;
@@ -86,10 +87,12 @@ export function tickHouseholds(state){
         npc.needs=npc.needs||{};npc.needs.belonging=clamp((npc.needs.belonging??35)-1.8,0,100);
         npc.mood=clamp((npc.mood??50)+1,0,100);
       }
-      household.lastGatheringDay=state.day;
-      state.events=state.events||[];state.events.push({minute:state.minute,day:state.day,text:"Las familias del valle se reúnen en sus hogares al terminar la jornada."});
-      if(state.events.length>40)state.events.shift();
+      household.lastGatheringDay=state.day;gatherings++;
     }
+  }
+  if(gatherings){
+    state.events=state.events||[];state.events.push({minute:state.minute,day:state.day,text:gatherings+" hogares compartieron tiempo en familia al terminar la jornada."});
+    if(state.events.length>40)state.events.shift();
   }
 }
 
