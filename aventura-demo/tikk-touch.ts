@@ -53,6 +53,9 @@ class Touch implements GameSystem {
   private mounted = false;
   private map: HTMLCanvasElement | null = null;
   private dispatchBoard: HTMLElement | null = null;
+  private coastPanel: HTMLElement | null = null;
+  private coastCopyTarget: HTMLElement | null = null;
+  private coastObserver: MutationObserver | null = null;
 
   constructor(private readonly game: Game) {}
 
@@ -119,6 +122,12 @@ class Touch implements GameSystem {
     this.bindDrag(this.look, 'look');
     this.map = ui.querySelector<HTMLCanvasElement>('.fullmap canvas');
     this.dispatchBoard = ui.querySelector<HTMLElement>('#tikk-dispatch');
+    this.coastPanel = ui.querySelector<HTMLElement>('#tikk-coast-run');
+    if (this.coastPanel) {
+      // Presentation only: leave the coast module's labels and actions unchanged.
+      this.coastObserver = new MutationObserver(() => this.refreshCoastCopy());
+      this.coastObserver.observe(this.coastPanel, { childList: true, characterData: true, subtree: true });
+    }
     if (this.map) this.bindMap(this.map);
     const signal = this.controller.signal;
     window.addEventListener('blur', () => this.reset(), { signal });
@@ -171,6 +180,8 @@ class Touch implements GameSystem {
   dispose(): void {
     this.reset();
     this.controller.abort();
+    this.coastObserver?.disconnect();
+    if (this.coastCopyTarget) delete this.coastCopyTarget.dataset.tikkTouchCopy;
     this.root.remove();
     document.documentElement.classList.remove('tikk-touch-mode', 'tikk-touch-nearby-mode');
   }
@@ -184,6 +195,25 @@ class Touch implements GameSystem {
     }
     this.root.hidden = !this.enabled;
     document.documentElement.classList.toggle('tikk-touch-mode', this.enabled);
+    this.refreshCoastCopy();
+  }
+
+  private refreshCoastCopy(): void {
+    // The original panel is text-only; versions with a guide put the label in its first child.
+    const panel = this.coastPanel;
+    const next = panel ? (panel.firstElementChild instanceof HTMLElement ? panel.firstElementChild : panel) : null;
+    if (this.coastCopyTarget && this.coastCopyTarget !== next) delete this.coastCopyTarget.dataset.tikkTouchCopy;
+    this.coastCopyTarget = next;
+    if (!next) return;
+    const original = next.textContent ?? '';
+    const touchCopy = original
+      .replace(/^J\s*·\s*Empezar Encargo de la Costa$/i, 'Encargo de la Costa · Abre Acciones')
+      .replace(/\s*·\s*J:\s*mostrar ruta\b/gi, '')
+      .replace(/\bJ para iniciar\.?/gi, 'Pulsa Iniciar encargo.')
+      .replace(/\bJ para repetir\b/gi, 'Repite desde Acciones');
+    if (this.enabled && touchCopy !== original) {
+      if (next.dataset.tikkTouchCopy !== touchCopy) next.dataset.tikkTouchCopy = touchCopy;
+    } else if (next.dataset.tikkTouchCopy !== undefined) delete next.dataset.tikkTouchCopy;
   }
 
   private bindNearbyTap(): void {

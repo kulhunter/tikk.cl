@@ -41,6 +41,14 @@ La Dársena ahora tiene una entrada de carga abierta, patio marcado, letrero de 
 - En el celular, el joystick y la zona de cámara muestran cuándo reciben un gesto. El mismo gesto gira igual en vertical y horizontal. Al acercarte a una interacción, puedes tocar su botón sin abrir **Acciones**.
 - Felipe, Camila y Elena muestran su nombre y su rutina al acercarte y mirarlos sin obstáculos. Si ya hablaron con Dan, pueden recordar si fue hoy, ayer o hace varios días. El encuentro queda guardado en la partida.
 
+## Detalle de calle y móvil
+
+La avenida inicial usa imágenes CC0 de asfalto y hormigón, juntas y pintura desgastada. Conserva el trazado, el tráfico y las colisiones del mapa. Las ventanas responden a la hora y el paso por la entrada del recinto no cambia. Compara los materiales con `?street=classic`.
+
+Dan usa telas oscuras con textura; la piel cubierta por la ropa no se dibuja bajo esas zonas. El modelo de peatón ligero mantiene sus siete lotes de dibujo, con más detalle de silueta y menos triángulos. Los coches conservan física, luces y ruedas animadas, con carrocería y ventanillas rediseñadas. En móvil, el HUD se separa de los botones táctiles.
+
+El juego no activa la pista ambiental sintética al comenzar. Los pasos, avisos y el motor del coche que conduce Dan siguen activos.
+
 ## Prueba local
 
 Desde `aventura-demo/leonida-engine`: aplica `node ../patch-leonida.mjs`, instala con `npm ci` y compila con `npm run build -- --base=./ --outDir=../leonida --emptyOutDir`. Sirve después el repositorio desde la raíz y abre la portada para comprobar el recorrido real.

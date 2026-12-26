@@ -84,10 +84,21 @@ const edits = [
     path: 'src/world/city/LandmarkBuilder.ts',
     replacements: [
       ["  landmarks: Landmarks;\n", "  landmarks: Landmarks;\n  portFronts?: boolean;\n"],
+      ["      [u1, v0],\n      [u0, v0],\n      [u0, v1],\n      [u1, v1],", "      [u0, v0],\n      [u1, v0],\n      [u1, v1],\n      [u0, v1],"],
+      ["    signBatchAdd(l, new Vector3(x, LOT_Y + 8.4, z + d / 2 + 0.5), 'S', 14, 3.5);", "    // Paved entry instead of a grassy gap between the public road and the gate.\n    const gateZ = z + d / 2;\n    batches.layer(x, gateZ, 'concrete').addQuad(x - 4.8, gateZ - 3, x + 4.8, gateZ + 10.05, LOT_Y + 0.007, 0x908c83, 6);\n    for (const side of [-1, 1]) {\n      const offset = side * 4.15;\n      batches.layer(x, gateZ, 'flat').addBox(x + offset, .06, gateZ + 5, .18, .08, 9.8, 0xb49455);\n      for (let i = 0; i < 3; i++) {\n        const yy = LOT_Y + 1.1 + i * 1.38;\n        batches.layer(x, gateZ, 'flat').addBox(x + side * 7.5, yy, gateZ + .43, 5.3, .10, .14, 0x747776);\n      }\n    }\n    signBatchAdd(l, new Vector3(x, LOT_Y + 8.15, gateZ + .6), 'S', 11.2, 2.8);"],
       ["  const signBatch = new GeometryBatch();", "  const signBatch = new GeometryBatch();\n  const hasPortFront = (l: LandmarkDef) => opts.portFronts && ['waffle_hut', 'store_gellhorn', 'gas_station'].includes(l.id);"],
       ["    if (l.style !== 'prison') addSign(l, facing);", "    if (l.style !== 'prison' && !hasPortFront(l)) addSign(l, facing);"],
       ["    const faceLen = facing === 'N' || facing === 'S' ? w : d;\n    faceBox(ctx, 'flat', l.position.x, l.position.z, w / 2, d / 2, facing, LOT_Y + FLOOR + 0.2,",
        "    if (hasPortFront(l)) return;\n    const faceLen = facing === 'N' || facing === 'S' ? w : d;\n    faceBox(ctx, 'flat', l.position.x, l.position.z, w / 2, d / 2, facing, LOT_Y + FLOOR + 0.2,"],
+    ],
+  },
+  {
+    path: 'src/systems/missions/Markers.ts',
+    replacements: [
+      ["import { CylinderGeometry, DoubleSide, Mesh, MeshBasicMaterial, type Group }", "import { CylinderGeometry, DoubleSide, Mesh, MeshBasicMaterial, RingGeometry, type Group }"],
+      ["  private readonly geometry = new CylinderGeometry(M.radius, M.radius, M.height, 24, 1, true);", "  private readonly geometry = new CylinderGeometry(M.radius, M.radius, M.height, 24, 1, true);\n  private readonly releaseRing = new RingGeometry(M.radius - .12, M.radius, 32).rotateX(-Math.PI / 2);"],
+      ["    const mesh = new Mesh(this.geometry, this.material);\n    mesh.position.set(position.x, groundY + M.height / 2, position.z);", "    const isRelease = id === 'm1';\n    const mesh = new Mesh(isRelease ? this.releaseRing : this.geometry, this.material);\n    mesh.position.set(position.x, groundY + (isRelease ? .09 : M.height / 2), position.z);"],
+      ["    this.geometry.dispose();", "    this.geometry.dispose();\n    this.releaseRing.dispose();"],
     ],
   },
   {
@@ -149,9 +160,29 @@ const edits = [
   {
     path: 'src/gfx/CarBuilder.ts',
     replacements: [
-      ["  BoxGeometry,\n  CylinderGeometry,", "  CylinderGeometry,"],
-      ["} from 'three';", "} from 'three';\nimport { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';"],
-      ["const box = new BoxGeometry(1, 1, 1);", "const box = new RoundedBoxGeometry(1, 1, 1, 5, 0.09);"],
+      ["  BoxGeometry,\n  CylinderGeometry,",
+       ""],
+      ["} from 'three';",
+       "} from 'three';\nimport { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';\nimport { vehicleGlass, vehicleRoof, vehicleShell, vehicleWheel } from './tikk-vehicle-shapes';"],
+      ["const box = new BoxGeometry(1, 1, 1);",
+       "const box = new RoundedBoxGeometry(1, 1, 1, 1, 0.115);"],
+      ["  // Wheel: unit cylinder whose axis is X (the axle) so scale = (width, diameter, diameter).\n  const wheel = new CylinderGeometry(0.5, 0.5, 1, 14);\n  wheel.rotateZ(Math.PI / 2);",
+       "  const wheel = vehicleWheel();"],
+      ["    body: box,\n    roof: box,\n    glass: box,",
+       "    body: vehicleShell(),\n    roof: vehicleRoof(),\n    glass: vehicleGlass(),"],
+      ["d.cabinOffset, d.width - glassInset * 2 + 0.04, 0.08, d.cabinLength * 0.96",
+       "d.cabinOffset - d.cabinLength * 0.015, (d.width - glassInset * 2) * 0.81, 0.08, d.cabinLength * 0.43"],
+      ["const hoodRot = isSports ? -0.14 : -0.06;", "const hoodRot = isSports ? 0.10 : 0.068;"],
+      ["d.bodyTop + 0.03 - (Math.sin(-hoodRot) * hoodLen) / 2, cabinFront + hoodLen / 2, d.width * 0.94, 0.08, hoodLen, hoodRot", "d.bodyTop - 0.026 - (Math.sin(hoodRot) * hoodLen) / 2, cabinFront + hoodLen / 2, d.width * 0.91, 0.040, hoodLen, hoodRot"],
+      ["d.bodyTop + 0.03, cabinRear - trunkLen / 2, d.width * 0.94, 0.08, trunkLen, 0.03", "d.bodyTop - 0.071, cabinRear - trunkLen / 2, d.width * 0.91, 0.040, trunkLen, -0.055"],
+      ["d.width * 0.98, 0.24, 0.26", "d.width * 0.92, 0.16, 0.25"],
+      ["glass: new MeshStandardMaterial({ roughness: 0.12, metalness: 0.7 })", "glass: new MeshStandardMaterial({ roughness: 0.21, metalness: 0.24, vertexColors: true })"],
+      ["rubber: new MeshStandardMaterial({ roughness: 0.95, metalness: 0.0 })",
+       "rubber: new MeshStandardMaterial({ roughness: 0.72, metalness: 0.13, vertexColors: true })"],
+      ["0.34, 0.14, 0.1",
+       "0.37, 0.10, 0.13"],
+      ["0.32, 0.12, 0.1",
+       "0.39, 0.085, 0.13"],
     ],
   },
   {
@@ -226,6 +257,8 @@ writeFileSync(join(residents, 'index.ts'), "export { residentInteractionModule a
 
 copyFileSync(join(here, 'tikk-performance.ts'), join(root, 'src/tikk-performance.ts'));
 
+copyFileSync(join(here, 'tikk-vehicle-shapes.ts'), join(root, 'src/gfx/tikk-vehicle-shapes.ts'));
+
 const modelSource = join(here, 'assets/characters/models');
 const modelTarget = join(root, 'public/tikk-assets');
 mkdirSync(modelTarget, { recursive: true });
@@ -259,7 +292,7 @@ const pbrSource = join(here, 'assets/pbr');
 const pbrTarget = join(modelTarget, 'pbr');
 const manifest = JSON.parse(readFileSync(join(pbrSource, 'manifest.json'), 'utf8'));
 const expectedMaps = new Set(['facade', 'asphalt', 'concrete', 'ground'].flatMap((id) =>
-  [id + '-normal.jpg', id + '-roughness.jpg']).concat('urban_street_01_1k.hdr'));
+  [id + '-normal.jpg', id + '-roughness.jpg']).concat('urban_street_01_1k.hdr', 'asphalt-albedo.jpg', 'concrete-albedo.jpg'));
 mkdirSync(pbrTarget, { recursive: true });
 for (const asset of manifest.assets) {
   for (const file of asset.maps) {
@@ -273,7 +306,7 @@ for (const asset of manifest.assets) {
 }
 if (expectedMaps.size) throw new Error('Vendored PBR assets missing: ' + [...expectedMaps].join(', '));
 copyFileSync(join(pbrSource, 'manifest.json'), join(pbrTarget, 'manifest.json'));
-console.log('[tikk-visual] verified and copied nine CC0 PBR assets without network');
+console.log('[tikk-visual] verified and copied eleven CC0 PBR assets without network');
 const cargoSource = join(here, 'assets/port-cargo');
 const cargoTarget = join(modelTarget, 'port-cargo');
 mkdirSync(cargoTarget, { recursive: true });
@@ -299,6 +332,7 @@ console.log('[tikk-visual] copied realistic character runtime');
 copyFileSync(join(here, 'tikk-world-state.ts'), join(root, 'src/tikk-world-state.ts'));
 console.log('[tikk-world] copied autonomous world state bridge');
 copyFileSync(join(here, 'tikk-cinematic-visuals.ts'), join(root, 'src/tikk-cinematic-visuals.ts'));
+copyFileSync(join(here, 'tikk-street-detail.ts'), join(root, 'src/tikk-street-detail.ts'));
 console.log('[tikk-visual] copied CC0 cinematic PBR runtime');
 
 const mainPath = join(root, 'src/main.ts');
