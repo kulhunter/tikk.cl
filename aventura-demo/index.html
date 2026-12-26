@@ -302,7 +302,7 @@ function makeChunk(cx,cz){
  // Mixed-use street frontage: shops face the road and frame a pedestrian-scale district.
  if(isTownChunk&&seeded(cx,cz,121)>.26){
   for(const side of [-1,1]){
-   const sx=24+seeded(cx+side,cz,122)*48,sz=chunkZRoad(cx*chunkSize+sx,cz)+side*(roadWidth*.5+9.2);
+   const sx=side<0?20:76,sz=chunkZRoad(cx*chunkSize+sx,cz)+side*(roadWidth*.5+2.65+4.6+1.2);
    addTownStorefront(group,sx,sz,heightAt(cx*chunkSize+sx,cz*chunkSize+sz),side,Math.abs(cx*3+cz+side));
   }
  }
