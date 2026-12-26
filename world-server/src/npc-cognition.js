@@ -106,7 +106,7 @@ export function buildCognitiveContext(npc,decision,minute=0){
 }
 export function cognitionStatus(npc){
   const cognition=npc.cognition||{};
-  return {mode:"offline-autonomous",memoryItems:(npc.memory||[]).length,longTermMemories:(npc.longTermMemories||[]).length,
+  return {mode:cognition.llmModel?"local-llm-hybrid":"neural-autonomous",memoryItems:(npc.memory||[]).length,longTermMemories:(npc.longTermMemories||[]).length,
     reflections:cognition.reflections||0,lastReflection:cognition.reflection?.text||null,
     recalled:(cognition.lastRecall?.items||[]).length,llmCalls:cognition.llmCalls||0,llmDecisions:cognition.llmDecisions||0,llmModel:cognition.llmModel||null,externalDependencies:0};
 }

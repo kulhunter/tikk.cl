@@ -35,7 +35,8 @@ function render(state,source){
   $("world-mode").dataset.online=source==="local"?"false":"true";
   const count=goal=>state.npcs.filter(n=>n.goal===goal).length;
   const stocks=(state.locations||[]).reduce((sum,place)=>{for(const [key,value] of Object.entries(place.stock||{}))sum[key]=(sum[key]||0)+value;return sum;},{});
-  $("world-activity").textContent=state.npcs.filter(n=>n.goal==="work"||n.activity==="Trabajando").length+" trabajando · "+count("fetch_water")+" buscando agua · "+count("gather_food")+" consiguiendo comida · "+count("gather_wood")+" recolectando madera · "+count("socialize")+" socializando · "+count("rest")+" descansando · "+"Reservas: "+(stocks.water||0)+" agua / "+(stocks.food||0)+" comida / "+(stocks.wood||0)+" madera";
+  const llmFresh=Number.isFinite(state.stats?.llmLastRunAt)&&Date.now()-state.stats.llmLastRunAt<30*60*1000,llmCount=llmFresh?(state.stats?.llmDecisionsLastRun||0):0;
+  $("world-activity").textContent=state.npcs.filter(n=>n.goal==="work"||n.activity==="Trabajando").length+" trabajando · "+count("fetch_water")+" buscando agua · "+count("gather_food")+" consiguiendo comida · "+count("gather_wood")+" recolectando madera · "+count("socialize")+" socializando · "+count("rest")+" descansando · "+"Reservas: "+(stocks.water||0)+" agua / "+(stocks.food||0)+" comida / "+(stocks.wood||0)+" madera · LLM local: "+llmCount+"/"+state.npcs.length+" residentes";
   const events=(state.events||[]).slice(-4).reverse();
   $("world-events").innerHTML=events.map(e=>"<li><b>D"+e.day+" "+formatTime(e.minute)+"</b> "+String(e.text).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+"</li>").join("");
 }

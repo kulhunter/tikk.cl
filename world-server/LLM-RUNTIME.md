@@ -12,7 +12,7 @@
 
 ## Cómo funciona
 
-Cada residente recibe una decisión independiente a partir de su propia identidad, personalidad, necesidades, inventario, creencias, objetivos, recuerdos, relaciones y contexto cercano. El modelo compartido propone una acción entre las opciones válidas que genera la simulación. El motor valida el identificador y aplica la decisión durante el siguiente tramo simulado.
+Cada residente recibe una decisión independiente a partir de su propia identidad, personalidad, necesidades, inventario, creencias, objetivos, recuerdos, relaciones y contexto cercano. El modelo compartido propone una acción entre las opciones válidas que genera la simulación y prepara una frase de diálogo personal para cuando un jugador se acerque. El motor valida el identificador y aplica la decisión durante el siguiente tramo simulado; el diálogo se muestra como texto seguro y vence junto con la decisión.
 
 Los pesos son compartidos para los 24 residentes; la individualidad reside en el contexto, la memoria, las relaciones y el estado persistente de cada NPC. No se entrenan 24 modelos separados.
 
