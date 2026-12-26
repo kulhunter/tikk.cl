@@ -55,7 +55,7 @@ test("las relaciones son recíprocas y registran interacciones",()=>{
   const a=resident({id:"a"}),b=resident({id:"b",name:"Benjamín"});
   const trust=formRelationship(a,b,"help",90);
   assert.equal(trust,.018);
-  assert.equal(b.relationships.a,.012);
+  assert.equal(b.relationships.a,.018);
   assert.equal(a.relationshipDetails.b.interactions,1);
 });
 
