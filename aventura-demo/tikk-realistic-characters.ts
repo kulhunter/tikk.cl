@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import type { AnimationClip, Vector3 } from 'three';
 import type { Game } from './core/Game';
+import { dressDan, dressDanFallback } from './tikk-dan-look';
 
 const MODEL_ROOT = new URL('tikk-assets/', window.location.href);
 const CHARACTER_FILES = [
@@ -71,8 +72,16 @@ function attachRiggedPart(base: Group, part: Group): void {
   base.add(part);
 }
 
-function actorFromTemplate(template: Group, clips: AnimationClip[], parent: Group, footOffset: number): Actor {
+function actorFromTemplate(template: Group, clips: AnimationClip[], parent: Group, footOffset: number, protagonist = false): Actor {
   const root = cloneSkeleton(template) as Group;
+  if (protagonist) {
+    // Customize in unscaled bind-pose coordinates before attaching the actor.
+    const scale = root.scale.x;
+    root.scale.setScalar(1);
+    root.position.set(0, 0, 0);
+    dressDan(root);
+    root.scale.setScalar(scale);
+  }
   parent.add(root);
   const mixer = new AnimationMixer(root);
   const actions = new Map<string, ReturnType<AnimationMixer['clipAction']>>();
@@ -97,6 +106,8 @@ function setActorAnimation(actor: Actor, requested: string, speed: number): void
 
 export async function installTikkRealisticCharacters(game: Game): Promise<void> {
   (window as unknown as { __TIKK_REALISTIC_CHARACTERS_READY__?: boolean | 'loading' }).__TIKK_REALISTIC_CHARACTERS_READY__ = 'loading';
+  if (!game.systems.has('player')) return;
+  dressDanFallback(game.player.entity.rig);
   console.info('[tikk-characters] starting pinned MakeHuman CC0 asset load');
   const loader = new GLTFLoader();
   try {
@@ -115,7 +126,7 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
     const footOffset = -bounds.min.y * scale;
     template.position.y = footOffset;
 
-    const player = actorFromTemplate(template, base.animations, game.actorsRoot, footOffset);
+    const player = actorFromTemplate(template, base.animations, game.actorsRoot, footOffset, true);
     const playerEntity = game.player.entity;
     playerEntity.object3d.visible = false;
     setActorAnimation(player, 'idle', 0);

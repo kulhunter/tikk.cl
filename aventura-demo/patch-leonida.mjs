@@ -9,7 +9,9 @@ const edits = [
     path: 'src/ui/TitleScreen.ts',
     replacements: [
       ["this.el.append(el('div', 'title-logo', 'Leonida'), el('div', 'title-sub', 'Vice City, Leonida'));",
-       "this.el.append(el('div', 'title-logo', 'DAN'), el('div', 'title-sub', 'VERSIÓN GTA VI · MUNDO ABIERTO'));"],
+       "this.el.append(el('div', 'title-logo', 'DAN'), el('div', 'title-sub', 'HISTORIAS DE LA COSTA · MUNDO ABIERTO'));"],
+      ["'New Game'", "'Jugar como Dan'"],
+      ["'Continue'", "'Continuar'"],
       ["'Non-commercial fan project'", "'Proyecto independiente · No afiliado a Rockstar Games'"],
     ],
   },
@@ -17,7 +19,7 @@ const edits = [
     path: 'src/ui/PauseMenu.ts',
     replacements: [
       ["left.append(el('h1', 'menu-heading', 'Leonida'), el('div', 'menu-subheading', 'Paused'));",
-       "left.append(el('h1', 'menu-heading', 'DAN'), el('div', 'menu-subheading', 'VERSIÓN GTA VI'));"],
+       "left.append(el('h1', 'menu-heading', 'DAN'), el('div', 'menu-subheading', 'HISTORIAS DE LA COSTA'));"],
     ],
   },
   {
@@ -66,6 +68,21 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/characters/index.ts',
+    replacements: [
+      ["import { PED_PALETTES, setPedPalette } from '../../gfx/PedBuilder';",
+       "import { setPedPalette } from '../../gfx/PedBuilder';\nimport { DAN_PALETTE } from '../../tikk-dan-look';"],
+      ["const palette = PED_PALETTES[id];", "const palette = DAN_PALETTE;"],
+    ],
+  },
+  {
+    path: 'src/systems/missions/index.ts',
+    replacements: [
+      ["if (this.newGameTimer < 0 && this.done.size === 0 && !this.active) this.start('m1');",
+       "if (this.game.params.get('campaign') === 'classic' && this.newGameTimer < 0 && this.done.size === 0 && !this.active) this.start('m1');"],
+    ],
+  },
+  {
     path: 'scripts/smoke.mjs',
     replacements: [
       [
@@ -75,6 +92,12 @@ const edits = [
     ],
   },
 ];
+
+copyFileSync(join(here, 'tikk-dan-look.ts'), join(root, 'src/tikk-dan-look.ts'));
+
+const coastSystem = join(root, 'src/systems/tikk-coast');
+mkdirSync(coastSystem, { recursive: true });
+copyFileSync(join(here, 'tikk-coast.ts'), join(coastSystem, 'index.ts'));
 
 const modelSource = join(here, 'assets/characters/models');
 const modelTarget = join(root, 'public/tikk-assets');
@@ -136,6 +159,7 @@ for (const edit of edits) {
   const path = join(root, edit.path);
   let content = readFileSync(path, 'utf8');
   for (const [before, after] of edit.replacements) {
+    if (!before.includes(after) && content.includes(after)) continue;
     if (!content.includes(before)) {
       if (content.includes(after)) continue;
       throw new Error('LEONIDA patch drift in ' + edit.path + ': expected source fragment not found.');
