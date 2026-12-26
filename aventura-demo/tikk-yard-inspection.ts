@@ -24,7 +24,8 @@ class YardInspection implements GameSystem {
 
   init(): void {
     const g = this.game;
-    if (!g.systems.has('world') || !g.systems.has('player') || !g.ui ||
+    if (g.params.get('port') === 'classic' || g.params.get('yard') === 'off' ||
+        !g.systems.has('world') || !g.systems.has('player') || !g.ui ||
         !g.world.landmarks.byId('store_gellhorn')) return;
     this.mounted = true;
     this.group.name = ID;

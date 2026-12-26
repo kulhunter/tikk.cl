@@ -78,3 +78,26 @@ jobs:
           test -s WORLD-ARCHITECTURE.md
           grep -q 'DAN — Versión GTA VI' index.html
           grep -q 'function publishGift' app.js
+      - name: Smoke test the harbor inspection from the Pages route
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          site_dir=aventura-demo/leonida
+          linked=0
+          if [[ ! -f "$site_dir/index.html" ]]; then
+            test -f aventura-demo/leonida-engine/dist/index.html
+            ln -s leonida-engine/dist "$site_dir"
+            linked=1
+          fi
+          port=48764
+          python3 -m http.server "$port" --bind 127.0.0.1 >"$RUNNER_TEMP/tikk-yard-inspection-http.log" 2>&1 &
+          server_pid=$!
+          cleanup() {
+            kill "$server_pid" 2>/dev/null || true
+            if [[ "$linked" == 1 ]]; then rm "$site_dir"; fi
+          }
+          trap cleanup EXIT
+          site="http://127.0.0.1:$port"
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 \
+            --max-time 3 "$site/aventura-demo/leonida/" >/dev/null
+          TIKK_TEST_URL="$site/" node aventura-demo/smoke-yard-inspection.mjs
