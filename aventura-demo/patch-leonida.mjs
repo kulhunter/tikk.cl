@@ -16,6 +16,13 @@ const edits = [
     ],
   },
   {
+    path: 'src/ui/styles.css',
+    replacements: [
+      ["#ui > * {\n  pointer-events: auto;\n}",
+       "#ui > * {\n  pointer-events: auto;\n}\n\n/* Decorative layer must not intercept title-screen and pause-menu clicks. */\n#ui > .ability-fx {\n  pointer-events: none;\n}"],
+    ],
+  },
+  {
     path: 'src/ui/PauseMenu.ts',
     replacements: [
       ["left.append(el('h1', 'menu-heading', 'Leonida'), el('div', 'menu-subheading', 'Paused'));",
