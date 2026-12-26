@@ -113,6 +113,8 @@ class ResidentBrain implements PedBrain {
  private home:V3;
  private work:V3;
  private lastGoal='';
+ private phase:'standby'|'walking-to-work'|'working'|'going-home'='standby';
+ get shiftPhase():string{return this.phase;}
  private lastTarget:V3;
  private replan=true;
  constructor(resident:Resident,rng:Random,current:V3,home:V3,work:V3){
@@ -120,10 +122,11 @@ class ResidentBrain implements PedBrain {
  }
  updateResident(resident:Resident,current:V3,home:V3,work:V3):void {
   const goal=currentGoal(resident,activeState?.minute??0);
-  const moved=Math.hypot(current.x-this.current.x,current.z-this.current.z)>3.2;
   const changed=goal!==this.lastGoal;
   this.resident=resident;this.current=current;this.home=home;this.work=work;
-  if(moved||changed){this.replan=true;this.lastTarget={x:current.x,y:current.y,z:current.z};}
+  // Actual movement is assessed against the chosen target in update(). A TV-style
+  // snapshot position changing doesn't send a stationary clerk out of their shop.
+  if(changed)this.replan=true;
  }
  update(ped:IPed,ctx:PedContext,_dt:number):void {
   const minute=activeState?.minute||0;
@@ -137,21 +140,36 @@ class ResidentBrain implements PedBrain {
    if(friend)target=friend.position;
   }
   const dx=target.x-ped.position.x,dz=target.z-ped.position.z,distance=Math.hypot(dx,dz);
+  const stopDistance=goal==='socialize'?2.15:1.1;
+  this.phase=goal==='work'?(distance<=stopDistance?'working':'walking-to-work')
+   :goal==='return_home'&&distance>stopDistance?'going-home':'standby';
   if(Math.hypot(target.x-this.lastTarget.x,target.z-this.lastTarget.z)>4){this.replan=true;this.lastTarget={x:target.x,y:target.y,z:target.z};}
-  if(distance<2.3){
-   ped.stop();ped.face(target);this.lastGoal=goal;this.nav.reset();this.replan=false;return;
+  if(distance<=stopDistance){
+   ped.stop();
+   if((goal==='work'||goal==='socialize')&&ctx.playerDistance<4)ped.face(ctx.playerPosition);
+   else if(distance>.25&&goal==='socialize')ped.face(target);
+   this.lastGoal=goal;this.nav.reset();this.replan=false;return;
   }
   if(goal!==this.lastGoal)this.replan=true;
+  const graph=ctx.game.world.roadGraph;
+  const speed=goal==='explore'?1.45:goal==='socialize'?1.15:goal==='gather_wood'||goal==='collect_tools'?1.05:1.25;
+  // Last-metre approach: otherwise SidewalkNav walks past the storefront to an intersection.
+  if(distance<8){
+   const from=graph.nearestSidewalkPoint(ped.position),to=graph.nearestSidewalkPoint(target);
+   if(distance<3.2||(from&&to&&from.sidewalk.id===to.sidewalk.id)){
+    this.lastGoal=goal;this.nav.reset();this.replan=false;ped.moveToward(target,speed);return;
+   }
+  }
+  // SidewalkNav maximizes distance from a supplied point. Mirror the destination
+  // on the first segment, but do not reuse the real target as an avoid point at corners.
+  const directionScale=1200/Math.max(distance,1);
+  const awayFrom={x:ped.position.x-dx*directionScale,y:ped.position.y,z:ped.position.z-dz*directionScale};
   if(this.replan||!this.nav.sidewalk){
-   const awayFrom={x:ped.position.x-dx,y:ped.position.y,z:ped.position.z-dz};
-   this.nav.reset();
-   this.nav.start(ctx.game.world.roadGraph,ped.position,this.rng,awayFrom);
+   this.nav.reset();this.nav.start(graph,ped.position,this.rng,awayFrom);
    this.replan=false;this.lastGoal=goal;
   }
-  const awayFrom={x:ped.position.x+dx,y:ped.position.y,z:ped.position.z+dz};
-  if(this.nav.reached(ped.position))this.nav.advance(ctx.game.world.roadGraph,this.rng,awayFrom);
-  const speed=goal==='explore'?1.45:goal==='socialize'?1.15:goal==='gather_wood'||goal==='collect_tools'?1.05:1.25;
-  if(this.nav.sidewalk)ped.moveToward(this.nav.target,speed);else ped.moveToward(target,speed);
+  if(this.nav.reached(ped.position))this.nav.advance(graph,this.rng,awayFrom);
+  if(this.nav.sidewalk)ped.moveToward(this.nav.target,speed);else ped.stop();
  }
 }
 export function getTikkResidentId(ped:{brain?:unknown}):string|null {
@@ -206,7 +224,7 @@ export function residentLine(resident:Resident,state:Pick<WorldState,'day'|'minu
  const line=resident.llmDialogue;
  if(typeof line?.decidedAtMinute==='number'&&Number.isFinite(line.decidedAtMinute)&&line.decidedAtMinute<=state.minute
   &&typeof line.expiresAtMinute==='number'&&Number.isFinite(line.expiresAtMinute)&&line.expiresAtMinute>=state.minute){
-  const speech=spoken(line.text);if(speech)return speech;
+  const speech=spoken(line.text);if(speech&&!/mi mente local|\b(?:IA|inteligencia artificial|modelo de lenguaje|prompt|candidato|decisi[oó]n|razonamiento)\b/i.test(speech))return speech;
  }
  const memory=Array.isArray(resident.memory)?resident.memory.slice(-24).reverse().find(item=>
   item?.kind==='social'&&item.day===state.day&&typeof item.minute==='number'
@@ -248,10 +266,15 @@ function updateInteraction(game:Game):void {
  const post=PORT_POSTS.get(resident.id);
  const lines:DialogueLine[]=[];
  if(!first)lines.push({speaker:resident.name,text:'Qué bueno verte de nuevo, Dan.'});
- lines.push({speaker:resident.name,text:residentLine(resident,activeState??{day:1,minute:0})});
+ const phase=nearest.brain.shiftPhase;
+ const shiftHint=post&&phase==='walking-to-work'?'Voy camino a '+post.venue+'.'
+  :post&&phase==='going-home'?'Voy de vuelta a casa; ya salí del turno.':null;
+ if(shiftHint)lines.push({speaker:resident.name,text:shiftHint});
+ else lines.push({speaker:resident.name,text:residentLine(resident,activeState??{day:1,minute:0})});
  if(first&&post)lines.push({speaker:resident.name,text:post.tip});
  talkingTo=resident.id;
  void ui.dialogue.show(lines);
+ window.dispatchEvent(new CustomEvent('tikk-resident-talk',{detail:{id:resident.id}}));
  if(first){
   metResidents.add(resident.id);
   game.save.save();

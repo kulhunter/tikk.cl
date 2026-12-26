@@ -4,6 +4,7 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import type { AnimationClip, Vector3 } from 'three';
 import type { Game } from './core/Game';
 import { dressDan, dressDanFallback } from './tikk-dan-look';
+import { tikkMakeHumanCrowdAllowed } from './tikk-rocketbox-characters';
 import { getTikkResidentId } from './tikk-world-state';
 
 const MODEL_ROOT = new URL('tikk-assets/', window.location.href);
@@ -166,7 +167,7 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
 
       const playerPos = game.player.position;
       const nearby = (peds?.all ?? []) as unknown as readonly PedLike[];
-      const selected = skinnedPeds === 0 ? [] : nearby
+      const selected = skinnedPeds === 0 || !tikkMakeHumanCrowdAllowed(game) ? [] : nearby
         .filter((ped) => ped.active && ped.isAlive && !ped.vehicle && !ped.ragdolled)
         .map((ped) => ({ ped, d2: ped.position.distanceToSquared(playerPos), resident: Boolean(getTikkResidentId(ped)) }))
         .filter((item) => item.d2 <= pedRadius * pedRadius)
@@ -188,6 +189,8 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
         let entry = npcActors.get(ped.id);
         if (!entry) {
           const actor = actorFromTemplate(template, base.animations, game.actorsRoot, footOffset);
+          actor.root.name = 'tikk-makehuman:' + ped.id;
+          actor.root.userData.tikkPedId = ped.id;
           entry = { actor, ped };
           npcActors.set(ped.id, entry);
         }

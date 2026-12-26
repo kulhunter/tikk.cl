@@ -4,6 +4,7 @@ import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 
 const ID = 'tikk-dispatch';
+const PIN = 'tikk-dispatch-pin';
 const ACCEPT_RADIUS = 4.9;
 const JOBS = [
   { recipient: 'Comedor El Faro', clue: 'Se quedó sin frío para conservar la pesca de la mañana.', cargo: 'Hielo' },
@@ -65,6 +66,7 @@ class Dispatch implements GameSystem {
       }
     }
     this.g.worldRoot.add(this.mark);
+    this.updatePin();
     this.board.id = ID;
     this.board.hidden = true;
     this.board.setAttribute('aria-label', 'Mesa de despacho');
@@ -80,7 +82,12 @@ class Dispatch implements GameSystem {
       this.answer.append(btn);
     }
     this.status.setAttribute('aria-live', 'polite');
-    this.board.append(this.title, this.clue, this.answer, this.status);
+    const exit = document.createElement('button');
+    exit.type = 'button';
+    exit.textContent = 'Cerrar mesa';
+    exit.style.cssText = 'padding:8px 10px;border:1px solid #d7c299;border-radius:6px;background:#16252a;color:#f9f2dc;cursor:pointer';
+    exit.addEventListener('click', () => this.close());
+    this.board.append(this.title, this.clue, this.answer, this.status, exit);
     ui.append(this.board);
   }
 
@@ -90,11 +97,7 @@ class Dispatch implements GameSystem {
     const p = g.player.position;
     const d = Math.hypot(p.x - this.point.x, p.z - this.point.z);
     this.mark.visible = d < 110 && !g.state.interior;
-    const reserved = Boolean(g.state.blips.some((b) => b.id === 'tikk-driving-run' || b.id === 'tikk-coast-run'));
-    const nearby = d <= ACCEPT_RADIUS && Math.abs(p.y - this.point.y) < 2;
-    const available = nearby && !g.input.isBlocked && !g.player.isMounted && g.player.isAlive && !g.state.interior
-      && !g.ui?.isModal && !g.ui?.dialogue.active && !g.missions?.active && !reserved;
-    if (!available) {
+    if (!this.canUse()) {
       if (this.open) this.close();
       g.ui?.clearPrompt('KeyN');
       return;
@@ -124,15 +127,35 @@ class Dispatch implements GameSystem {
     this.completed = s.completed === true;
     const n = typeof s.sorted === 'number' && Number.isInteger(s.sorted) ? s.sorted : 0;
     this.sorted = this.completed ? JOBS.length : Math.max(0, Math.min(JOBS.length - 1, n));
+    this.updatePin();
   }
 
   dispose(): void {
     this.g.ui?.clearPrompt('KeyN');
+    this.g.navigation?.removeBlip(PIN);
     this.board.remove();
     this.mark.removeFromParent();
     this.box.dispose();
     this.trim.dispose();
     for (const m of this.materials) m.dispose();
+  }
+
+  private canUse(): boolean {
+    if (!this.point) return false;
+    const g = this.g;
+    const p = g.player.position;
+    return Math.hypot(p.x - this.point.x, p.z - this.point.z) <= ACCEPT_RADIUS
+      && Math.abs(p.y - this.point.y) < 2 && !g.input.isBlocked && !g.player.isMounted && g.player.isAlive
+      && !g.state.interior && !g.ui?.isModal && !g.ui?.dialogue.active && !g.missions?.active
+      && !g.state.blips.some((b) => b.id === 'tikk-driving-run' || b.id === 'tikk-coast-run');
+  }
+
+  private updatePin(): void {
+    if (!this.point) return;
+    this.g.navigation?.addBlip({
+      id: PIN, kind: 'contact', position: this.point,
+      label: this.completed ? 'Mesa de despacho · Completada' : 'Mesa de despacho · Almacén La Dársena',
+    });
   }
 
   private close(): void {
@@ -154,7 +177,7 @@ class Dispatch implements GameSystem {
   }
 
   private choose(index: number): void {
-    if (!this.open || this.completed) return;
+    if (!this.open || this.completed || !this.canUse()) return;
     if (CHOICES[index] !== JOBS[this.sorted]) {
       this.status.textContent = 'Esa caja no coincide con el pedido. Revisa qué le falta.';
       return;
@@ -162,8 +185,9 @@ class Dispatch implements GameSystem {
     this.sorted++;
     this.completed = this.sorted === JOBS.length;
     this.draw();
-    this.status.textContent = this.completed ? '¡Pedidos listos! +$120' : 'Caja correcta. Revisa el siguiente pedido.';
+    this.status.textContent = this.completed ? (this.g.economy ? '¡Pedidos listos! +$120' : '¡Pedidos listos!') : 'Caja correcta. Revisa el siguiente pedido.';
     if (this.completed) {
+      this.updatePin();
       this.g.economy?.add(120, 'mission');
       this.g.ui?.notify('¡Turno de despacho completado!', 'money');
     }

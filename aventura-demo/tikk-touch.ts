@@ -17,6 +17,7 @@ class Touch implements GameSystem {
   private readonly tools = document.createElement('div');
   private readonly modalTools = document.createElement('div');
   private readonly dialogueTools = document.createElement('div');
+  private readonly dispatchTools = document.createElement('div');
   private readonly moveKeys = new Set<string>();
   private readonly holds = new Map<number, { code: string; observed: boolean }>();
   private readonly pulses = new Set<string>();
@@ -39,6 +40,7 @@ class Touch implements GameSystem {
   private talkControlShown = true;
   private mounted = false;
   private map: HTMLCanvasElement | null = null;
+  private dispatchBoard: HTMLElement | null = null;
 
   constructor(private readonly game: Game) {}
 
@@ -64,6 +66,8 @@ class Touch implements GameSystem {
     this.modalTools.hidden = true;
     this.dialogueTools.className = 'tikk-touch-dialogue';
     this.dialogueTools.hidden = true;
+    this.dispatchTools.className = 'tikk-touch-tools';
+    this.dispatchTools.hidden = true;
 
     this.vehicleButton = this.button(this.controls, 'Subir', () => this.useVehicle());
     this.specialButton = this.button(this.controls, 'Saltar');
@@ -82,17 +86,23 @@ class Touch implements GameSystem {
     this.button(this.modalTools, 'Acercar', () => this.mapZoom(-1));
     this.button(this.modalTools, 'Cerrar mapa', () => this.tap('KeyM'));
     this.button(this.dialogueTools, 'Continuar diálogo', () => this.tap('Space'));
+    this.button(this.dispatchTools, 'Cerrar despacho', () => this.tap('KeyN'));
 
     this.play.append(this.look, this.stick, this.controls, this.tools, this.actions);
-    this.root.append(this.play, this.modalTools, this.dialogueTools);
+    this.root.append(this.play, this.modalTools, this.dialogueTools, this.dispatchTools);
     ui.append(this.root);
 
     this.bindDrag(this.stick, 'stick');
     this.bindDrag(this.look, 'look');
     this.map = ui.querySelector<HTMLCanvasElement>('.fullmap canvas');
+    this.dispatchBoard = ui.querySelector<HTMLElement>('#tikk-dispatch');
     if (this.map) this.bindMap(this.map);
     const signal = this.controller.signal;
     window.addEventListener('blur', () => this.reset(), { signal });
+    // Rotation can resize an iframe without dispatching pointercancel to its current capture.
+    window.addEventListener('resize', () => {
+      if (this.enabled) this.reset();
+    }, { signal });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') this.reset();
     }, { signal });
@@ -110,12 +120,14 @@ class Touch implements GameSystem {
     const view = this.game.ui;
     const inMap = this.map?.closest<HTMLElement>('.fullmap')?.hidden === false;
     const dialogue = Boolean(!view?.isModal && view?.dialogue.active);
-    const ready = !view?.isModal && !this.game.input.isBlocked && !dialogue;
+    const inDispatch = this.dispatchBoard?.hidden === false;
+    const ready = !view?.isModal && !this.game.input.isBlocked && !dialogue && !inDispatch;
     if (this.playing && !ready) this.reset();
     this.playing = ready;
     this.play.hidden = !ready;
     this.modalTools.hidden = !inMap;
     this.dialogueTools.hidden = !dialogue;
+    this.dispatchTools.hidden = !inDispatch;
     if (this.mounted !== this.game.player.isMounted) {
       this.mounted = this.game.player.isMounted;
       this.vehicleButton.textContent = this.mounted ? 'Bajar' : 'Subir';
@@ -279,7 +291,10 @@ class Touch implements GameSystem {
       if (e.pointerId !== this.mapId) return;
       this.mapId = NONE;
       // Cancelled touches must not place a waypoint.
-      if (e.type !== 'pointerup') dispatch(window, 'mousemove', this.mapX + 100, this.mapY);
+      if (e.type !== 'pointerup') {
+        dispatch(window, 'mousemove', this.mapX + 20, this.mapY);
+        dispatch(window, 'mousemove', this.mapX, this.mapY);
+      }
       dispatch(window, 'mouseup', this.mapX, this.mapY);
     };
     for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(event, end, { signal });
@@ -302,7 +317,8 @@ class Touch implements GameSystem {
     this.stickId = NONE;
     this.lookId = NONE;
     if (this.mapId !== NONE) {
-      window.dispatchEvent(new MouseEvent('mousemove', { clientX: this.mapX + 100, clientY: this.mapY }));
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: this.mapX + 20, clientY: this.mapY }));
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: this.mapX, clientY: this.mapY }));
       window.dispatchEvent(new MouseEvent('mouseup', { clientX: this.mapX, clientY: this.mapY, button: 0 }));
       this.mapId = NONE;
     }

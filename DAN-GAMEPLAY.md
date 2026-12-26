@@ -29,6 +29,10 @@ El decorado y el paseo se pueden desactivar para comparar con el original en `/a
 
 Los peatones y autos visibles usan listas de instancias compactas; no se envían al render casillas vacías del motor. Eso no quita tráfico, personajes ni física. En una comparación local de cuadros WebGL con sombras, el contador pasó de cerca de 11,1 millones a 1,05 millones de triángulos enviados por cuadro. No es una medición de FPS en iPhone.
 
+Se conserva el adaptador experimental Rocketbox de la rama principal, pero la compilación normal no depende de descargar su biblioteca. Si instalas el paquete opcional con `node ../download-rocketbox-assets.mjs` desde `aventura-demo/leonida-engine`, vuelve a compilar. Hasta entonces, Dan y los peatones usan los modelos ya incluidos.
+
+El paseo incorpora un mural inspirado en los cerros portuarios y señales pintadas para La Dársena y Estación Marea; son originales y no requieren bajar imágenes. Los comerciantes caminan hacia su trabajo o vuelven a casa según el último estado de la simulación.
+
 ## Prueba local
 
 Desde `aventura-demo/leonida-engine`: aplica `node ../patch-leonida.mjs`, instala con `npm ci` y compila con `npm run build -- --base=./ --outDir=../leonida --emptyOutDir`. Sirve después el repositorio desde la raíz y abre la portada para comprobar el recorrido real.

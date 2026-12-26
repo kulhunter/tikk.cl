@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -79,6 +79,13 @@ const edits = [
     path: 'src/ui/title-screen.css',
     replacements: [
       [".title[hidden] {\n  display: none;\n}", ".title[hidden] {\n  display: none;\n}\n\n@media (max-height: 550px), (max-width: 680px) {\n  .title .title-logo { font-size: clamp(58px, 18vh, 108px); }\n  .title .title-sub { font-size: clamp(11px, 3.2vw, 17px); letter-spacing: .14em; }\n  .title .title-buttons { margin-top: clamp(12px, 6vh, 32px); width: min(300px, 83vw); }\n  .title .title-buttons .menu-button { font-size: clamp(18px, 4.2vw, 24px); }\n  .title .title-footer { display: none; }\n}"],
+    ],
+  },
+  {
+    path: 'src/ui/Notifications.ts',
+    replacements: [
+      ["    while (this.entries.length > N.max) this.retire(this.entries[0]);",
+       "    while (this.entries.length > N.max) this.entries.shift()?.el.remove();"],
     ],
   },
   {
@@ -192,7 +199,7 @@ const coastSystem = join(root, 'src/systems/tikk-coast');
 mkdirSync(coastSystem, { recursive: true });
 copyFileSync(join(here, 'tikk-coast.ts'), join(coastSystem, 'index.ts'));
 
-for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-dispatch', 'tikk-port-cargo']) {
+for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-dispatch', 'tikk-port-cargo', 'tikk-port-signage']) {
   const system = join(root, 'src/systems', id);
   mkdirSync(system, { recursive: true });
   copyFileSync(join(here, id + '.ts'), join(system, 'index.ts'));
@@ -224,6 +231,15 @@ for (const model of expectedModels) {
 }
 console.log('[tikk-visual] assembled five self-hosted MakeHuman CC0 GLBs');
 copyFileSync(join(here, '../world-server/state/world.json'), join(modelTarget, 'world-snapshot.json'));
+const rocketboxPublic = join(modelTarget, 'rocketbox');
+const rocketboxMarker = join(rocketboxPublic, 'ready.json');
+mkdirSync(rocketboxPublic, { recursive: true });
+if (!existsSync(rocketboxMarker)) writeFileSync(rocketboxMarker, '{"available":false}\n');
+copyFileSync(join(here, 'rocketbox/LICENSE'), join(rocketboxPublic, 'LICENSE.txt'));
+copyFileSync(join(here, 'rocketbox/ASSET-NOTICES.md'), join(rocketboxPublic, 'ASSET-NOTICES.md'));
+copyFileSync(join(here, 'tikk-rocketbox-characters.ts'), join(root, 'src/tikk-rocketbox-characters.ts'));
+cpSync(join(here, 'rocketbox'), join(root, 'src/rocketbox'), { recursive: true });
+
 const pbrSource = join(here, 'assets/pbr');
 const pbrTarget = join(modelTarget, 'pbr');
 const manifest = JSON.parse(readFileSync(join(pbrSource, 'manifest.json'), 'utf8'));
@@ -305,6 +321,17 @@ if (!mainSource.includes("import { installTikkRealisticCharacters }") || !mainSo
 }
 if (!mainSource.includes("import { installTikkWorldState }") || !mainSource.includes('void installTikkWorldState(game)')) {
   throw new Error('Tikk autonomous world state was not connected to LEONIDA boot');
+}
+if (!mainSource.includes("import { installTikkRocketboxCharacters }")) {
+  mainSource = mainSource.replace(
+    "import { Game } from './core/Game';",
+    "import { Game } from './core/Game';\nimport { installTikkRocketboxCharacters } from './tikk-rocketbox-characters';",
+  );
+}
+if (!mainSource.includes('void installTikkRocketboxCharacters(game)')) {
+  const patched = mainSource.replace('  await game.start();', '  await game.start();\n  void installTikkRocketboxCharacters(game);');
+  if (patched === mainSource) throw new Error('LEONIDA main.ts Rocketbox adapter hook not found');
+  mainSource = patched;
 }
 writeFileSync(mainPath, mainSource);
 console.log('[tikk-visual] patched src/main.ts');
