@@ -79,10 +79,10 @@ try {
       const place = g.world.landmarks.byId('waffle_hut');
       const point = place.door;
       g.player.teleport(point);
-      g.time.setHour(20.3);
-      g.viewCamera.position.set(place.position.x + 6, 2.2, point.z + 22);
+      g.time.setHour(18.75);
+      g.viewCamera.position.set(place.position.x + 3, 2.3, point.z + 10);
       g.viewCamera.lookAt(place.position.x, 2.0, point.z);
-      g.viewCamera.fov = 47;
+      g.viewCamera.fov = 59;
       g.viewCamera.updateProjectionMatrix();
       g.renderer.shadowMap.enabled = false;
       document.getElementById('ui').style.visibility = 'hidden';

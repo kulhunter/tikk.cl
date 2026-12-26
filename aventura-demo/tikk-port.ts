@@ -97,9 +97,9 @@ class Port implements GameSystem {
           this.box(facade, shade, cx, y - .79, .272, 2.75, .088, .32);
         }
       }
-      const signWidth = Math.min(14, width * .8) + .24;
-      const signH = signWidth / 4;
-      const signY = l.footprint.h - 1.6;
+      const signWidth = Math.min(8.8, width * .57);
+      const signH = signWidth / 5.35;
+      const signY = l.footprint.h - 1.26;
       this.box(facade, shade, 0, signY, .26, signWidth + .17, signH + .15, .19);
       const signFace = new Mesh(this.quad, sign);
       signFace.position.set(0, signY, .362);

@@ -16,6 +16,23 @@ const edits = [
     ],
   },
   {
+    path: 'src/world/CityGenerator.ts',
+    replacements: [
+      ["parent: root, props, rng: rng.fork('landmarks') });",
+       "parent: root, props, rng: rng.fork('landmarks'),\n    portFronts: game.params.get('port') !== 'classic' && (!game.params.has('systems') || Boolean(game.params.get('systems')?.split(',').map((id) => id.trim()).includes('tikk-port'))),\n  });"],
+    ],
+  },
+  {
+    path: 'src/world/city/LandmarkBuilder.ts',
+    replacements: [
+      ["  landmarks: Landmarks;\n", "  landmarks: Landmarks;\n  portFronts?: boolean;\n"],
+      ["  const signBatch = new GeometryBatch();", "  const signBatch = new GeometryBatch();\n  const hasPortFront = (l: LandmarkDef) => opts.portFronts && ['waffle_hut', 'store_gellhorn', 'gas_station'].includes(l.id);"],
+      ["    if (l.style !== 'prison') addSign(l, facing);", "    if (l.style !== 'prison' && !hasPortFront(l)) addSign(l, facing);"],
+      ["    const faceLen = facing === 'N' || facing === 'S' ? w : d;\n    faceBox(ctx, 'flat', l.position.x, l.position.z, w / 2, d / 2, facing, LOT_Y + FLOOR + 0.2,",
+       "    if (hasPortFront(l)) return;\n    const faceLen = facing === 'N' || facing === 'S' ? w : d;\n    faceBox(ctx, 'flat', l.position.x, l.position.z, w / 2, d / 2, facing, LOT_Y + FLOOR + 0.2,"],
+    ],
+  },
+  {
     path: 'src/ui/styles.css',
     replacements: [
       ["#ui > * {\n  pointer-events: auto;\n}",
