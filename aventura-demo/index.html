@@ -605,7 +605,7 @@ function applyPersistentWorld(state){
    npc.x=resident.x;npc.z=resident.z;npc.root.position.set(resident.x-cx*chunkSize,heightAt(resident.x,resident.z),resident.z-cz*chunkSize);
    npc.serverGoalPending=true;
   }
-  npc.name=resident.name;npc.job=resident.job;npc.memories=resident.memories||[];npc.skills=resident.skills||{};npc.needs=resident.needs||{};npc.personality=resident.personality||'prudente';npc.longTermGoals=resident.longTermGoals||[];npc.cognition=resident.cognition||{};npc.lastDecision=resident.lastDecision||null;npc.relationships=resident.relationships||{};npc.relationshipDetails=resident.relationshipDetails||{};npc.familyMembers=resident.familyMembers||[];npc.householdId=resident.householdId||null;npc.lifeHistory=resident.lifeHistory||{};npc.inventory=resident.inventory||{};npc.homeX=resident.homeX??npc.homeX;npc.homeZ=resident.homeZ??npc.homeZ;npc.workX=resident.workX??npc.workX;npc.workZ=resident.workZ??npc.workZ;const activity=resident.activity||'Paseando',snapshotChanged=npc.serverSnapshotX===null||Math.hypot(resident.x-npc.serverSnapshotX,resident.z-npc.serverSnapshotZ)>1.2||activity!==npc.serverSnapshotActivity;
+  npc.name=resident.name;npc.job=resident.job;npc.memories=resident.memories||[];npc.skills=resident.skills||{};npc.needs=resident.needs||{};npc.personality=resident.personality||'prudente';npc.longTermGoals=resident.longTermGoals||[];npc.cognition=resident.cognition||{};npc.lastDecision=resident.lastDecision||null;npc.relationships=resident.relationships||{};npc.relationshipDetails=resident.relationshipDetails||{};npc.familyMembers=resident.familyMembers||[];npc.householdId=resident.householdId||null;npc.lifeHistory=resident.lifeHistory||{};npc.llmDialogue=resident.llmDialogue||null;npc.inventory=resident.inventory||{};npc.homeX=resident.homeX??npc.homeX;npc.homeZ=resident.homeZ??npc.homeZ;npc.workX=resident.workX??npc.workX;npc.workZ=resident.workZ??npc.workZ;const activity=resident.activity||'Paseando',snapshotChanged=npc.serverSnapshotX===null||Math.hypot(resident.x-npc.serverSnapshotX,resident.z-npc.serverSnapshotZ)>1.2||activity!==npc.serverSnapshotActivity;
   if(snapshotChanged){npc.serverTargetX=resident.x;npc.serverTargetZ=resident.z;npc.serverActivity=activity;npc.serverSnapshotX=resident.x;npc.serverSnapshotZ=resident.z;npc.serverSnapshotActivity=activity;npc.serverGoalPending=true;}
  });
 }
@@ -613,6 +613,7 @@ window.addEventListener('tikk-world-state',event=>applyPersistentWorld(event.det
 window.__tikkApplyWorldState=applyPersistentWorld;
 function npcSay(npc){
  if(npc.fear>0)return 'No te acerques tanto. Todavía me acuerdo del último disparo.';
+ if(npc.persistent&&npc.llmDialogue?.text&&npc.llmDialogue.expiresAtMinute>=(persistentWorldState?.minute||0))return npc.llmDialogue.text;
  const reason=npc.lastDecision?.reason||npc.cognition?.plan?.reason;
  if(npc.persistent&&reason)return 'Ahora estoy '+(npc.serverActivity||'siguiendo mi rutina').toLowerCase()+'. '+reason.charAt(0).toUpperCase()+reason.slice(1)+'.';
  if(npc.persistent&&npc.memories?.length&&npc.trust>.25)return 'Me acuerdo de lo que hemos vivido. '+npc.memories[npc.memories.length-1];
