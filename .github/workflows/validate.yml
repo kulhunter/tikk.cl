@@ -4,6 +4,10 @@ on:
     branches: [main, 'feature/**', 'integration/**']
   pull_request:
   workflow_dispatch:
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
