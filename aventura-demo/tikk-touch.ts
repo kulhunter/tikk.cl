@@ -76,6 +76,7 @@ class Touch implements GameSystem {
     this.button(this.actions, 'Interactuar', () => this.action('KeyE'));
     this.talkButton = this.button(this.actions, 'Conversar', () => this.action('KeyY'));
     this.button(this.actions, 'Encargo de la Costa', () => this.action('KeyJ'));
+    if (this.game.systems.has('tikk-dispatch')) this.button(this.actions, 'Mesa de despacho', () => this.action('KeyN'));
     this.driveButton = this.button(this.actions, 'Desafío de manejo', () => this.action('KeyB'));
     this.button(this.modalTools, 'Alejar', () => this.mapZoom(1));
     this.button(this.modalTools, 'Acercar', () => this.mapZoom(-1));

@@ -21,6 +21,12 @@ El decorado y el paseo se pueden desactivar para comparar con el original en `/a
 - En móviles se ajusta la calidad por defecto. Se puede abrir con `?quality=low`, `?quality=medium` o `?quality=high` desde la portada. El personaje principal conserva su modelo animado. El compilado arma los cinco GLB desde sus partes, reduciendo de 18 a 5 las peticiones de esos modelos sin cambiar sus bytes. El brillo ambiental HDR se reserva para calidad alta.
 - El juego incluye localmente sus mapas de materiales y la iluminación CC0, con un manifiesto de procedencia e integridad. La copia del estado de los habitantes también se incluye y aparece como tal si no hay conexión a la simulación. `?world=offline` parte solo de esa copia. No necesita descargar esos archivos desde los proveedores para compilar.
 
+## Más vida en el puerto
+
+- **V** cambia la vista de Dan en tierra. En el celular está en **Acciones → Cambiar vista**. El vehículo conserva la cámara exterior y restaura tu vista al bajar.
+- **N**, junto a La Dársena, abre la Mesa de despacho. Lee el pedido y clasifica tres cargas. También se puede jugar con toque.
+- La carga, los contenedores y el mástil son modelos CC0 de Tevy, incluidos localmente y cargados solo cerca del puerto. Los modelos livianos se eligen en pantallas táctiles. Para comparar usa `?cargo=off` en la portada.
+
 ## Prueba local
 
 Desde `aventura-demo/leonida-engine`: aplica `node ../patch-leonida.mjs`, instala con `npm ci` y compila con `npm run build -- --base=./ --outDir=../leonida --emptyOutDir`. Sirve después el repositorio desde la raíz y abre la portada para comprobar el recorrido real.

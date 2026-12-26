@@ -1,0 +1,104 @@
+[
+  {
+    "id": "container-stack-20-ft-three-high",
+    "assetPage": "https://tevy.dev/models/container-stack-20-ft-three-high",
+    "license": "CC0-1.0",
+    "source": "https://tevy.dev/models/container-stack-20-ft-three-high/v1/lod1.glb",
+    "file": "container-stack-20-ft-three-high-lod1.glb",
+    "lod": 1,
+    "bytes": 783320,
+    "sha256": "ed3d07814e848d500df40ab07d8deed4d5a1aa652d25562f37fbcc3dfb3cc3fc",
+    "triangles": 5242,
+    "meters": {
+      "x": 5.276,
+      "y": 7.813,
+      "z": 6.111
+    },
+    "version": 1
+  },
+  {
+    "id": "container-stack-20-ft-three-high",
+    "assetPage": "https://tevy.dev/models/container-stack-20-ft-three-high",
+    "license": "CC0-1.0",
+    "source": "https://tevy.dev/models/container-stack-20-ft-three-high/v1/lod2.glb",
+    "file": "container-stack-20-ft-three-high-lod2.glb",
+    "lod": 2,
+    "bytes": 248344,
+    "sha256": "51c2e344a99c84fec9811e0d509d0220f10e17eb03e696ec133c3047a8f38672",
+    "triangles": 2236,
+    "meters": {
+      "x": 5.276,
+      "y": 7.813,
+      "z": 6.111
+    },
+    "version": 1
+  },
+  {
+    "id": "container-yard-floodlight-mast",
+    "assetPage": "https://tevy.dev/models/container-yard-floodlight-mast",
+    "license": "CC0-1.0",
+    "source": "https://tevy.dev/models/container-yard-floodlight-mast/v1/lod0.glb",
+    "file": "container-yard-floodlight-mast-lod0.glb",
+    "lod": 0,
+    "bytes": 147640,
+    "sha256": "31ac1d54c51d3a977ef204d938acd702a022c77da36adafe4d24f11b95c20a78",
+    "triangles": 1740,
+    "meters": {
+      "x": 2.649,
+      "y": 31.52,
+      "z": 2.649
+    },
+    "version": 1
+  },
+  {
+    "id": "container-yard-floodlight-mast",
+    "assetPage": "https://tevy.dev/models/container-yard-floodlight-mast",
+    "license": "CC0-1.0",
+    "source": "https://tevy.dev/models/container-yard-floodlight-mast/v1/lod2.glb",
+    "file": "container-yard-floodlight-mast-lod2.glb",
+    "lod": 2,
+    "bytes": 60716,
+    "sha256": "536184bebf134f4f1ad16ec9220b04b4427edf31121782a87febab73bfc160c0",
+    "triangles": 948,
+    "meters": {
+      "x": 2.649,
+      "y": 31.52,
+      "z": 2.649
+    },
+    "version": 1
+  },
+  {
+    "id": "wrapped-pallet-load",
+    "assetPage": "https://tevy.dev/models/wrapped-pallet-load",
+    "license": "CC0-1.0",
+    "source": "https://tevy.dev/models/wrapped-pallet-load/v1/lod0.glb",
+    "file": "wrapped-pallet-load-lod0.glb",
+    "lod": 0,
+    "bytes": 275072,
+    "sha256": "ff9e08ec5c601301703b2f50d05f35b9bb8515101d0b98a60fdf7876c4773799",
+    "triangles": 2414,
+    "meters": {
+      "x": 0.804,
+      "y": 1.304,
+      "z": 1.2
+    },
+    "version": 1
+  },
+  {
+    "id": "wrapped-pallet-load",
+    "assetPage": "https://tevy.dev/models/wrapped-pallet-load",
+    "license": "CC0-1.0",
+    "source": "https://tevy.dev/models/wrapped-pallet-load/v1/lod2.glb",
+    "file": "wrapped-pallet-load-lod2.glb",
+    "lod": 2,
+    "bytes": 23576,
+    "sha256": "3aaab546c734f922db93b09020f166d2e5effa203fd8a42dc19737a8796c08a7",
+    "triangles": 70,
+    "meters": {
+      "x": 0.804,
+      "y": 1.304,
+      "z": 1.2
+    },
+    "version": 1
+  }
+]

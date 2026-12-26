@@ -76,10 +76,16 @@ const edits = [
     ],
   },
   {
+    path: 'src/ui/title-screen.css',
+    replacements: [
+      [".title[hidden] {\n  display: none;\n}", ".title[hidden] {\n  display: none;\n}\n\n@media (max-height: 550px), (max-width: 680px) {\n  .title .title-logo { font-size: clamp(58px, 18vh, 108px); }\n  .title .title-sub { font-size: clamp(11px, 3.2vw, 17px); letter-spacing: .14em; }\n  .title .title-buttons { margin-top: clamp(12px, 6vh, 32px); width: min(300px, 83vw); }\n  .title .title-buttons .menu-button { font-size: clamp(18px, 4.2vw, 24px); }\n  .title .title-footer { display: none; }\n}"],
+    ],
+  },
+  {
     path: 'src/ui/styles.css',
     replacements: [
       ["#ui > * {\n  pointer-events: auto;\n}",
-       "#ui > * {\n  pointer-events: auto;\n}\n\n/* Decorative layer must not intercept title-screen and pause-menu clicks. */\n#ui > .ability-fx {\n  pointer-events: none;\n}"],
+       "#ui > * {\n  pointer-events: auto;\n}\n\n/* Decorative layer must not intercept title-screen and pause-menu clicks. */\n#ui > .ability-fx {\n  pointer-events: none;\n}\n#ui.menu-open ~ #tikk-autonomous-world { display: none; }"],
     ],
   },
   {
@@ -152,10 +158,37 @@ const edits = [
   {
     path: 'scripts/smoke.mjs',
     replacements: [
+      ["return chromium.launch({ headless: true, channel: 'chromium', args });", "return chromium.launch({ headless: true, ...(process.env.TIKK_CHROMIUM ? { executablePath: process.env.TIKK_CHROMIUM } : { channel: 'chromium' }), args });"],
+      [
+        "  const page = await context.newPage();",
+        `  const page = await context.newPage();
+  if (args['ci-render']) await page.addInitScript(() => {
+    // On software WebGL, verify real frames without continuously drawing the dense city.
+    // Leave internal renderer calls (including HDRI PMREM generation) untouched.
+    let after = 0;
+    Object.defineProperty(window, '__game', {
+      configurable: true,
+      set(game) {
+        Object.defineProperty(window, '__game', { value: game, configurable: true });
+        game.renderer.setPixelRatio(.5);
+        game.renderer.setSize(innerWidth, innerHeight, false);
+        const draw = game.renderer.render.bind(game.renderer);
+        game.renderer.render = (scene, camera) => {
+          if (scene !== game.scene || camera !== game.viewCamera) return draw(scene, camera);
+          const materialsReady = window.__TIKK_PBR_READY__ === true;
+          if (!materialsReady || after >= 3) return;
+          game.renderer.shadowMap.enabled = false;
+          draw(scene, camera);
+          window.__TIKK_CI_RENDERED__ = ++after;
+        };
+      },
+    });
+  });`,
+      ],
       ["  if (args.perf) params.set('perf', '1');", "  if (args.perf) params.set('perf', '1');\n  if (args.realistic) params.set('world', 'offline');"],
       [
         "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });",
-        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => typeof window.__TIKK_REALISTIC_CHARACTERS_READY__ === 'boolean', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n      await page.waitForFunction(() => window.__TIKK_WORLD_STATE__?.npcs?.length > 0, null, { timeout: 20000 });\n      line('[smoke] Local residents snapshot ready');\n      await page.waitForFunction(() => typeof window.__TIKK_PBR_READY__ === 'boolean', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n    }",
+        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => typeof window.__TIKK_REALISTIC_CHARACTERS_READY__ === 'boolean', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n      await page.waitForFunction(() => window.__TIKK_WORLD_STATE__?.npcs?.length > 0, null, { timeout: 20000 });\n      line('[smoke] Local residents snapshot ready');\n      await page.waitForFunction(() => typeof window.__TIKK_PBR_READY__ === 'boolean', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n      if (args['ci-render']) await page.waitForFunction(() => window.__TIKK_CI_RENDERED__ >= 2, null, { timeout: 65000 });\n    }",
       ],
     ],
   },
@@ -167,7 +200,7 @@ const coastSystem = join(root, 'src/systems/tikk-coast');
 mkdirSync(coastSystem, { recursive: true });
 copyFileSync(join(here, 'tikk-coast.ts'), join(coastSystem, 'index.ts'));
 
-for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving']) {
+for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-dispatch', 'tikk-port-cargo']) {
   const system = join(root, 'src/systems', id);
   mkdirSync(system, { recursive: true });
   copyFileSync(join(here, id + '.ts'), join(system, 'index.ts'));
@@ -218,6 +251,25 @@ for (const asset of manifest.assets) {
 if (expectedMaps.size) throw new Error('Vendored PBR assets missing: ' + [...expectedMaps].join(', '));
 copyFileSync(join(pbrSource, 'manifest.json'), join(pbrTarget, 'manifest.json'));
 console.log('[tikk-visual] verified and copied nine CC0 PBR assets without network');
+const cargoSource = join(here, 'assets/port-cargo');
+const cargoTarget = join(modelTarget, 'port-cargo');
+mkdirSync(cargoTarget, { recursive: true });
+const cargoCatalog = JSON.parse(readFileSync(join(cargoSource, 'sources.json'), 'utf8'));
+const cargoExpected = new Set(['container-stack-20-ft-three-high-lod1.glb','container-stack-20-ft-three-high-lod2.glb',
+  'container-yard-floodlight-mast-lod0.glb','container-yard-floodlight-mast-lod2.glb','wrapped-pallet-load-lod0.glb','wrapped-pallet-load-lod2.glb']);
+for (const asset of cargoCatalog) {
+  if (!cargoExpected.delete(asset.file) || asset.license !== 'CC0-1.0') throw new Error('Unexpected cargo asset: ' + asset.file);
+  const bytes = readFileSync(join(cargoSource, asset.file));
+  if (bytes.length !== asset.bytes || createHash('sha256').update(bytes).digest('hex') !== asset.sha256) {
+    throw new Error('Invalid cargo asset: ' + asset.file);
+  }
+  writeFileSync(join(cargoTarget, asset.file), bytes);
+}
+if (cargoExpected.size) throw new Error('Missing cargo assets: ' + [...cargoExpected].join(', '));
+for (const file of ['sources.json','README.md','basis-universal-LICENSE.txt','meshoptimizer-LICENSE.txt','three-LICENSE.txt']) {
+  copyFileSync(join(cargoSource, file), join(cargoTarget, file));
+}
+
 
 copyFileSync(join(here, 'tikk-realistic-characters.ts'), join(root, 'src/tikk-realistic-characters.ts'));
 console.log('[tikk-visual] copied realistic character runtime');
@@ -279,3 +331,5 @@ for (const edit of edits) {
   writeFileSync(path, content);
   console.log('[tikk-visual] patched ' + edit.path);
 }
+
+await import('./patch-tikk-camera.mjs');

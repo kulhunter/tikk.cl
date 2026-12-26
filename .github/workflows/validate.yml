@@ -26,7 +26,7 @@ jobs:
           npm test
           npm run build
           npx playwright install --with-deps chromium
-          npm run smoke -- --seconds=2 --width=640 --height=400 --name=tikk-leonida --realistic=1
+          npm run smoke -- --seconds=2 --width=640 --height=400 --name=tikk-leonida --realistic=1 --ci-render=1
         working-directory: aventura-demo/leonida-engine
       - name: Upload LEONIDA browser smoke screenshot
         if: always()

@@ -47,7 +47,7 @@
     const url=new URL(frame.dataset.src, location.href);
     const choices={
       quality:['low','medium','high'],touch:['0','1'],port:['classic'],
-      weather:['wet','off'],campaign:['classic'],world:['offline']
+      weather:['wet','off'],campaign:['classic'],world:['offline'],cargo:['off','lite','full']
     };
     const requested=new URLSearchParams(location.search);
     for(const [key,values] of Object.entries(choices)){
