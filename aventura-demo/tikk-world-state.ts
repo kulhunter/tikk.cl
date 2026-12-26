@@ -119,6 +119,7 @@ class ResidentBrain implements PedBrain {
 }
 function syncResidents(game:Game,state:WorldState):void {
  if(!game.systems.has('world')||!game.systems.has('player')||!game.systems.has('peds'))return;
+ const peds=game.peds;if(!peds)return;
  ensureMapping(game,state);
  const graph=game.world.roadGraph;
  for(const resident of state.npcs){
@@ -127,15 +128,15 @@ function syncResidents(game:Game,state:WorldState):void {
   const home=mapPoint(game,resident.homeX,resident.homeZ,rng,false);
   const work=mapPoint(game,resident.workX,resident.workZ,rng,false);
   let record=residentPeds.get(resident.id);
-  if(record&&!game.peds.all.includes(record.ped))record=undefined;
+  if(record&&!peds.all.includes(record.ped))record=undefined;
   if(record&&!record.ped.isAlive){
-   game.peds.despawn(record.ped);residentPeds.delete(resident.id);record=undefined;
+   peds.despawn(record.ped);residentPeds.delete(resident.id);record=undefined;
   }
   if(!record){
    const spawnHit=graph.nearestSidewalkPoint(current);
    const heading=spawnHit?Math.atan2(spawnHit.direction.x,spawnHit.direction.z):rng.range(0,Math.PI*2);
    const brain=new ResidentBrain(resident,rng,current,home,work);
-   const ped=game.peds.spawn(residentType(resident.job),current,{brain,heading});
+   const ped=peds.spawn(residentType(resident.job),current,{brain,heading});
    ped.state='scripted';
    if(ped.object3d)ped.object3d.userData.tikkResidentId=resident.id;
    record={ped,brain,resident};residentPeds.set(resident.id,record);
@@ -148,8 +149,9 @@ function syncResidents(game:Game,state:WorldState):void {
 }
 function updateInteraction(game:Game):void {
  if(!game.systems.has('player')||!game.systems.has('peds')||!game.systems.has('ui'))return;
+ const ui=game.ui;if(!ui)return;
  if(!game.input.isDown('KeyE'))talkHeld=false;
- if(game.ui.isModal||game.ui.dialogue.active){game.ui.clearPrompt('dan-resident');promptedResident=null;return;}
+ if(ui.isModal||ui.dialogue.active){ui.clearPrompt('dan-resident');promptedResident=null;return;}
  const player=game.player.position;
  let nearest:ResidentPedRecord|null=null,best=3.1*3.1;
  for(const record of residentPeds.values()){
@@ -158,19 +160,19 @@ function updateInteraction(game:Game):void {
   if(d<best){best=d;nearest=record;}
  }
  if(!nearest){
-  if(promptedResident){game.ui.clearPrompt('dan-resident');promptedResident=null;}
+  if(promptedResident){ui.clearPrompt('dan-resident');promptedResident=null;}
   return;
  }
  if(promptedResident!==nearest.resident.id){
   promptedResident=nearest.resident.id;
-  game.ui.prompt('dan-resident','E · HABLAR CON '+nearest.resident.name.toUpperCase());
+  ui.prompt('dan-resident','E · HABLAR CON '+nearest.resident.name.toUpperCase());
  }
  if(game.input.isDown('KeyE')&&!talkHeld){
   talkHeld=true;
   const resident=nearest.resident,minute=activeState?.minute||0;
   const fresh=resident.llmDialogue?.expiresAtMinute!==undefined&&resident.llmDialogue.expiresAtMinute>=minute;
   const line=fresh&&resident.llmDialogue?.text?resident.llmDialogue.text:resident.llmDecision?.reason||resident.lastDecision?.reason||'Estoy siguiendo con mi día. ¿Qué necesitas?';
-  void game.ui.dialogue.show([{speaker:resident.name,text:line,seconds:5}]);
+  void ui.dialogue.show([{speaker:resident.name,text:line,seconds:5}]);
  }
 }
 function render(state:WorldState,source:string):void {
