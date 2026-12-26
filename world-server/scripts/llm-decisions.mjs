@@ -42,7 +42,7 @@ async function askMind(npc,index){
   }));
   const allowed=new Set(candidates.map(action=>action.id));
   const relationships=Object.entries(npc.relationships||{}).slice(0,6).map(([id,trust])=>({
-    id,trust:Number(trust.toFixed(2)),
+    id,trust:Number(Number(trust||0).toFixed(2)),
     detail:npc.relationshipDetails?.[id]?.stage||"sin definir"
   }));
   const context={
