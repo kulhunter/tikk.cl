@@ -1,4 +1,4 @@
-import { Color, IcosahedronGeometry, InstancedMesh, Mesh, Object3D, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3, type Texture, type TextureLoader } from 'three';
+import { AdditiveBlending, CanvasTexture, Color, Matrix4, MeshBasicMaterial, PlaneGeometry, IcosahedronGeometry, InstancedMesh, Mesh, Object3D, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3, type Texture, type TextureLoader } from 'three';
 import { Config } from './core/Config';
 import type { Game } from './core/Game';
 import { GeometryBatch } from './gfx/GeometryBatch';
@@ -88,6 +88,71 @@ export function applyStreetDetail(material: MeshStandardMaterial, kind: 'road' |
   material.needsUpdate = true;
 }
 
+/** Small baked pools under the actual starter-street fixtures, not engine lights. */
+function addGateLampPools(game: Game): void {
+  const heads = game.worldRoot.getObjectByName('props:lampGlow') as InstancedMesh | undefined;
+  if (!heads?.isInstancedMesh) return;
+  heads.updateWorldMatrix(true, false);
+  const matrix = new Matrix4(), position = new Vector3(), facing = new Vector3();
+  const sites: { x: number; y: number; z: number; yaw: number; distance: number }[] = [];
+  for (let i = 0; i < heads.count; i++) {
+    heads.getMatrixAt(i, matrix);
+    matrix.premultiply(heads.matrixWorld);
+    position.setFromMatrixPosition(matrix);
+    const distance = Math.hypot(position.x + 200, position.z + 822);
+    if (distance > 118 || position.y < 6.6 || position.y > 7.4) continue;
+    // The head’s local +X is the direction of the arm, toward the road.
+    facing.setFromMatrixColumn(matrix, 0).normalize();
+    const x = position.x + facing.x * 1.1, z = position.z + facing.z * 1.1;
+    const y = game.physics.groundHeightAt(x, z, 1, 2);
+    if (y === null || y < -.1 || y > .24) continue;
+    const lane = game.world.roadGraph.nearestLanePoint({ x, y, z });
+    if (!lane || Math.hypot(lane.point.x - x, lane.point.z - z) > 5.3) continue;
+    sites.push({ x, y: Math.max(y, Config.world.roadSurfaceY) + .008, z, yaw: Math.atan2(-facing.z, facing.x), distance });
+  }
+  sites.sort((a, b) => a.distance - b.distance);
+  if (!sites.length) return;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const halo = ctx.createRadialGradient(32, 32, 0, 32, 32, 31);
+  halo.addColorStop(0, 'rgba(255,255,255,0.90)');
+  halo.addColorStop(.24, 'rgba(255,255,255,0.69)');
+  halo.addColorStop(.55, 'rgba(255,255,255,0.29)');
+  halo.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 64, 64);
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+
+  const count = Math.min(6, sites.length);
+  const material = new MeshBasicMaterial({
+    color: 0xffca88, map, transparent: true, depthWrite: false,
+    blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -1, opacity: 0,
+  });
+  const ground = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const pools = new InstancedMesh(ground, material, count);
+  pools.name = 'tikk-gate-lamp-pools';
+  const transform = new Object3D();
+  transform.scale.set(9.4, 1, 8.2);
+  for (let i = 0; i < count; i++) {
+    const { x, y, z, yaw } = sites[i];
+    transform.position.set(x, y, z);
+    transform.rotation.y = yaw;
+    transform.updateMatrix();
+    pools.setMatrixAt(i, transform.matrix);
+  }
+  pools.instanceMatrix.needsUpdate = true;
+  pools.computeBoundingSphere();
+  pools.onBeforeRender = () => {
+    const dusk = Math.max(0, Math.min(1, (game.world.night01 - .12) / .74));
+    material.opacity = .26 * dusk * dusk * (3 - 2 * dusk);
+  };
+  game.worldRoot.add(pools);
+}
+
 /** Tiny street hardware: same batch, one draw; flush to ground and non-blocking. */
 export function addGateStreetHardware(game: Game): void {
   if (!game.systems.has('world')) return;
@@ -124,6 +189,7 @@ export function addGateStreetHardware(game: Game): void {
   const hardware = new Mesh(batch.build(), material);
   hardware.name = 'tikk-gate-street-hardware';
   game.worldRoot.add(hardware);
+  addGateLampPools(game);
 
   // A short avenue of salt-tolerant, wind-shaped trees on grass beyond the
   // existing four-meter footpaths. Seeded, three low-poly canopy lobes each.
