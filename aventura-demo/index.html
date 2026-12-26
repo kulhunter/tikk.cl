@@ -271,6 +271,11 @@ function addTownStreetDetails(group,cx,cz,roadSegments,roadWidth){
   const x=centerX-2.7+stripe*.9,wx=cx*chunkSize+x,z=chunkZRoad(wx,cz);
   const mark=addMesh(group,new THREE.BoxGeometry(.48,.035,urbanRoadWidth-1.0),paintMat,x,heightAt(wx,cz*chunkSize+z)+.115,z);mark.userData.chunkOwnedGeometry=true;
  }
+ // Perpendicular curbside bay separators; parked vehicles share this slot spacing.
+ for(const side of [-1,1])for(let x=8;x<chunkSize-3;x+=8.5){
+  const wx=cx*chunkSize+x,center=chunkZRoad(wx,cz),localZ=center+side*3.25,worldZ=cz*chunkSize+localZ;
+  const mark=addMesh(group,new THREE.BoxGeometry(.11,.035,2.15),paintMat,x,heightAt(wx,worldZ)+.12,localZ);mark.userData.chunkOwnedGeometry=true;
+ }
  for(const x of [18,70])for(const side of [-1,1]){
   const wx=cx*chunkSize+x,z=chunkZRoad(wx,cz)+side*(urbanRoadWidth*.5+2.25),y=heightAt(wx,cz*chunkSize+z);
   const pole=addMesh(group,new THREE.CylinderGeometry(.075,.12,6.2,8),poleMat,x,y+3.1,z);
@@ -364,7 +369,7 @@ function makeChunk(cx,cz){
   }
  }
 if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,87)>.68){const ix=12+seeded(cx,cz,88)*38,iz=12+seeded(cx,cz,89)*38;addOpenInterior(group,cx,cz,ix,iz,Math.abs(cx+cz))}
- if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,90)>.48){const vx=14+seeded(cx,cz,91)*66,side=seeded(cx,cz,93)>.5?1:-1,vz=chunkZRoad(cx*chunkSize+vx,cz)+side*3.35;addParkedVehicle(group,cx,cz,vx,vz,Math.abs(cx+cz))}
+ if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,90)>.48){const vx=8+Math.floor(seeded(cx,cz,91)*9)*8.5,side=seeded(cx,cz,93)>.5?1:-1,vz=chunkZRoad(cx*chunkSize+vx,cz)+side*3.35;addParkedVehicle(group,cx,cz,vx,vz,Math.abs(cx+cz))}
  if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,714)>.2){
   addAmbientTraffic(group,cx,cz,0);
   if(!touchDevice&&seeded(cx,cz,715)>.38)addAmbientTraffic(group,cx,cz,1);
