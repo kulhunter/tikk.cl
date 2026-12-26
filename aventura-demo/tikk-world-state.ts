@@ -150,7 +150,7 @@ function syncResidents(game:Game,state:WorldState):void {
 function updateInteraction(game:Game):void {
  if(!game.systems.has('player')||!game.systems.has('peds')||!game.systems.has('ui'))return;
  const ui=game.ui;if(!ui)return;
- if(!game.input.isDown('KeyE'))talkHeld=false;
+ if(!game.input.isDown('KeyY'))talkHeld=false;
  if(ui.isModal||ui.dialogue.active){ui.clearPrompt('dan-resident');promptedResident=null;return;}
  const player=game.player.position;
  let nearest:ResidentPedRecord|null=null,best=3.1*3.1;
@@ -165,7 +165,7 @@ function updateInteraction(game:Game):void {
  }
  if(promptedResident!==nearest.resident.id){
   promptedResident=nearest.resident.id;
-  ui.prompt('dan-resident','E · HABLAR CON '+nearest.resident.name.toUpperCase());
+  ui.prompt('dan-resident','Y · HABLAR CON '+nearest.resident.name.toUpperCase());
  }
  if(game.input.isDown('KeyE')&&!talkHeld){
   talkHeld=true;
