@@ -17,3 +17,11 @@ test("each NPC receives a persistent individual identity and origin memory",()=>
  assert.equal(first,again);assert.ok(first.values.length>=3);assert.ok(first.knowledge.length>=4);
  assert.equal(typeof npc.memory[0],"object");assert.equal(npc.memory[0].kind,"work");
 });
+
+test("cognition status reports the active local LLM runtime and decisions",()=>{
+ const status=cognitionStatus({memory:[],longTermMemories:[],cognition:{llmCalls:4,llmDecisions:3,llmModel:"Qwen2.5-1.5B-Instruct-Q4_K_M"}});
+ assert.equal(status.mode,"local-llm-hybrid");
+ assert.equal(status.llmCalls,4);
+ assert.equal(status.llmDecisions,3);
+ assert.equal(status.llmModel,"Qwen2.5-1.5B-Instruct-Q4_K_M");
+});
