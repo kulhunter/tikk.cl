@@ -74,7 +74,6 @@ try {
     const g = window.__game, station = g.worldRoot.getObjectByName('tikk-dispatch').position;
     g.player.teleport({ x: station.x - 1.35, y: .2, z: station.z });
   });
-  console.log(await frame.evaluate(() => { const g = window.__game; return [g.player.position.toArray(), g.worldRoot.getObjectByName('tikk-dispatch').position.toArray(), g.input.isBlocked, g.state.interior, g.state.blips.filter(b => b.id.startsWith('tikk-')), g.ui.isModal, g.missions?.active]; }));
   await frame.waitForFunction(() => window.__game.state.prompts.some(p => p.key === 'KeyN'));
   await action('Mesa de despacho');
   const board = view.locator('#tikk-dispatch');

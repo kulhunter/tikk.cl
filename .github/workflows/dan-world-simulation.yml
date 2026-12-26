@@ -2,6 +2,7 @@ name: DAN — Autonomous World Simulation
 
 on:
   push:
+    branches: ["main"]
     paths:
       - ".github/workflows/dan-world-simulation.yml"
       - "world-server/scripts/github-world-tick.mjs"
@@ -15,11 +16,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: dan-autonomous-world
+  group: dan-autonomous-world-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   simulate:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
