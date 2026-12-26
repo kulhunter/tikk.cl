@@ -4,6 +4,7 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import type { AnimationClip, Vector3 } from 'three';
 import type { Game } from './core/Game';
 import { dressDan, dressDanFallback } from './tikk-dan-look';
+import { getTikkResidentId } from './tikk-world-state';
 
 const MODEL_ROOT = new URL('tikk-assets/', window.location.href);
 const CHARACTER_FILES = [
@@ -24,7 +25,7 @@ type PedLike = {
   vehicle: unknown;
   ragdolled: boolean;
   pose?: { speed01?: number };
-  object3d?: { userData?: { tikkResidentId?: string } } | null;
+  brain?: unknown;
   tikkSkinned?: boolean;
 };
 
@@ -167,7 +168,7 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
       const nearby = (peds?.all ?? []) as unknown as readonly PedLike[];
       const selected = skinnedPeds === 0 ? [] : nearby
         .filter((ped) => ped.active && ped.isAlive && !ped.vehicle && !ped.ragdolled)
-        .map((ped) => ({ ped, d2: ped.position.distanceToSquared(playerPos), resident: Boolean(ped.object3d?.userData?.tikkResidentId) }))
+        .map((ped) => ({ ped, d2: ped.position.distanceToSquared(playerPos), resident: Boolean(getTikkResidentId(ped)) }))
         .filter((item) => item.d2 <= pedRadius * pedRadius)
         .sort((a, b) => Number(b.resident) - Number(a.resident) || a.d2 - b.d2)
         .slice(0, skinnedPeds);

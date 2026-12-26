@@ -19,7 +19,7 @@ El decorado y el paseo se pueden desactivar para comparar con el original en `/a
 - En pantallas táctiles: joystick izquierdo, deslizar a la derecha para mirar y botones de interacción, conducción y actividades. En escritorio se mantienen las teclas.
 - En el puerto puede aparecer neblina y llovizna; `?weather=wet` permite verla y `?weather=off` la desactiva.
 - En móviles se ajusta la calidad por defecto. Se puede abrir con `?quality=low`, `?quality=medium` o `?quality=high` desde la portada. El personaje principal conserva su modelo animado. El compilado arma los cinco GLB desde sus partes, reduciendo de 18 a 5 las peticiones de esos modelos sin cambiar sus bytes. El brillo ambiental HDR se reserva para calidad alta.
-- El juego incluye localmente sus mapas de materiales y la iluminación CC0, con un manifiesto de procedencia e integridad. No necesita descargar esos archivos desde los proveedores para compilar.
+- El juego incluye localmente sus mapas de materiales y la iluminación CC0, con un manifiesto de procedencia e integridad. La copia del estado de los habitantes también se incluye y aparece como tal si no hay conexión a la simulación. `?world=offline` parte solo de esa copia. No necesita descargar esos archivos desde los proveedores para compilar.
 
 ## Prueba local
 

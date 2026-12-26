@@ -7,6 +7,7 @@ import { SidewalkNav } from './systems/peds/brains/SidewalkNav';
 
 const SNAPSHOT_URL = 'https://raw.githubusercontent.com/kulhunter/tikk.cl/main/world-server/state/world.json';
 const WORKER_URL = 'https://tikk-world.dan-tagle.workers.dev';
+const LOCAL_SNAPSHOT = new URL('tikk-assets/world-snapshot.json', window.location.href).href;
 type Resident = {
  id:string;name:string;job?:string;personality?:string;activity?:string;goal?:string;
  x?:number;z?:number;homeX?:number;homeZ?:number;workX?:number;workZ?:number;
@@ -105,6 +106,7 @@ function currentGoal(resident:Resident,minute:number):string{
 }
 class ResidentBrain implements PedBrain {
  private resident:Resident;
+ get residentId():string{return this.resident.id;}
  private readonly rng:Random;
  private readonly nav=new SidewalkNav();
  private current:V3;
@@ -151,6 +153,9 @@ class ResidentBrain implements PedBrain {
   const speed=goal==='explore'?1.45:goal==='socialize'?1.15:goal==='gather_wood'||goal==='collect_tools'?1.05:1.25;
   if(this.nav.sidewalk)ped.moveToward(this.nav.target,speed);else ped.moveToward(target,speed);
  }
+}
+export function getTikkResidentId(ped:{brain?:unknown}):string|null {
+ return ped.brain instanceof ResidentBrain?ped.brain.residentId:null;
 }
 function syncResidents(game:Game,state:WorldState):void {
  if(!game.systems.has('world')||!game.systems.has('player')||!game.systems.has('peds'))return;
@@ -288,11 +293,38 @@ function render(state:WorldState,source:string):void {
  if(activeGame)syncResidents(activeGame,state);
 }
 async function fetchState(url:string,source:string):Promise<boolean>{
- try{const response=await fetch(url+(url.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});if(!response.ok)return false;const state=await response.json() as WorldState;if(!Array.isArray(state.npcs)||!Number.isFinite(state.minute))return false;state.npcs=state.npcs.filter(npc=>npc&&typeof npc.id==='string'&&typeof npc.name==='string');render(state,source);return true;}catch(error){console.warn('[DAN world] snapshot unavailable:',error);return false;}
+ const controller=new AbortController();
+ const timer=window.setTimeout(()=>controller.abort(),4500);
+ try{
+  // Same-origin archive is versioned with the build; remote state must not use stale cache.
+  const local=source==='COPIA LOCAL';
+  const endpoint=local?url:url+(url.includes('?')?'&':'?')+'t='+Date.now();
+  const response=await fetch(endpoint,{cache:local?'default':'no-store',signal:controller.signal});
+  if(!response.ok)return false;
+  const state=await response.json() as WorldState;
+  if(!Array.isArray(state.npcs)||!Number.isFinite(state.day)||!Number.isFinite(state.minute))return false;
+  state.npcs=state.npcs.filter(npc=>npc&&typeof npc.id==='string'&&typeof npc.name==='string');
+  if(!state.npcs.length)return false;
+  // A cached Worker response must never rewind residents after a newer snapshot.
+  if(activeState && (state.day<activeState.day || (state.day===activeState.day&&state.minute<activeState.minute)))return false;
+  render(state,source);
+  return true;
+ }catch(error){console.warn('[DAN world] snapshot unavailable:',error);return false;}
+ finally{window.clearTimeout(timer);}
 }
 export async function installTikkWorldState(game:Game):Promise<void>{
  activeGame=game;panel();
- const refresh=async()=>{if(await fetchState(SNAPSHOT_URL,'GITHUB'))return;await fetchState(WORKER_URL+'/api/world','WORKER');};
- await refresh(); window.setInterval(()=>{void refresh();},30000);
- console.info('[DAN world] autonomous residents and local LLM dialogue bridge ready');
+ // Populate the city even where GitHub/raw or the Worker cannot be reached.
+ await fetchState(LOCAL_SNAPSHOT,'COPIA LOCAL');
+ if(game.params.get('world')==='offline')return;
+ let refreshing=false;
+ const refresh=async()=>{
+  if(refreshing||document.hidden)return;
+  refreshing=true;
+  try{if(!await fetchState(SNAPSHOT_URL,'GITHUB'))await fetchState(WORKER_URL+'/api/world','WORKER');}
+  finally{refreshing=false;}
+ };
+ void refresh();
+ window.setInterval(()=>{void refresh();},30000);
+ console.info('[DAN world] bundled resident state and autonomous dialogue bridge ready');
 }

@@ -28,7 +28,7 @@
   </style>
 </head>
 <body>
-  <iframe id="world" src="/aventura-demo/leonida/" title="Dan — Historias de la Costa" allow="autoplay; fullscreen; gamepad; pointer-lock; accelerometer; gyroscope" allowfullscreen></iframe>
+  <iframe id="world" data-src="/aventura-demo/leonida/" title="Dan — Historias de la Costa" allow="autoplay; fullscreen; gamepad; pointer-lock; accelerometer; gyroscope" allowfullscreen></iframe>
   <main id="loading">
     <div class="card">
       <div class="brand">TIKK · MUNDO ABIERTO</div>
@@ -44,17 +44,17 @@
     const loading=document.getElementById('loading');
     const status=document.getElementById('boot-status');
     const fallback=document.getElementById('fallback');
-    const url=new URL(frame.getAttribute('src'), location.href);
+    const url=new URL(frame.dataset.src, location.href);
     const choices={
       quality:['low','medium','high'],touch:['0','1'],port:['classic'],
-      weather:['wet','off'],campaign:['classic']
+      weather:['wet','off'],campaign:['classic'],world:['offline']
     };
     const requested=new URLSearchParams(location.search);
     for(const [key,values] of Object.entries(choices)){
       const value=requested.get(key);
       if(values.includes(value))url.searchParams.set(key,value);
     }
-    if(url.search)frame.src=url.href;
+    frame.src=url.href;
     document.getElementById('game-direct').href=url.href;
     const lite=new URL(url);lite.searchParams.set('quality','low');
     document.getElementById('game-lite').href=lite.href;

@@ -152,9 +152,10 @@ const edits = [
   {
     path: 'scripts/smoke.mjs',
     replacements: [
+      ["  if (args.perf) params.set('perf', '1');", "  if (args.perf) params.set('perf', '1');\n  if (args.realistic) params.set('world', 'offline');"],
       [
         "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });",
-        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => typeof window.__TIKK_REALISTIC_CHARACTERS_READY__ === 'boolean', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n      await page.waitForFunction(() => typeof window.__TIKK_PBR_READY__ === 'boolean', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n    }",
+        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => typeof window.__TIKK_REALISTIC_CHARACTERS_READY__ === 'boolean', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n      await page.waitForFunction(() => window.__TIKK_WORLD_STATE__?.npcs?.length > 0, null, { timeout: 20000 });\n      line('[smoke] Local residents snapshot ready');\n      await page.waitForFunction(() => typeof window.__TIKK_PBR_READY__ === 'boolean', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n    }",
       ],
     ],
   },
@@ -197,6 +198,7 @@ for (const model of expectedModels) {
   writeFileSync(join(modelTarget, file), bytes);
 }
 console.log('[tikk-visual] assembled five self-hosted MakeHuman CC0 GLBs');
+copyFileSync(join(here, '../world-server/state/world.json'), join(modelTarget, 'world-snapshot.json'));
 const pbrSource = join(here, 'assets/pbr');
 const pbrTarget = join(modelTarget, 'pbr');
 const manifest = JSON.parse(readFileSync(join(pbrSource, 'manifest.json'), 'utf8'));
