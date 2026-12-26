@@ -170,7 +170,7 @@ function addAmbientTraffic(group,cx,cz,index){
   model.rotation.y=direction>0?-Math.PI/2:Math.PI/2;
   model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});
   model.userData.tikkAmbientTraffic=true;group.add(model);
-  ambientTraffic.push({model,group,cx,cz,x:localX,direction,lane,speed:5.5+seeded(index,cx,712)*4.5,phase:seeded(cx,index,713)*Math.PI*2});
+  ambientTraffic.push({model,group,cx,cz,x:localX,direction,lane,groundOffset:-bounds.min.y*scale,speed:5.5+seeded(index,cx,712)*4.5,phase:seeded(cx,index,713)*Math.PI*2});
  }).catch(e=>console.warn('Tráfico: modelo CC0 no disponible',modelName,e));
 }
 function updateAmbientTraffic(dt,now){
@@ -183,7 +183,7 @@ function updateAmbientTraffic(dt,now){
   else car.model.visible=true;
   const worldX=car.cx*chunkSize+car.x,worldZ=car.cz*chunkSize+chunkZRoad(worldX,car.cz)+car.lane;
   const ground=heightAt(worldX,worldZ);
-  car.model.position.set(car.x,ground,worldZ-car.cz*chunkSize);
+  car.model.position.set(car.x,ground+car.groundOffset,worldZ-car.cz*chunkSize);
   car.model.rotation.y=car.direction>0?-Math.PI/2:Math.PI/2;
   car.model.position.y+=Math.sin(now*.0018+car.phase)*.012;
  }
