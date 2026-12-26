@@ -249,7 +249,21 @@ function addTownStreetDetails(group,cx,cz,roadSegments,roadWidth){
   const glow=new THREE.PointLight(0xffd69a,.75,15,2);glow.position.set(x-side*1.12,y+5.7,z);group.add(glow);
  }
 }
-function chunkZRoad(worldX,cz){return chunkSize*(.5+.16*Math.sin(worldX*.0031+cz*.71)+.055*Math.sin(worldX*.0087+cz*1.9))}
+
+function addTownStorefront(group,x,z,y,side,variant){
+ const w=13.5,d=9.2,h=7.1,front=z-side*d*.5;
+ const colors=[0xb9a58b,0x9caaa3,0xc0b8a5,0xa9a0a0];
+ const wall=mat(colors[variant%4],.9),trim=mat(0xe6dfd0,.78),dark=mat(0x343a3b,.68),glass=mat(0x58777d,.2,{metalness:.18}),awning=mat(variant%2?0x8b4438:0x385c65,.82),sign=mat(0x272c2b,.82);
+ const b=(bw,bh,bd,m,px,py,pz)=>addMesh(group,new THREE.BoxGeometry(bw,bh,bd),m,px,py,pz);
+ b(w,h,d,wall,x,y+h/2,z);b(w+.25,.3,d+.25,trim,x,y+h+.15,z);b(w+.45,.35,d+.4,dark,x,y+h+.48,z);
+ for(const px of [-4.25,0,4.25]){b(2.3,1.85,.18,trim,x+px,y+5.05,front);b(1.95,1.48,.1,glass,x+px,y+5.05,front+side*.12);b(.08,1.5,.08,dark,x+px,y+5.05,front+side*.19);b(2.05,.08,.08,dark,x+px,y+5.05,front+side*.19);b(2.5,.15,.3,trim,x+px,y+4.08,front+side*.12)}
+ b(8.8,2.7,.2,trim,x,y+1.8,front);b(6.1,2.25,.12,glass,x-1.1,y+1.8,front+side*.14);b(1.45,2.25,.14,dark,x+3.15,y+1.8,front+side*.2);b(.1,2.3,.08,trim,x+1.95,y+1.8,front+side*.22);
+ b(9.6,.18,1.5,awning,x,y+3.4,front-side*.62);b(9.6,.55,.18,sign,x,y+4.02,front+side*.1);
+ for(let px=-4.4;px<=4.4;px+=2.2)b(.7,.5,1.45,trim,x+px,y+3.5,front-side*.62);
+ for(const px of [-5.8,5.8]){b(.14,2.7,.16,trim,x+px,y+1.65,front+side*.12);b(.3,.12,.22,trim,x+px,y+3.5,front+side*.42)}
+ b(1.1,2.2,.15,dark,x+w*.34,y+1.1,z+side*d*.48);
+ for(const px of [-4.7,4.7])b(1.25,.72,1.1,dark,x+px,y+h+.82,z);
+}function chunkZRoad(worldX,cz){return chunkSize*(.5+.16*Math.sin(worldX*.0031+cz*.71)+.055*Math.sin(worldX*.0087+cz*1.9))}
 function makeChunk(cx,cz){
  const key=cx+','+cz;if(chunkMap.has(key))return;
  const group=new THREE.Group();group.position.set(cx*chunkSize,0,cz*chunkSize);worldGroup.add(group);
@@ -285,6 +299,13 @@ function makeChunk(cx,cz){
  roadGeometry.setIndex(roadIndices);roadGeometry.computeVertexNormals();
  const road=new THREE.Mesh(roadGeometry,mats.road);road.receiveShadow=true;road.userData.chunkOwnedGeometry=true;group.add(road);
  if(isTownChunk)addTownStreetDetails(group,cx,cz,roadSegments,roadWidth);
+ // Mixed-use street frontage: shops face the road and frame a pedestrian-scale district.
+ if(isTownChunk&&seeded(cx,cz,121)>.26){
+  for(const side of [-1,1]){
+   const sx=24+seeded(cx+side,cz,122)*48,sz=chunkZRoad(cx*chunkSize+sx,cz)+side*(roadWidth*.5+9.2);
+   addTownStorefront(group,sx,sz,heightAt(cx*chunkSize+sx,cz*chunkSize+sz),side,Math.abs(cx*3+cz+side));
+  }
+ }
  // Modern CC0 town landmarks: authored high-detail buildings with pinned versions and LODs.
  if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,94)>=.64){
   const variant=seeded(cx,cz,96),bx=22+seeded(cx,cz,97)*48,bz=22+seeded(cx,cz,98)*48;
