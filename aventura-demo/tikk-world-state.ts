@@ -88,7 +88,7 @@ class ResidentBrain implements PedBrain {
   const moved=Math.hypot(current.x-this.current.x,current.z-this.current.z)>3.2;
   const changed=goal!==this.lastGoal;
   this.resident=resident;this.current=current;this.home=home;this.work=work;
-  if(moved||changed)this.replan=true;
+  if(moved||changed){this.replan=true;this.lastTarget={x:current.x,y:current.y,z:current.z};}
  }
  update(ped:IPed,ctx:PedContext,_dt:number):void {
   const minute=activeState?.minute||0;
