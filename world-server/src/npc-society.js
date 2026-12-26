@@ -98,7 +98,8 @@ export function preferredSocialPartner(npc,nearby){
       const familiarity=Math.min(1,(detail?.interactions||0)/12);
       const recent=detail?.lastInteraction?Math.max(0,1-(Math.abs((npc.lastKnownMinute||0)-detail.lastInteraction)/1440)):0;
       const distance=Math.hypot((npc.x||0)-(other.x||0),(npc.z||0)-(other.z||0));
-      return trust*2+familiarity*.22+recent*.12-distance*.006;
+      const family=(npc.familyMembers||[]).includes(other.id)?1.15:0;
+      return family+trust*2+familiarity*.22+recent*.12-distance*.006;
     };
     return score(b)-score(a);
   })[0];
