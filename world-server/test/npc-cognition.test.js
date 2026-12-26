@@ -5,7 +5,8 @@ function resident(){return {id:"npc-1",name:"Amalia",job:"CARPINTERO",needs:{foo
  memory:[{day:1,minute:100,kind:"work",text:"Practiqué carpintería y mejoré mi oficio.",importance:.7},
  {day:1,minute:200,kind:"social",text:"Compartí un momento con Diego y fortalecí nuestro vínculo.",importance:.6},
  {day:1,minute:300,kind:"work",text:"Trabajé en el taller y fabriqué una mesa.",importance:.7},
- {day:1,minute:400,kind:"social",text:"Ayudé a una vecina y cooperé con la comunidad.",importance:.8}],
+ {day:1,minute:400,kind:"social",text:"Ayudé a una vecina y cooperé con la comunidad.",importance:.8},
+ {day:1,minute:450,kind:"help",text:"Cooperé con Diego para reparar el refugio.",importance:.82}],
  longTermMemories:[],longTermGoals:["mantenerme sano"],beliefs:{},cognition:{}};}
 test("memory retrieval ranks relevant experiences",()=>{const npc=resident();const recalled=retrieveMemories(npc,"carpintería oficio",500,3);assert.ok(recalled.length>0);assert.match(recalled[0].text,/carpintería|oficio/i);});
 test("offline reflection updates beliefs and personal goals",()=>{const npc=resident();const reflection=reflectOnLife(npc,2,600);assert.ok(reflection.text.length>0);assert.equal(npc.beliefs.community,"La cooperación puede mejorar la vida de todos.");assert.ok(npc.longTermGoals.some(goal=>goal.includes("fortalecer una relación")));assert.equal(cognitionStatus(npc).llmCalls,0);assert.equal(cognitionStatus(npc).externalDependencies,0);});
