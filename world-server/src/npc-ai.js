@@ -81,15 +81,15 @@ export function tickNPC(npc,index,state){
     if(friend){
       const trust=npc.relationships[friend.id]??0;
       // A strained relationship may still produce a normal conversation; conflict is not automatic.
-      const encounterKind=trust<-.25&&r<.18?"conflict":"conversation";
+      const isFamily=(npc.familyMembers||[]).includes(friend.id),encounterKind=trust<-.25&&r<.18?"conflict":isFamily?"family":"conversation";
       formRelationship(npc,friend,encounterKind,minute);
       npc.needs.belonging=clamp(npc.needs.belonging-.08,0,100);
       friend.needs=friend.needs||{};
       friend.needs.belonging=clamp((friend.needs.belonging??35)-.04,0,100);
-      remember(npc,{minute,day:state.day,kind:"social",importance:.58,text:encounterKind==="conflict"?"Tuve una discusión con "+friend.name+".":"Compartí un momento con "+friend.name+"; nuestro vínculo es "+(npc.relationshipDetails[friend.id]?.stage||"nuevo")+"."});
+      remember(npc,{minute,day:state.day,kind:"social",importance:.58,text:encounterKind==="conflict"?"Tuve una discusión con "+friend.name+".":encounterKind==="family"?"Pasé tiempo con mi familia, junto a "+friend.name+".":"Compartí un momento con "+friend.name+"; nuestro vínculo es "+(npc.relationshipDetails[friend.id]?.stage||"nuevo")+"."});
       remember(friend,{minute,day:state.day,kind:"social",importance:.52,text:"Me encontré con "+npc.name+" en el valle."});
       if(Array.isArray(state.events)){
-        const text=encounterKind==="conflict"?npc.name+" y "+friend.name+" tuvieron un desacuerdo.":npc.name+" y "+friend.name+" compartieron un encuentro.";
+        const text=encounterKind==="conflict"?npc.name+" y "+friend.name+" tuvieron un desacuerdo.":encounterKind==="family"?npc.name+" pasó tiempo con su familiar "+friend.name+".":npc.name+" y "+friend.name+" compartieron un encuentro.";
         state.events.push({minute,day:state.day,text});
         if(state.events.length>40)state.events.shift();
       }
