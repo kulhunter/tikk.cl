@@ -41,8 +41,10 @@ async function askMind(npc,index){
     target:action.target,score:Number(action.score.toFixed(1))
   }));
   const allowed=new Set(candidates.map(action=>action.id));
-  const relationships=Object.entries(npc.relationships||{}).slice(0,6).map(([id,trust])=>({
-    id,trust:Number(Number(trust||0).toFixed(2)),
+  const relationships=Object.entries(npc.relationships||{}).sort((a,b)=>Number(b[1]||0)-Number(a[1]||0)).slice(0,6).map(([id,trust])=>({
+    id,name:state.npcs.find(person=>person.id===id)?.name||id,
+    trust:Number(Number(trust||0).toFixed(2)),
+    kind:npc.relationshipDetails?.[id]?.kind||"conocido",
     detail:npc.relationshipDetails?.[id]?.stage||"sin definir"
   }));
   const context={
@@ -50,11 +52,14 @@ async function askMind(npc,index){
     mood:npc.mood,energy:npc.energy,hunger:npc.hunger,needs:npc.needs||{},
     inventory:npc.inventory||{},beliefs:npc.beliefs||{},
     longTermGoals:(npc.longTermGoals||[]).slice(0,4),
+    household:{id:npc.householdId||null,family:(npc.familyMembers||[]).map(id=>state.npcs.find(person=>person.id===id)?.name||id)},
+    lifeHistory:npc.lifeHistory||{},
     memories:(npc.memory||npc.memories||[]).slice(-5).map(item=>typeof item==="string"?item:clampText(item.text,120)),
     longTermMemories:(npc.longTermMemories||[]).slice(-3).map(item=>clampText(item.text,120)),
     reflection:clampText(npc.cognition?.lastReflection||npc.cognition?.reflection?.text,150),
     relationships,nearby:nearby.map(person=>({name:person.name,activity:person.activity,relationship:npc.relationshipDetails?.[person.id]?.stage||"vecino"})),
     worldLocations:(state.locations||[]).slice(0,8).map(location=>({name:location.name,kind:location.kind,stock:location.stock||{}})),
+    recentWorldEvents:(state.events||[]).slice(-4).map(event=>clampText(event.text,120)),
     currentPlan:npc.cognition?.plan||null,
     candidates
   };
