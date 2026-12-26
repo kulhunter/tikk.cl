@@ -77,5 +77,5 @@ jobs:
           test -s world-server/LLM-RUNTIME.md
           test -s world-server/wrangler.toml
           test -s WORLD-ARCHITECTURE.md
-          grep -q 'name:"Tikk"' index.html || grep -q 'name":"Tikk' index.html
+          grep -q 'DAN — Versión GTA VI' index.html
           grep -q 'function publishGift' app.js
