@@ -1,0 +1,77 @@
+import { strict as assert } from 'node:assert';
+import { chromium } from './leonida-engine/node_modules/playwright/index.mjs';
+
+// Serve the built repository root. TIKK_TEST_URL and TIKK_CHROMIUM are optional overrides.
+const url = process.env.TIKK_TEST_URL || 'http://127.0.0.1:8000';
+const browser = await chromium.launch({ headless: true, executablePath: process.env.TIKK_CHROMIUM,
+  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-dev-shm-usage'] });
+try {
+  const page = await browser.newPage({ viewport: { width: 850, height: 580 } });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, '__game', { configurable: true, set(g) {
+      Object.defineProperty(window, '__game', { value: g, configurable: true });
+      g.renderer.render = () => {};
+    } });
+  });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  const frame = page.frameLocator('#world');
+  const inner = () => page.frames().find((f) => f.url().includes('/aventura-demo/leonida/'));
+  await frame.getByRole('button', { name: 'Jugar como Dan' }).click({ timeout: 60000 });
+  await inner().waitForFunction(() => window.__GAME_READY__ === true);
+  const proof = await inner().evaluate(() => {
+    const g = window.__game;
+    const dispatch = g.systems.get('tikk-dispatch');
+    const board = document.getElementById('tikk-dispatch');
+    const pin = () => g.state.blips.find((b) => b.id === 'tikk-dispatch-pin')?.label;
+    const mounted = g.player.isMounted;
+    const cash = g.state.cash;
+    // Use the real DOM and Input edge handlers, but step Dispatch itself while
+    // the render loop is stopped to avoid timing/focus and host refresh races.
+    g.stop();
+    const pulse = (code) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
+      dispatch.update();
+      g.input.endFrame();
+    };
+    const initialPin = pin();
+    pulse('KeyN');
+    const unavailable = board.hidden;
+    const point = g.worldRoot.getObjectByName('tikk-dispatch').position;
+    Object.defineProperty(g.player, 'position', { configurable: true, value: point });
+    pulse('KeyN');
+    const opened = !board.hidden;
+    pulse('Digit2');
+    const wrongFeedback = board.textContent.includes('no coincide');
+    const buttons = [...board.querySelectorAll('button')];
+    buttons[3].click();
+    const tapClosed = board.hidden;
+    pulse('KeyN');
+    buttons[2].click();
+    const partial = JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-dispatch'];
+    pulse('Digit1');
+    pulse('Digit2');
+    const final = dispatch.serialize();
+    const finished = board.textContent.includes('Pedidos listos');
+    const finalPin = pin();
+    const rewarded = g.state.cash === cash + 120;
+    pulse('Digit2');
+    const rewardOnce = g.state.cash === cash + 120;
+    return { mounted, initialPin, unavailable, opened, wrongFeedback, tapClosed, partial, final,
+      finished, finalPin, rewarded, rewardOnce, toastCount: document.querySelectorAll(".notifications .notification").length };
+  });
+  assert.deepEqual(proof, {
+    mounted: false, initialPin: 'Mesa de despacho · Almacén La Dársena', unavailable: true, opened: true,
+    wrongFeedback: true, tapClosed: true, partial: { sorted: 1, completed: false }, final: { sorted: 3, completed: true },
+    finished: true, finalPin: 'Mesa de despacho · Completada', rewarded: true, rewardOnce: true, toastCount: 3,
+  });
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await frame.getByRole('button', { name: 'Continuar' }).click({ timeout: 60000 });
+  const restored = await inner().evaluate(() => window.__game.systems.get('tikk-dispatch').serialize());
+  assert.deepEqual(restored, { sorted: 3, completed: true });
+  assert.deepEqual(errors, []);
+  console.log('Dispatch smoke passed: actual home/title, map pin, location gate, keyboard and touch buttons, wrong choice, three orders, one reward, partial save and Continue reload.');
+} finally { await browser.close(); }

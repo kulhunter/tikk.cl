@@ -25,16 +25,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Cache Rocketbox crowd assets
-        uses: actions/cache@v4
-        with:
-          path: aventura-demo/leonida-engine/public/tikk-assets/rocketbox
-          key: rocketbox-${{ runner.os }}-${{ hashFiles('aventura-demo/download-rocketbox-assets.mjs') }}
-      - name: Cache CC0 PBR textures and HDRI
-        uses: actions/cache@v4
-        with:
-          path: aventura-demo/leonida-engine/public/tikk-assets/pbr
-          key: pbr-${{ runner.os }}-${{ hashFiles('aventura-demo/download-pbr-assets.mjs') }}
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -47,17 +37,11 @@ jobs:
       - name: Install LEONIDA dependencies
         run: npm ci
         working-directory: aventura-demo/leonida-engine
-      - name: Download CC0 PBR textures and HDRI
-        run: node ../download-pbr-assets.mjs
-        working-directory: aventura-demo/leonida-engine
-      - name: Download MIT Rocketbox crowd avatars and animation clips
-        run: node ../download-rocketbox-assets.mjs
-        working-directory: aventura-demo/leonida-engine
       - name: Build LEONIDA for nested Pages route
         run: npm run build -- --base=./ --outDir=../leonida --emptyOutDir
         working-directory: aventura-demo/leonida-engine
       - name: Remove build-only dependencies from Pages artifact
-        run: rm -rf aventura-demo/leonida-engine/node_modules aventura-demo/leonida-engine/public/tikk-assets aventura-demo/assets/characters/models
+        run: rm -rf aventura-demo/leonida-engine/node_modules aventura-demo/leonida-engine/public/tikk-assets aventura-demo/assets/characters/models aventura-demo/assets/pbr aventura-demo/assets/port-cargo
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact

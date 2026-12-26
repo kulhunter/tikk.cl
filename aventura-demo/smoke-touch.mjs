@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { chromium, devices } from './leonida-engine/node_modules/playwright/index.mjs';
+
+const base = process.env.TIKK_TEST_URL || 'http://127.0.0.1:8000';
+const browser = await chromium.launch({
+  executablePath: process.env.TIKK_CHROMIUM, headless: true,
+  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-dev-shm-usage'],
+});
+const ready = '(window.__GAME_READY__ === true)';
+try {
+  const phone = await browser.newContext({ ...devices['iPhone 11'], defaultBrowserType: 'chromium' });
+  const page = await phone.newPage();
+  const fatal = [];
+  page.on('pageerror', e => fatal.push(e.message));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, '__game', {
+      configurable: true,
+      set(game) {
+        Object.defineProperty(window, '__game', { value: game, configurable: true });
+        game.renderer.render = () => {};
+      },
+    });
+  });
+  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  const view = page.frameLocator('#world');
+  await view.getByRole('button', { name: 'Jugar como Dan' }).tap({ timeout: 60000 });
+  const frame = page.frames().find(f => f.url().includes('/aventura-demo/leonida/'));
+  await frame.waitForFunction(ready);
+  assert.equal(await frame.evaluate(() => matchMedia('(pointer: coarse)').matches), true);
+  await view.locator('.tikk-touch-stick').waitFor();
+  const cdp = await phone.newCDPSession(page);
+  const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+
+  // Use real touch events, including pointer capture and a second simultaneous finger.
+  const stick = await view.locator('.tikk-touch-stick').boundingBox();
+  const sx = stick.x + stick.width / 2;
+  const sy = stick.y + stick.height / 2;
+  const initial = await frame.evaluate(() => [window.__game.player.position.x, window.__game.player.position.z, window.__game.camera.yaw]);
+  await touch('touchStart', [{ x: sx, y: sy, id: 1 }]);
+  await touch('touchMove', [{ x: sx, y: sy - 38, id: 1 }]);
+  await frame.waitForFunction(([x, z]) => Math.hypot(window.__game.player.position.x - x, window.__game.player.position.z - z) > .35, initial);
+
+  const look = await view.locator('.tikk-touch-look').boundingBox();
+  const lx = look.x + 40, ly = look.y + 170;
+  await touch('touchStart', [{ x: sx, y: sy - 38, id: 1 }, { x: lx, y: ly, id: 2 }]);
+  await touch('touchMove', [{ x: sx, y: sy - 38, id: 1 }, { x: lx + 85, y: ly - 16, id: 2 }]);
+  await frame.waitForFunction(yaw => Math.abs(window.__game.camera.yaw - yaw) > .05, initial[2]);
+  await touch('touchCancel', []);
+  await frame.waitForFunction(() => !window.__game.input.isDown('KeyW'));
+
+  await view.getByRole('button', { name: 'Mapa', exact: true }).tap();
+  await view.locator('.fullmap').waitFor();
+  const map = await view.locator('.fullmap canvas').boundingBox();
+  await page.touchscreen.tap(map.x + map.width * .45, map.y + map.height * .55);
+  await frame.waitForFunction(() => Boolean(window.__game.state.waypoint));
+  await view.getByRole('button', { name: 'Acercar' }).tap();
+  await view.getByRole('button', { name: 'Cerrar mapa' }).tap();
+  await view.locator('.fullmap').waitFor({ state: 'hidden' });
+  await view.getByRole('button', { name: 'Acciones' }).tap();
+  await view.getByRole('button', { name: 'Encargo de la Costa' }).tap();
+  await frame.waitForFunction(() => document.querySelector('#tikk-coast-run')?.textContent.includes('1/3'));
+
+  await frame.evaluate(() => {
+    const g = window.__game;
+    g.vehicles.spawn('sedan', {
+      x: g.player.position.x + 2.4, y: g.player.position.y + .1, z: g.player.position.z,
+    }, g.player.heading);
+  });
+  await view.getByRole('button', { name: 'Subir', exact: true }).tap();
+  await frame.waitForFunction(() => window.__game.player.isMounted);
+  const mounted = await frame.evaluate(() => [window.__game.player.position.x, window.__game.player.position.z]);
+  await touch('touchStart', [{ x: sx, y: sy, id: 1 }]);
+  await touch('touchMove', [{ x: sx, y: sy - 38, id: 1 }]);
+  await frame.waitForFunction(([x, z]) => Math.hypot(window.__game.player.position.x - x, window.__game.player.position.z - z) > .35, mounted);
+  await touch('touchEnd', []);
+  await view.getByRole('button', { name: 'Bajar', exact: true }).tap();
+  await frame.waitForFunction(() => !window.__game.player.isMounted);
+  await view.getByRole('button', { name: 'Pausa', exact: true }).tap();
+  await frame.waitForFunction(() => window.__game.ui.isPaused);
+  assert.deepEqual(fatal, []);
+  await phone.close();
+
+  const desktop = await browser.newPage();
+  await desktop.addInitScript(() => {
+    Object.defineProperty(window, '__game', { configurable: true, set(game) {
+      Object.defineProperty(window, '__game', { value: game, configurable: true });
+      game.renderer.render = () => {};
+    } });
+  });
+  await desktop.goto(base + '/aventura-demo/leonida/', { waitUntil: 'domcontentloaded' });
+  await desktop.waitForFunction(ready);
+  assert.equal(await desktop.locator('#tikk-touch').isVisible(), false);
+  console.log('Touch smoke (iPhone 11 emulation): walk/look multitouch, cancel, map/GPS, coastal job, enter/drive/exit vehicle, pause; desktop overlay stays hidden.');
+} finally {
+  await browser.close();
+}

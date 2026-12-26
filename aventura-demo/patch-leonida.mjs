@@ -1,4 +1,5 @@
-import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -6,18 +7,101 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, 'leonida-engine');
 const edits = [
   {
+    path: 'src/main.ts',
+    replacements: [
+      ["  console.error('[boot]', err);", "  (window as unknown as { __TIKK_BOOT_FAILED__?: boolean }).__TIKK_BOOT_FAILED__ = true;\n  console.error('[boot]', err);"],
+    ],
+  },
+  {
+    path: 'src/core/Game.ts',
+    replacements: [
+      ["    const modules: SystemModule[] = [];\n    for (const [path, load] of Object.entries(loaders)) {\n      const id = path.split('/').slice(-2, -1)[0];\n      if (wanted && !wanted.has(id)) continue;\n      try {\n        const mod = await load();\n        if (!mod.default || mod.default.id !== id) {\n          console.error(`[system:${id}] index.ts must default-export a SystemModule with id '${id}'`);\n          continue;\n        }\n        modules.push(mod.default);\n      } catch (err) {\n        console.error(`[system:${id}] failed to load module`, err);\n      }\n    }",
+       "    const discovered = await Promise.all(Object.entries(loaders).map(async ([path, load]): Promise<SystemModule | undefined> => {\n      const id = path.split('/').slice(-2, -1)[0];\n      if (wanted && !wanted.has(id)) return;\n      try {\n        const mod = await load();\n        if (!mod.default || mod.default.id !== id) {\n          console.error(`[system:${id}] index.ts must default-export a SystemModule with id '${id}'`);\n          return;\n        }\n        return mod.default;\n      } catch (err) {\n        console.error(`[system:${id}] failed to load module`, err);\n        return;\n      }\n    }));\n    const modules = discovered.filter((module): module is SystemModule => module !== undefined);"],
+      ["import { Debug } from '../debug/Debug';", "import { Debug } from '../debug/Debug';\nimport { getTikkQuality, type TikkQuality } from '../tikk-performance';"],
+      ["  readonly perf = new Perf();", "  readonly perf = new Perf();\n  readonly quality: TikkQuality;"],
+      ["    this.params = new URLSearchParams(window.location.search);", "    this.params = new URLSearchParams(window.location.search);\n    this.quality = getTikkQuality(this.params);"],
+      ["antialias: true, powerPreference:", "antialias: this.quality.antialias, powerPreference:"],
+      ["Math.min(window.devicePixelRatio, Config.render.maxPixelRatio)", "Math.min(window.devicePixelRatio || 1, Config.render.maxPixelRatio, this.quality.maxDpr)"],
+      ["this.renderer.shadowMap.enabled = Config.render.shadows;", "this.renderer.shadowMap.enabled = Config.render.shadows && this.quality.shadows;"],
+    ],
+  },
+  {
+    path: 'src/core/Input.ts',
+    replacements: [
+      ["    if (this.pointerLocked) return;", "    if (this.pointerLocked || typeof this.canvas.requestPointerLock !== 'function' || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
+    ],
+  },
+  {
+    path: 'src/systems/ui/index.ts',
+    replacements: [
+      ["    if (this.game.input.pointerLocked || this.isModal) return;", "    if (this.game.input.pointerLocked || this.isModal || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
+    ],
+  },
+  {
+    path: 'index.html',
+    replacements: [
+      ['content="width=device-width, initial-scale=1.0"', 'content="width=device-width, initial-scale=1.0, viewport-fit=cover"'],
+    ],
+  },
+  {
+    path: 'src/systems/ui/settings.ts',
+    replacements: [
+      ["  if (game.renderer.shadowMap.enabled !== s.shadows) {\n    game.renderer.shadowMap.enabled = s.shadows;",
+       "  const shadows = s.shadows && game.quality.shadows;\n  if (game.renderer.shadowMap.enabled !== shadows) {\n    game.renderer.shadowMap.enabled = shadows;"],
+    ],
+  },
+  {
     path: 'src/ui/TitleScreen.ts',
     replacements: [
       ["this.el.append(el('div', 'title-logo', 'Leonida'), el('div', 'title-sub', 'Vice City, Leonida'));",
-       "this.el.append(el('div', 'title-logo', 'DAN'), el('div', 'title-sub', 'VERSIÓN GTA VI · MUNDO ABIERTO'));"],
+       "this.el.append(el('div', 'title-logo', 'DAN'), el('div', 'title-sub', 'HISTORIAS DE LA COSTA · MUNDO ABIERTO'));"],
+      ["'New Game'", "'Jugar como Dan'"],
+      ["'Continue'", "'Continuar'"],
       ["'Non-commercial fan project'", "'Proyecto independiente · No afiliado a Rockstar Games'"],
+    ],
+  },
+  {
+    path: 'src/world/CityGenerator.ts',
+    replacements: [
+      ["parent: root, props, rng: rng.fork('landmarks') });",
+       "parent: root, props, rng: rng.fork('landmarks'),\n    portFronts: game.params.get('port') !== 'classic' && (!game.params.has('systems') || Boolean(game.params.get('systems')?.split(',').map((id) => id.trim()).includes('tikk-port'))),\n  });"],
+    ],
+  },
+  {
+    path: 'src/world/city/LandmarkBuilder.ts',
+    replacements: [
+      ["  landmarks: Landmarks;\n", "  landmarks: Landmarks;\n  portFronts?: boolean;\n"],
+      ["  const signBatch = new GeometryBatch();", "  const signBatch = new GeometryBatch();\n  const hasPortFront = (l: LandmarkDef) => opts.portFronts && ['waffle_hut', 'store_gellhorn', 'gas_station'].includes(l.id);"],
+      ["    if (l.style !== 'prison') addSign(l, facing);", "    if (l.style !== 'prison' && !hasPortFront(l)) addSign(l, facing);"],
+      ["    const faceLen = facing === 'N' || facing === 'S' ? w : d;\n    faceBox(ctx, 'flat', l.position.x, l.position.z, w / 2, d / 2, facing, LOT_Y + FLOOR + 0.2,",
+       "    if (hasPortFront(l)) return;\n    const faceLen = facing === 'N' || facing === 'S' ? w : d;\n    faceBox(ctx, 'flat', l.position.x, l.position.z, w / 2, d / 2, facing, LOT_Y + FLOOR + 0.2,"],
+    ],
+  },
+  {
+    path: 'src/ui/title-screen.css',
+    replacements: [
+      [".title[hidden] {\n  display: none;\n}", ".title[hidden] {\n  display: none;\n}\n\n@media (max-height: 550px), (max-width: 680px) {\n  .title .title-logo { font-size: clamp(58px, 18vh, 108px); }\n  .title .title-sub { font-size: clamp(11px, 3.2vw, 17px); letter-spacing: .14em; }\n  .title .title-buttons { margin-top: clamp(12px, 6vh, 32px); width: min(300px, 83vw); }\n  .title .title-buttons .menu-button { font-size: clamp(18px, 4.2vw, 24px); }\n  .title .title-footer { display: none; }\n}"],
+    ],
+  },
+  {
+    path: 'src/ui/Notifications.ts',
+    replacements: [
+      ["    while (this.entries.length > N.max) this.retire(this.entries[0]);",
+       "    while (this.entries.length > N.max) this.entries.shift()?.el.remove();"],
+    ],
+  },
+  {
+    path: 'src/ui/styles.css',
+    replacements: [
+      ["#ui > * {\n  pointer-events: auto;\n}",
+       "#ui > * {\n  pointer-events: auto;\n}\n\n/* Decorative layers must not intercept game and menu clicks. */\n#ui > .ability-fx,\n#ui > .cards {\n  pointer-events: none;\n}\n#ui.menu-open ~ #tikk-autonomous-world { display: none; }"],
     ],
   },
   {
     path: 'src/ui/PauseMenu.ts',
     replacements: [
       ["left.append(el('h1', 'menu-heading', 'Leonida'), el('div', 'menu-subheading', 'Paused'));",
-       "left.append(el('h1', 'menu-heading', 'DAN'), el('div', 'menu-subheading', 'VERSIÓN GTA VI'));"],
+       "left.append(el('h1', 'menu-heading', 'DAN'), el('div', 'menu-subheading', 'HISTORIAS DE LA COSTA'));"],
     ],
   },
   {
@@ -38,17 +122,9 @@ const edits = [
     ],
   },
   {
-    path: 'src/systems/peds/PedRenderer.ts',
+    path: 'src/systems/vehicles/index.ts',
     replacements: [
-      [
-        "import { BoxGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, type BufferGeometry, type Group } from 'three';",
-        "import { Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, type BufferGeometry, type Group } from 'three';\nimport { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';",
-      ],
-      ["new BoxGeometry(PED_HAIR.w, PED_HAIR.h, PED_HAIR.d)", "new RoundedBoxGeometry(PED_HAIR.w, PED_HAIR.h, PED_HAIR.d, 4, 0.025)"],
-      [
-        "    computePedPartMatrices(ped.pose, ped.heading, ped.position, this.matrices, ped.ragdolled ? ped.bodyQuat : undefined);",
-        "    if ((ped as Ped & { tikkSkinned?: boolean }).tikkSkinned) {\n      for (let i = 0; i < PED_PART_COUNT; i++) this.meshes[i].setMatrixAt(slot, ZERO_MATRIX);\n      return;\n    }\n    computePedPartMatrices(ped.pose, ped.heading, ped.position, this.matrices, ped.ragdolled ? ped.bodyQuat : undefined);",
-      ],
+      ["      else this.renderer.hide(v.slot);\n",""],
     ],
   },
   {
@@ -66,34 +142,149 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/characters/index.ts',
+    replacements: [
+      ["import { PED_PALETTES, setPedPalette } from '../../gfx/PedBuilder';",
+       "import { setPedPalette } from '../../gfx/PedBuilder';\nimport { DAN_PALETTE } from '../../tikk-dan-look';"],
+      ["const palette = PED_PALETTES[id];", "const palette = DAN_PALETTE;"],
+    ],
+  },
+  {
+    path: 'src/systems/missions/index.ts',
+    replacements: [
+      ["if (this.newGameTimer < 0 && this.done.size === 0 && !this.active) this.start('m1');",
+       "if (this.game.params.get('campaign') === 'classic' && this.newGameTimer < 0 && this.done.size === 0 && !this.active) this.start('m1');"],
+    ],
+  },
+  {
     path: 'scripts/smoke.mjs',
     replacements: [
+      ["return chromium.launch({ headless: true, channel: 'chromium', args });", "return chromium.launch({ headless: true, ...(process.env.TIKK_CHROMIUM ? { executablePath: process.env.TIKK_CHROMIUM } : { channel: 'chromium' }), args });"],
+      [
+        "  const page = await context.newPage();",
+        `  const page = await context.newPage();
+  if (args['ci-render']) await page.addInitScript(() => {
+    // On software WebGL, verify real frames without continuously drawing the dense city.
+    // Leave internal renderer calls (including HDRI PMREM generation) untouched.
+    let after = 0;
+    Object.defineProperty(window, '__game', {
+      configurable: true,
+      set(game) {
+        Object.defineProperty(window, '__game', { value: game, configurable: true });
+        game.renderer.setPixelRatio(.5);
+        game.renderer.setSize(innerWidth, innerHeight, false);
+        const draw = game.renderer.render.bind(game.renderer);
+        game.renderer.render = (scene, camera) => {
+          if (scene !== game.scene || camera !== game.viewCamera) return draw(scene, camera);
+          const materialsReady = window.__TIKK_PBR_READY__ === true;
+          if (!materialsReady || after >= 3) return;
+          game.renderer.shadowMap.enabled = false;
+          draw(scene, camera);
+          window.__TIKK_CI_RENDERED__ = ++after;
+        };
+      },
+    });
+  });`,
+      ],
+      ["  if (args.perf) params.set('perf', '1');", "  if (args.perf) params.set('perf', '1');\n  if (args.realistic) params.set('world', 'offline');"],
       [
         "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });",
-        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ !== 'loading', null, { timeout: 180000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n      await page.waitForFunction(() => window.__TIKK_ROCKETBOX_READY__ !== 'loading', null, { timeout: 180000 });\n      const rocketboxReady = await page.evaluate(() => window.__TIKK_ROCKETBOX_READY__ === true);\n      if (!rocketboxReady) throw new Error('Rocketbox crowd avatars and animation rigs did not initialize');\n      line('[smoke] Rocketbox rigged crowd avatars and LOD ready');\n      await page.waitForFunction(() => window.__TIKK_PBR_READY__ !== 'loading', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n    }",
+        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => typeof window.__TIKK_REALISTIC_CHARACTERS_READY__ === 'boolean', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n      await page.waitForFunction(() => window.__TIKK_WORLD_STATE__?.npcs?.length > 0, null, { timeout: 30000 });\n      line('[smoke] Local residents snapshot ready');\n      await page.waitForFunction(() => typeof window.__TIKK_PBR_READY__ === 'boolean', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n      if (args['ci-render']) await page.waitForFunction(() => window.__TIKK_CI_RENDERED__ >= 2, null, { timeout: 65000 });\n    }",
       ],
     ],
   },
 ];
 
+copyFileSync(join(here, 'tikk-dan-look.ts'), join(root, 'src/tikk-dan-look.ts'));
+
+const coastSystem = join(root, 'src/systems/tikk-coast');
+mkdirSync(coastSystem, { recursive: true });
+copyFileSync(join(here, 'tikk-coast.ts'), join(coastSystem, 'index.ts'));
+
+for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-dispatch', 'tikk-port-cargo', 'tikk-port-signage', 'tikk-port-yard']) {
+  const system = join(root, 'src/systems', id);
+  mkdirSync(system, { recursive: true });
+  copyFileSync(join(here, id + '.ts'), join(system, 'index.ts'));
+}
+copyFileSync(join(here, 'tikk-touch.css'), join(root, 'src/systems/tikk-touch/touch.css'));
+const residents = join(root, 'src/systems/tikk-residents');
+mkdirSync(residents, { recursive: true });
+writeFileSync(join(residents, 'index.ts'), "export { residentInteractionModule as default } from '../../tikk-world-state';\n");
+
+copyFileSync(join(here, 'tikk-performance.ts'), join(root, 'src/tikk-performance.ts'));
+
 const modelSource = join(here, 'assets/characters/models');
 const modelTarget = join(root, 'public/tikk-assets');
 mkdirSync(modelTarget, { recursive: true });
-for (const file of readdirSync(modelSource)) {
-  if (file.endsWith('.part00') || /\.part\d+$/.test(file)) {
-    copyFileSync(join(modelSource, file), join(modelTarget, file));
+const modelFiles = readdirSync(modelSource);
+const expectedModels = ['base_body_anim', 'clothing_tshirt', 'clothing_jeans', 'clothing_shoes', 'hair_short02'];
+for (const model of expectedModels) {
+  const file = model + '.glb';
+  const prefix = file + '.part';
+  const parts = modelFiles.filter((name) => name.startsWith(prefix)).sort();
+  if (!parts.length || parts.some((name, i) => name !== prefix + String(i).padStart(2, '0'))) {
+    throw new Error('Missing or misordered GLB chunks: ' + file);
+  }
+  const bytes = Buffer.concat(parts.map((name) => readFileSync(join(modelSource, name))));
+  if (bytes.length < 12 || bytes.toString('ascii', 0, 4) !== 'glTF' || bytes.readUInt32LE(8) !== bytes.length) {
+    throw new Error('Invalid assembled GLB: ' + file);
+  }
+  writeFileSync(join(modelTarget, file), bytes);
+}
+console.log('[tikk-visual] assembled five self-hosted MakeHuman CC0 GLBs');
+copyFileSync(join(here, '../world-server/state/world.json'), join(modelTarget, 'world-snapshot.json'));
+const rocketboxPublic = join(modelTarget, 'rocketbox');
+const rocketboxMarker = join(rocketboxPublic, 'ready.json');
+mkdirSync(rocketboxPublic, { recursive: true });
+if (!existsSync(rocketboxMarker)) writeFileSync(rocketboxMarker, '{"available":false}\n');
+copyFileSync(join(here, 'rocketbox/LICENSE'), join(rocketboxPublic, 'LICENSE.txt'));
+copyFileSync(join(here, 'rocketbox/ASSET-NOTICES.md'), join(rocketboxPublic, 'ASSET-NOTICES.md'));
+copyFileSync(join(here, 'tikk-rocketbox-characters.ts'), join(root, 'src/tikk-rocketbox-characters.ts'));
+cpSync(join(here, 'rocketbox'), join(root, 'src/rocketbox'), { recursive: true });
+
+const pbrSource = join(here, 'assets/pbr');
+const pbrTarget = join(modelTarget, 'pbr');
+const manifest = JSON.parse(readFileSync(join(pbrSource, 'manifest.json'), 'utf8'));
+const expectedMaps = new Set(['facade', 'asphalt', 'concrete', 'ground'].flatMap((id) =>
+  [id + '-normal.jpg', id + '-roughness.jpg']).concat('urban_street_01_1k.hdr'));
+mkdirSync(pbrTarget, { recursive: true });
+for (const asset of manifest.assets) {
+  for (const file of asset.maps) {
+    if (!expectedMaps.delete(file)) throw new Error('Unexpected PBR manifest path: ' + file);
+    const bytes = readFileSync(join(pbrSource, file));
+    if (bytes.length !== asset.sizes[file] || createHash('sha256').update(bytes).digest('hex') !== asset.sha256[file]) {
+      throw new Error('Vendored PBR asset failed integrity check: ' + file);
+    }
+    writeFileSync(join(pbrTarget, file), bytes);
   }
 }
-console.log('[tikk-visual] copied self-hosted MakeHuman CC0 model chunks');
+if (expectedMaps.size) throw new Error('Vendored PBR assets missing: ' + [...expectedMaps].join(', '));
+copyFileSync(join(pbrSource, 'manifest.json'), join(pbrTarget, 'manifest.json'));
+console.log('[tikk-visual] verified and copied nine CC0 PBR assets without network');
+const cargoSource = join(here, 'assets/port-cargo');
+const cargoTarget = join(modelTarget, 'port-cargo');
+mkdirSync(cargoTarget, { recursive: true });
+const cargoCatalog = JSON.parse(readFileSync(join(cargoSource, 'sources.json'), 'utf8'));
+const cargoExpected = new Set(['container-stack-20-ft-three-high-lod1.glb','container-stack-20-ft-three-high-lod2.glb',
+  'container-yard-floodlight-mast-lod0.glb','container-yard-floodlight-mast-lod2.glb','wrapped-pallet-load-lod0.glb','wrapped-pallet-load-lod2.glb']);
+for (const asset of cargoCatalog) {
+  if (!cargoExpected.delete(asset.file) || asset.license !== 'CC0-1.0') throw new Error('Unexpected cargo asset: ' + asset.file);
+  const bytes = readFileSync(join(cargoSource, asset.file));
+  if (bytes.length !== asset.bytes || createHash('sha256').update(bytes).digest('hex') !== asset.sha256) {
+    throw new Error('Invalid cargo asset: ' + asset.file);
+  }
+  writeFileSync(join(cargoTarget, asset.file), bytes);
+}
+if (cargoExpected.size) throw new Error('Missing cargo assets: ' + [...cargoExpected].join(', '));
+for (const file of ['sources.json','README.md','basis-universal-LICENSE.txt','meshoptimizer-LICENSE.txt','three-LICENSE.txt']) {
+  copyFileSync(join(cargoSource, file), join(cargoTarget, file));
+}
+
 
 copyFileSync(join(here, 'tikk-realistic-characters.ts'), join(root, 'src/tikk-realistic-characters.ts'));
 console.log('[tikk-visual] copied realistic character runtime');
 copyFileSync(join(here, 'tikk-world-state.ts'), join(root, 'src/tikk-world-state.ts'));
 console.log('[tikk-world] copied autonomous world state bridge');
-copyFileSync(join(here, 'tikk-rocketbox-characters.ts'), join(root, 'src/tikk-rocketbox-characters.ts'));
-mkdirSync(join(root, 'src/rocketbox'), { recursive: true });
-cpSync(join(here, 'rocketbox'), join(root, 'src/rocketbox'), { recursive: true });
-console.log('[tikk-visual] copied MIT Rocketbox rigged crowd runtime');
 copyFileSync(join(here, 'tikk-cinematic-visuals.ts'), join(root, 'src/tikk-cinematic-visuals.ts'));
 console.log('[tikk-visual] copied CC0 cinematic PBR runtime');
 
@@ -107,7 +298,7 @@ if (!mainSource.includes('void installTikkCinematicVisuals(game)')) {
 if (!mainSource.includes("import { installTikkRealisticCharacters }")) {
   mainSource = mainSource.replace(
     "import { Game } from './core/Game';",
-    "import { Game } from './core/Game';\nimport { installTikkRealisticCharacters } from './tikk-realistic-characters';\nimport { installTikkWorldState } from './tikk-world-state';\nimport { installTikkRocketboxCharacters } from './tikk-rocketbox-characters';",
+    "import { Game } from './core/Game';\nimport { installTikkRealisticCharacters } from './tikk-realistic-characters';\nimport { installTikkWorldState } from './tikk-world-state';",
   );
 }
 if (!mainSource.includes("import { installTikkCinematicVisuals }")) {
@@ -127,19 +318,22 @@ if (!mainSource.includes('void installTikkWorldState(game)')) {
   if (patched === mainSource) throw new Error('LEONIDA main.ts world-state hook not found');
   mainSource = patched;
 }
-if (!mainSource.includes('void installTikkRocketboxCharacters(game)')) {
-  const patched = mainSource.replace('  await game.start();', '  await game.start();\n  void installTikkRocketboxCharacters(game);');
-  if (patched === mainSource) throw new Error('LEONIDA main.ts Rocketbox hook not found');
-  mainSource = patched;
-}
 if (!mainSource.includes("import { installTikkRealisticCharacters }") || !mainSource.includes('void installTikkRealisticCharacters(game)')) {
   throw new Error('Tikk realistic character runtime was not connected to LEONIDA boot');
 }
 if (!mainSource.includes("import { installTikkWorldState }") || !mainSource.includes('void installTikkWorldState(game)')) {
   throw new Error('Tikk autonomous world state was not connected to LEONIDA boot');
 }
-if (!mainSource.includes("import { installTikkRocketboxCharacters }") || !mainSource.includes('void installTikkRocketboxCharacters(game)')) {
-  throw new Error('Tikk Rocketbox crowd runtime was not connected to LEONIDA boot');
+if (!mainSource.includes("import { installTikkRocketboxCharacters }")) {
+  mainSource = mainSource.replace(
+    "import { Game } from './core/Game';",
+    "import { Game } from './core/Game';\nimport { installTikkRocketboxCharacters } from './tikk-rocketbox-characters';",
+  );
+}
+if (!mainSource.includes('void installTikkRocketboxCharacters(game)')) {
+  const patched = mainSource.replace('  await game.start();', '  await game.start();\n  void installTikkRocketboxCharacters(game);');
+  if (patched === mainSource) throw new Error('LEONIDA main.ts Rocketbox adapter hook not found');
+  mainSource = patched;
 }
 writeFileSync(mainPath, mainSource);
 console.log('[tikk-visual] patched src/main.ts');
@@ -148,8 +342,9 @@ for (const edit of edits) {
   const path = join(root, edit.path);
   let content = readFileSync(path, 'utf8');
   for (const [before, after] of edit.replacements) {
+    if (!before.includes(after) && content.includes(after)) continue;
     if (!content.includes(before)) {
-      if (content.includes(after)) continue;
+      if (!after || content.includes(after)) continue;
       throw new Error('LEONIDA patch drift in ' + edit.path + ': expected source fragment not found.');
     }
     content = content.replace(before, after);
@@ -157,3 +352,7 @@ for (const edit of edits) {
   writeFileSync(path, content);
   console.log('[tikk-visual] patched ' + edit.path);
 }
+
+copyFileSync(join(here, 'engine-overlay/PedRenderer.ts'), join(root, 'src/systems/peds/PedRenderer.ts'));
+copyFileSync(join(here, 'engine-overlay/VehicleRenderer.ts'), join(root, 'src/systems/vehicles/VehicleRenderer.ts'));
+await import('./patch-tikk-camera.mjs');

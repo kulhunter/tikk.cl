@@ -1,0 +1,131 @@
+import { strict as assert } from 'node:assert';
+
+// Usage: serve the compiled repo via python3 -m http.server, then:
+// TIKK_TEST_URL=http://127.0.0.1:8000 node smoke-driving.mjs
+import { chromium } from './leonida-engine/node_modules/playwright/index.mjs';
+const url = process.env.TIKK_TEST_URL || 'http://127.0.0.1:8000';
+const browser = await chromium.launch({ headless: true, executablePath: process.env.TIKK_CHROMIUM,
+  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-dev-shm-usage'] });
+const OBJECTIVE = 'tikk-driving-run';
+try {
+  const page = await browser.newPage({ viewport: { width: 880, height: 600 } });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, '__game', { configurable: true, set(g) {
+      Object.defineProperty(window, '__game', { value: g, configurable: true });
+      g.renderer.render = () => {};
+    } });
+  });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  const fv = page.frameLocator('#world');
+  await fv.getByRole('button', { name: 'Jugar como Dan' }).click({ timeout: 60000 });
+  const game = page.frames().find((f) => f.url().includes('/aventura-demo/leonida/'));
+  await game.waitForFunction(() => window.__GAME_READY__ === true);
+  const pulse = async (code) => game.evaluate((code) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
+  }, code);
+  const aim = () => game.evaluate(id => window.__game.state.blips.find(b => b.id === id)?.label, OBJECTIVE);
+  const target = (label) => game.waitForFunction(({ id, label }) => {
+    return window.__game.state.blips.find(b => b.id === id)?.label?.includes(label);
+  }, { id: OBJECTIVE, label }, { timeout: 10000 });
+  const noTarget = () => game.waitForFunction(id => !window.__game.state.blips.some(b => b.id === id), OBJECTIVE);
+  await pulse('KeyB');
+  assert.equal(await aim(), undefined, 'No start on foot');
+  await game.evaluate(() => {
+    const g = window.__game;
+    const p = g.player.position;
+    const v = g.vehicles.spawn('sedan', { x: p.x + 1.8, y: p.y, z: p.z }, 0);
+    if (v.enter(g.player.entity, 0) !== 0) throw new Error('Could not enter test sedan');
+    g.player.mount(v, 0);
+  });
+  await game.waitForFunction(() => window.__game.state.vehicle !== null);
+  const preDrive = await game.evaluate(() => {
+    const g = window.__game;
+    const p = g.player.position;
+    // Test actual throttle and Rapier translation, not just moving a fixture into rings.
+    const lane = g.world.roadGraph.nearestLanePoint(p);
+    const v = g.vehicles.playerVehicle;
+    v.body.setTranslation({ x: lane.point.x, y: (g.physics.groundHeightAt(lane.point.x, lane.point.z) ?? lane.point.y) + .65, z: lane.point.z }, true);
+    g.input.hold('KeyW');
+    return { x: lane.point.x, z: lane.point.z };
+  });
+  try {
+    await game.waitForFunction((p) => {
+      const { state, player } = window.__game;
+      return state.vehicle?.speedKmh > 8 && Math.hypot(player.position.x - p.x, player.position.z - p.z) > 2;
+    }, preDrive, { timeout: 10000 });
+  } finally {
+    await game.evaluate(() => window.__game.input.release('KeyW'));
+  }
+  await pulse('KeyB'); await target('Estación');
+  await game.evaluate(() => {
+    const g = window.__game;
+    g.vehicles.exitCurrent();
+  });
+  await noTarget();
+  await game.evaluate(() => {
+    const g = window.__game;
+    const p = g.player.position;
+    const v = g.vehicles.spawn('sedan', { x: p.x - 2.2, y: p.y, z: p.z }, 0);
+    if (v.enter(g.player.entity, 0) !== 0) throw new Error('Could not enter replacement sedan');
+    g.player.mount(v, 0);
+  });
+  await game.waitForFunction(() => window.__game.state.vehicle !== null);
+  await pulse('KeyB'); await target('Estación');
+  const feedback = await game.evaluate((id) => {
+    const g = window.__game;
+    const drive = g.systems.get('tikk-driving');
+    const point = g.state.blips.find((b) => b.id === id).position;
+    const panel = document.getElementById(id);
+    const progress = panel.querySelector('progress');
+    const marker = g.worldRoot.getObjectByName(id);
+    const originalPosition = Object.getOwnPropertyDescriptor(g.player, 'position');
+    const speed = g.state.vehicle.speedKmh;
+    const dt = g.time.realDt;
+    try {
+      Object.defineProperty(g.player, 'position', { configurable: true, value: point });
+      g.time.realDt = .25;
+      g.state.vehicle.speedKmh = 22;
+      drive.update();
+      const brake = { phase: panel.dataset.phase, visible: !progress.hidden, color: marker.children[0].material.color.getHex() };
+      g.state.vehicle.speedKmh = 0;
+      drive.update();
+      const hold = { phase: panel.dataset.phase, visible: !progress.hidden, value: progress.value, color: marker.children[0].material.color.getHex() };
+      g.state.vehicle.speedKmh = 22;
+      drive.update();
+      return { brake, hold, reset: progress.value };
+    } finally {
+      if (originalPosition) Object.defineProperty(g.player, 'position', originalPosition);
+      else delete g.player.position;
+      g.state.vehicle.speedKmh = speed;
+      g.time.realDt = dt;
+    }
+  }, OBJECTIVE);
+  assert.deepEqual(feedback, {
+    brake: { phase: 'brake', visible: false, color: 0xff8555 },
+    hold: { phase: 'holding', visible: true, value: .25, color: 0x75f7c5 },
+    reset: 0,
+  });
+  const completeStop = async () => game.evaluate((id) => {
+    const g = window.__game;
+    const p = g.state.blips.find((b) => b.id === id).position;
+    const v = g.vehicles.playerVehicle;
+    v.body.setTranslation({ x: p.x, y: (g.physics.groundHeightAt(p.x, p.z) ?? p.y) + .6, z: p.z }, true);
+    v.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  }, OBJECTIVE);
+  await completeStop(); await target('Comedor');
+  await completeStop(); await target('Almacén');
+  await completeStop(); await noTarget();
+  const score = await game.evaluate(() => JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-driving']);
+  assert.equal(typeof score, 'number');
+  assert.ok(score > 0 && score < 160);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await fv.getByRole('button', { name: 'Continuar' }).click({ timeout: 60000 });
+  const reloaded = page.frames().find((f) => f.url().includes('/aventura-demo/leonida/'));
+  await reloaded.waitForFunction(() => window.__GAME_READY__ === true);
+  assert.equal(await reloaded.evaluate(() => window.__game.systems.get('tikk-driving').serialize()), score);
+  assert.deepEqual(errors, []);
+  console.log('Driving smoke passed: foot gate, GPS, mount, throttle translation, exit cancel, braking cues and hold reset, three precision stops, persisted record.');
+} finally { await browser.close(); }

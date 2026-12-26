@@ -1,64 +1,281 @@
-import type {Game} from './core/Game';
-import type {IPed} from './core/entities';
-import {Avatar,atlasCrowdBodies} from './rocketbox/entities/avatar.js';
-type Resident={id:string;name:string;llmDecision?:{action?:string}};
-type PedLike=IPed&{tikkSkinned?:boolean;tikkHighRes?:boolean;tikkRocketboxSkinned?:boolean};
-type ActorRecord={ped:PedLike;avatar:Avatar;type:string;sex:'m'|'f';residentId?:string;lastGestureAt:number};
-type WorldState={npcs:Resident[]};
-const TYPES=["female-adult-01","wood-male-01","business-female-01","construction-male-01","female-adult-02","construction-male-02","medical-female-01","security-male-01","female-adult-03","male-adult-01","business-female-02","business-male-01","medical-female-02","delivery-male-01","chef-female-01","police-male-01","female-adult-04","construction-male-03","female-adult-05","male-adult-02","female-adult-06","male-adult-03","female-adult-07","male-adult-04"];
-const RESIDENT_MODELS:Record<string,string>={amalia:'female-adult-01',benjamin:'wood-male-01',camila:'business-female-01',diego:'construction-male-01',elena:'female-adult-02',felipe:'construction-male-02',gabriela:'medical-female-01',hugo:'security-male-01',isidora:'female-adult-03',joaquin:'male-adult-01',karen:'business-female-02',lucas:'business-male-01',martina:'medical-female-02',nicolas:'delivery-male-01',olivia:'chef-female-01',pedro:'police-male-01',renata:'female-adult-04',samuel:'construction-male-03',trinidad:'female-adult-05',vicente:'male-adult-02',antonia:'female-adult-06',bruno:'male-adult-03',catalina:'female-adult-07',tomas:'male-adult-04'};
-const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-function hash(value:string|number):number{const s=String(value);let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0;}
-function residentOf(ped:PedLike):Resident|undefined{const id=ped.object3d?.userData?.tikkResidentId;const state=(window as unknown as {__TIKK_WORLD_STATE__?:WorldState}).__TIKK_WORLD_STATE__;return typeof id==='string'?state?.npcs?.find(n=>n.id===id):undefined;}
-function modelFor(ped:PedLike):string{const resident=residentOf(ped);return(resident?.name&&RESIDENT_MODELS[normalize(resident.name)])||TYPES[hash(resident?.id||ped.id)%TYPES.length];}
-function sexOf(type:string):'m'|'f'{return type.includes('female')?'f':'m';}
-function idleFor(sex:'m'|'f',id:number):string{return sex==='f'?(hash(id)%3===0?'f-idle-look-around-01':'f-idle-neutral-01'):(hash(id)%3===0?'m-idle-look-around-01':'m-idle-neutral-01');}
-function talkFor(sex:'m'|'f'):string{return sex==='f'?'f-gestic-talk-neutral-01':'m-gestic-talk-neutral-01';}
-function listenFor(sex:'m'|'f'):string{return sex==='f'?'f-gestic-listen-neutral-01':'m-gestic-listen-neutral-01';}
-function speedMps(ped:PedLike):number{return Math.min(6.8,ped.velocity.length());}
-export function installTikkRocketboxCharacters(game:Game):void{
- const win=window as unknown as {__TIKK_ROCKETBOX_READY__?:boolean|'loading'};win.__TIKK_ROCKETBOX_READY__='loading';
- const actors=new Map<number,ActorRecord>(),pending=new Set<number>(),queue:PedLike[]=[];let prepared=false,activeCreations=0,last=performance.now();
- function removeActor(id:number):void{const r=actors.get(id);if(!r)return;game.actorsRoot.remove(r.avatar.root);r.avatar.dispose();actors.delete(id);r.ped.tikkRocketboxSkinned=false;if(!r.ped.tikkHighRes)r.ped.tikkSkinned=false;}
- async function createActor(ped:PedLike):Promise<void>{
-  const type=modelFor(ped),sex=sexOf(type),resident=residentOf(ped),avatar=await Avatar.create(type,{crowd:true,castShadow:false});
-  await avatar.setIdle(idleFor(sex,ped.id));
-  const peer=game.peds;if(!ped.isAlive||ped.vehicle||ped.state==='knockedDown'||ped.tikkHighRes||!peer||!peer.all.includes(ped)){avatar.dispose();return;}
-  game.actorsRoot.add(avatar.root);ped.tikkRocketboxSkinned=true;ped.tikkSkinned=true;
-  actors.set(ped.id,{ped,avatar,type,sex,residentId:resident?.id,lastGestureAt:0});
- }
- function pump():void{while(activeCreations<3&&queue.length){const ped=queue.shift()!;activeCreations++;void createActor(ped).catch(error=>console.warn('[DAN Rocketbox] avatar failed',ped.id,error)).finally(()=>{activeCreations--;pending.delete(ped.id);pump();});}}
- function schedule(ped:PedLike):void{if(ped.tikkHighRes||actors.has(ped.id)||pending.has(ped.id))return;pending.add(ped.id);queue.push(ped);pump();}
- function nearResident(ped:PedLike,peds:readonly IPed[]):boolean{for(const other of peds as readonly PedLike[]){if(other===ped||!other.isAlive||!other.object3d?.userData?.tikkResidentId)continue;if(other.position.distanceToSquared(ped.position)<3.4*3.4)return true;}return false;}
- async function prepare():Promise<void>{
-  const highRes=window as unknown as {__TIKK_REALISTIC_CHARACTERS_READY__?:boolean|'loading'};
-  console.info('[DAN Rocketbox] waiting for nearby high-detail residents before crowd preload');
-  const deadline=performance.now()+180000;
-  while(highRes.__TIKK_REALISTIC_CHARACTERS_READY__!==true&&performance.now()<deadline){
-   await new Promise(resolve=>setTimeout(resolve,250));
+import type { Game } from './core/Game';
+import type { IPed } from './core/entities';
+import type { Avatar } from './rocketbox/entities/avatar.js';
+import { getTikkResidentId } from './tikk-world-state';
+
+type Owner = 'pending' | 'procedural' | 'makehuman' | 'rocketbox';
+type Resident = { id: string; name: string; llmDecision?: { action?: string } };
+type Ped = IPed & { active: boolean; ragdolled: boolean; speed01?: number; pose?: { speed01?: number }; tikkSkinned?: boolean };
+type Candidate = { ped: Ped; residentId: string | null; type: string };
+type Actor = Candidate & {
+  avatar: Avatar; female: boolean; far: boolean; elapsed: number; lastGestureAt: number;
+};
+
+const owners = new WeakMap<Game, Owner>();
+const packRoot = new URL('tikk-assets/rocketbox/', window.location.href);
+const types = [
+  'female-adult-01', 'wood-male-01', 'business-female-01', 'construction-male-01',
+  'female-adult-02', 'construction-male-02', 'medical-female-01', 'security-male-01',
+  'female-adult-03', 'male-adult-01', 'business-female-02', 'business-male-01',
+  'medical-female-02', 'delivery-male-01', 'chef-female-01', 'police-male-01',
+  'female-adult-04', 'construction-male-03', 'female-adult-05', 'male-adult-02',
+  'female-adult-06', 'male-adult-03', 'female-adult-07', 'male-adult-04',
+];
+const residentNames = [
+  'amalia', 'benjamin', 'camila', 'diego', 'elena', 'felipe', 'gabriela', 'hugo',
+  'isidora', 'joaquin', 'karen', 'lucas', 'martina', 'nicolas', 'olivia', 'pedro',
+  'renata', 'samuel', 'trinidad', 'vicente', 'antonia', 'bruno', 'catalina', 'tomas',
+];
+const nameTypes = new Map(residentNames.map((name, i) => [name, types[i]] as const));
+const normalize = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+export function tikkMakeHumanCrowdAllowed(game: Game): boolean {
+  return owners.get(game) === 'makehuman' || !owners.has(game);
+}
+
+interface CrowdDebug {
+  __TIKK_ROCKETBOX_READY__?: boolean | 'loading';
+  __TIKK_CROWD_STATUS__?: { owner: Owner; reason: string; active: number; cap: number };
+  __TIKK_WORLD_STATE__?: { npcs?: Resident[] };
+}
+const win = window as unknown as CrowdDebug;
+
+function idHash(value: string | number): number {
+  let h = 2166136261;
+  for (const c of String(value)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+function motion(female: boolean, gesture: 'idle' | 'talk' | 'listen'): string {
+  return (female ? 'f-' : 'm-') + (gesture === 'idle' ? 'idle-neutral-01' : 'gestic-' + gesture + '-neutral-01');
+}
+
+function isEligible(ped: Ped): boolean {
+  return ped.active && ped.isAlive && !ped.vehicle && !ped.ragdolled;
+}
+
+async function hasPack(): Promise<boolean> {
+  const abort = new AbortController();
+  const timer = window.setTimeout(() => abort.abort(), 4500);
+  try {
+    const response = await fetch(new URL('ready.json', packRoot), {
+      signal: abort.signal, cache: 'no-cache', mode: 'same-origin', redirect: 'error',
+    });
+    return response.ok && (await response.json() as { available?: unknown }).available === true;
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
   }
-  if(highRes.__TIKK_REALISTIC_CHARACTERS_READY__!==true)throw new Error('MakeHuman high-detail characters were not ready');
-  console.info('[DAN Rocketbox] high-detail characters ready; preloading shared crowd rig');
-  const types=[...TYPES];let cursor=0;
-  await Promise.all(Array.from({length:4},async()=>{while(cursor<types.length){const type=types[cursor++];await Avatar.preload(type);}}));
-  await atlasCrowdBodies(types);prepared=true;
-  console.info('[DAN Rocketbox] '+types.length+' rigged bodies, shared PBR atlas and animation retargeting ready');
- }
- void prepare().catch(error=>{win.__TIKK_ROCKETBOX_READY__=false;console.error('[DAN Rocketbox] crowd assets failed',error);});
- window.addEventListener('tikk-resident-talk',(event:Event)=>{const id=(event as CustomEvent<{id:string}>).detail?.id;const r=[...actors.values()].find(a=>a.residentId===id);if(r){void r.avatar.emote(talkFor(r.sex),4);r.lastGestureAt=performance.now();}});
- function update(now:number):void{
-  const dt=Math.min(.05,Math.max(.001,(now-last)/1000));last=now;const peer=game.peds;
-  if(prepared&&peer){
-   const peds=peer.all as readonly PedLike[],seen=new Set<number>();
-   for(const ped of peds){if(!ped.isAlive||ped.vehicle||ped.state==='knockedDown'){removeActor(ped.id);continue;}if(ped.tikkHighRes){removeActor(ped.id);continue;}seen.add(ped.id);schedule(ped);}
-   for(const [id,r] of actors){if(!seen.has(id)){removeActor(id);continue;}const ped=r.ped,distance=game.player.position.distanceTo(ped.position);
-    r.avatar.root.position.copy(ped.position);r.avatar.root.rotation.y=ped.heading;r.avatar.root.visible=distance<100;r.avatar.setFar(distance>24);
-    r.avatar.tickGesture(dt);r.avatar.updateLoco(speedMps(ped),dt);
-    const resident=residentOf(ped);if(resident?.llmDecision?.action==='socialize'&&now-r.lastGestureAt>10000&&nearResident(ped,peds)){void r.avatar.emote(hash(id)%2?talkFor(r.sex):listenFor(r.sex),3.5);r.lastGestureAt=now;}
-   }
-   if(actors.size>=8)win.__TIKK_ROCKETBOX_READY__=true;
+}
+
+/** Install before starting MakeHuman: only one system may own crowd rendering. */
+export function installTikkRocketboxCharacters(game: Game): void {
+  if (owners.has(game)) return;
+  const { skinnedPeds: cap, pedRadius: radius } = game.quality;
+  const status = (owner: Owner, reason: string, active = 0) => {
+    owners.set(game, owner);
+    win.__TIKK_CROWD_STATUS__ = { owner, reason, active, cap };
+    win.__TIKK_ROCKETBOX_READY__ = owner === 'pending' || (owner === 'rocketbox' && active === 0)
+      ? 'loading' : owner === 'rocketbox';
+  };
+
+  if (!cap || !game.peds || !game.systems.has('player')) {
+    status('procedural', 'profile or systems');
+    return;
   }
-  requestAnimationFrame(update);
- }
- requestAnimationFrame(update);
+  if (game.params.get('crowd') === 'classic') {
+    status('makehuman', 'manual fallback');
+    return;
+  }
+  status('pending', 'checking local pack');
+  void (async () => {
+    if (!await hasPack()) {
+      status('makehuman', 'local pack unavailable');
+      return;
+    }
+    try {
+      const { Avatar: AvatarRuntime } = await import('./rocketbox/entities/avatar.js');
+      runCrowd(game, AvatarRuntime, cap, radius, status);
+    } catch (error) {
+      status('makehuman', 'runtime unavailable');
+      console.warn('[DAN Rocketbox] crowd runtime unavailable; retaining default crowd', error);
+    }
+  })();
+}
+
+function runCrowd(
+  game: Game,
+  AvatarRuntime: typeof Avatar,
+  cap: number,
+  radius: number,
+  status: (owner: Owner, reason: string, active?: number) => void,
+): void {
+  const actors = new Map<number, Actor>();
+  const pending = new Set<number>();
+  const retryAt = new Map<string, number>();
+  let wanted = new Map<number, Candidate>();
+  let residents = new Map<string, Resident>();
+  let last = performance.now(), nextSearch = 0, startupDeadline = 0, stopped = false, everReady = false;
+  const maxLoading = cap > 3 ? 2 : 1;
+  const stockTypes = cap > 3 ? 12 : 6;
+  const radiusSq = radius * radius;
+  let raf = 0;
+
+  function dispose(avatar: Avatar): void {
+    // Geometry and colour textures belong to template caches; bone textures are per clone.
+    const skeletons = new Set<{ dispose(): void }>();
+    avatar.root.traverse(object => {
+      const skeleton = (object as unknown as { skeleton?: { dispose(): void } }).skeleton;
+      if (skeleton) skeletons.add(skeleton);
+    });
+    avatar.dispose();
+    for (const skeleton of skeletons) skeleton.dispose();
+  }
+
+  function remove(id: number): void {
+    const actor = actors.get(id);
+    if (!actor) return;
+    actor.ped.tikkSkinned = false;
+    avatarRootRemove(actor.avatar);
+    actors.delete(id);
+  }
+
+  function avatarRootRemove(avatar: Avatar): void {
+    game.actorsRoot.remove(avatar.root);
+    dispose(avatar);
+  }
+
+  function onTalk(event: Event): void {
+    const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+    if (!id) return;
+    for (const actor of actors.values()) {
+      if (actor.residentId !== id) continue;
+      actor.lastGestureAt = performance.now();
+      void actor.avatar.emote(motion(actor.female, 'talk'), 4).catch(() => {});
+      break;
+    }
+  }
+
+  function stop(reason: string): void {
+    if (stopped) return;
+    stopped = true;
+    window.cancelAnimationFrame(raf);
+    window.removeEventListener('tikk-resident-talk', onTalk);
+    for (const id of actors.keys()) remove(id);
+    status('makehuman', reason);
+  }
+
+  function refresh(now: number): void {
+    residents = new Map((win.__TIKK_WORLD_STATE__?.npcs ?? []).map(r => [r.id, r]));
+    const focus = game.player.position;
+    const nearest = ((game.peds?.all ?? []) as readonly Ped[]).flatMap(ped => {
+      if (!isEligible(ped)) return [];
+      const dist = focus.distanceToSquared(ped.position);
+      const keep = actors.has(ped.id) ? 1.21 : 1;
+      if (dist > radiusSq * keep) return [];
+      const residentId = getTikkResidentId(ped) ?? null;
+      const resident = residentId ? residents.get(residentId) : undefined;
+      const type = (resident?.name ? nameTypes.get(normalize(resident.name)) : undefined)
+        ?? types[idHash(residentId ?? ped.id) % (residentId ? types.length : stockTypes)];
+      return [{ ped, residentId, type, dist }];
+    }).filter(c => (retryAt.get(c.type) ?? 0) <= now);
+    nearest.sort((a, b) => Number(Boolean(b.residentId)) - Number(Boolean(a.residentId)) ||
+      a.dist * (actors.has(a.ped.id) ? .78 : 1) - b.dist * (actors.has(b.ped.id) ? .78 : 1));
+    wanted = new Map(nearest.slice(0, cap).map(c => [c.ped.id, c]));
+  }
+
+  function pump(now: number): void {
+    for (const item of wanted.values()) {
+      if (pending.size >= maxLoading) return;
+      const id = item.ped.id;
+      if (pending.has(id) || actors.has(id) || (retryAt.get(item.type) ?? 0) > now) continue;
+      if (!startupDeadline) startupDeadline = now + 18000;
+      pending.add(id);
+      const female = item.type.includes('female');
+      void (async () => {
+        let avatar: Avatar | null = null;
+        try {
+          avatar = await AvatarRuntime.create(item.type, { crowd: true, castShadow: false });
+          await avatar.setIdle(motion(female, 'idle'));
+          const newest = wanted.get(id);
+          if (stopped || !isEligible(item.ped) || newest?.ped !== item.ped ||
+              newest.type !== item.type || !game.peds?.all.includes(item.ped) ||
+              item.ped.position.distanceToSquared(game.player.position) > radiusSq * 1.21) return;
+          avatar.root.name = 'tikk-rocketbox:' + id;
+          avatar.root.userData.tikkPedId = id;
+          avatar.root.position.copy(item.ped.position);
+          avatar.root.rotation.y = item.ped.heading;
+          game.actorsRoot.add(avatar.root);
+          actors.set(id, { ...item, avatar, female, far: false, elapsed: 0, lastGestureAt: 0 });
+          item.ped.tikkSkinned = true;
+          avatar = null;
+          everReady = true;
+          status('rocketbox', 'local pack', actors.size);
+        } catch (error) {
+          retryAt.set(item.type, performance.now() + 30000);
+          console.warn('[DAN Rocketbox] local model unavailable:', item.type, error);
+        } finally {
+          if (avatar) dispose(avatar);
+          pending.delete(id);
+        }
+      })();
+    }
+  }
+
+  function update(now: number): void {
+    if (stopped) return;
+    const dt = Math.min(.05, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (now >= nextSearch) {
+      refresh(now);
+      nextSearch = now + 180;
+    }
+    if (!everReady && startupDeadline && now >= startupDeadline) {
+      stop('local assets did not load');
+      return;
+    }
+    const focus = game.player.position;
+    for (const [id, actor] of actors) {
+      const current = wanted.get(id);
+      const ped = actor.ped;
+      if (current?.ped !== ped || current.type !== actor.type || !isEligible(ped) ||
+          ped.position.distanceToSquared(focus) > radiusSq * 1.21) {
+        remove(id);
+        continue;
+      }
+      const d2 = ped.position.distanceToSquared(focus);
+      actor.avatar.root.position.copy(ped.position);
+      actor.avatar.root.rotation.y = ped.heading;
+      const far = d2 > (actor.far ? 22 * 22 : 27 * 27);
+      if (actor.far !== far) actor.avatar.setFar(actor.far = far);
+      actor.elapsed += dt;
+      if (!far || actor.elapsed >= 1 / (cap > 3 ? 24 : 15)) {
+        const step = actor.elapsed;
+        actor.elapsed = 0;
+        actor.avatar.tickGesture(step);
+        const speed = Math.max(ped.speed01 ?? 0, ped.pose?.speed01 ?? 0);
+        actor.avatar.updateLoco(speed <= .68 ? speed * (1.4 / .68) : 1.4 + (speed - .68) * 7.5, step);
+      }
+      if (d2 < 25 * 25 && actor.residentId && now - actor.lastGestureAt > 12000 &&
+          residents.get(actor.residentId)?.llmDecision?.action === 'socialize') {
+        for (const other of actors.values()) {
+          if (other === actor || !other.residentId || ped.position.distanceToSquared(other.ped.position) > 3.4 * 3.4) continue;
+          actor.lastGestureAt = now;
+          void actor.avatar.emote(motion(actor.female, idHash(id) % 2 ? 'talk' : 'listen'), 3).catch(() => {});
+          break;
+        }
+      }
+    }
+    if (win.__TIKK_CROWD_STATUS__?.active !== actors.size) {
+      status('rocketbox', 'local pack', actors.size);
+      if (everReady) win.__TIKK_ROCKETBOX_READY__ = true;
+    }
+    pump(now);
+    raf = window.requestAnimationFrame(update);
+  }
+
+  window.addEventListener('tikk-resident-talk', onTalk);
+  status('rocketbox', 'local pack');
+  raf = window.requestAnimationFrame(update);
 }

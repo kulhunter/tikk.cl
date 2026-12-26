@@ -1,19 +1,20 @@
-import { AnimationMixer, Box3, Group, Skeleton, type Bone, type SkinnedMesh } from 'three';
+import { AnimationMixer, Box3, Group, type Skeleton, type SkinnedMesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import type { AnimationClip, Vector3 } from 'three';
 import type { Game } from './core/Game';
+import { dressDan, dressDanFallback } from './tikk-dan-look';
+import { tikkMakeHumanCrowdAllowed } from './tikk-rocketbox-characters';
+import { getTikkResidentId } from './tikk-world-state';
 
 const MODEL_ROOT = new URL('tikk-assets/', window.location.href);
 const CHARACTER_FILES = [
-  { file: 'clothing_tshirt.glb', parts: 1 },
-  { file: 'clothing_jeans.glb', parts: 1 },
-  { file: 'clothing_shoes.glb', parts: 2 },
-  { file: 'hair_short02.glb', parts: 2 },
+  { file: 'clothing_tshirt.glb' },
+  { file: 'clothing_jeans.glb' },
+  { file: 'clothing_shoes.glb' },
+  { file: 'hair_short02.glb' },
 ] as const;
 const PLAYER_HEIGHT = 1.78;
-const MAX_REALISTIC_PEDS = window.matchMedia('(pointer: coarse)').matches ? 2 : 4;
-const NPC_RADIUS = 62;
 
 type PedLike = {
   id: number;
@@ -25,10 +26,8 @@ type PedLike = {
   vehicle: unknown;
   ragdolled: boolean;
   pose?: { speed01?: number };
-  object3d?: { userData?: { tikkResidentId?: string } } | null;
+  brain?: unknown;
   tikkSkinned?: boolean;
-  tikkHighRes?: boolean;
-  tikkRocketboxSkinned?: boolean;
 };
 
 type Actor = {
@@ -39,43 +38,57 @@ type Actor = {
   footOffset: number;
 };
 
-async function loadModel(loader: GLTFLoader, file: string, parts: number) {
-  const buffers = await Promise.all(
-    Array.from({ length: parts }, async (_, index) => {
-      const suffix = String(index).padStart(2, '0');
-      const response = await fetch(new URL(file + '.part' + suffix, MODEL_ROOT));
-      if (!response.ok) throw new Error('HTTP ' + response.status + ' loading ' + file + '.part' + suffix);
-      return response.arrayBuffer();
-    }),
-  );
-  const total = buffers.reduce((sum, buffer) => sum + buffer.byteLength, 0);
-  const combined = new Uint8Array(total);
-  let offset = 0;
-  for (const buffer of buffers) {
-    combined.set(new Uint8Array(buffer), offset);
-    offset += buffer.byteLength;
-  }
-  return loader.parseAsync(combined.buffer, '');
+async function loadModel(loader: GLTFLoader, file: string) {
+  return loader.loadAsync(new URL(file, MODEL_ROOT).href);
 }
 
-function attachRiggedPart(base: Group, part: Group): void {
-  const bones = new Map<string, Bone>();
-  base.traverse((object) => {
-    if ((object as Bone).isBone) bones.set(object.name, object as Bone);
-  });
-  part.traverse((object) => {
+function bodyRig(root: Group): Skeleton {
+  let skeleton: Skeleton | undefined;
+  root.traverse(object => {
     const mesh = object as SkinnedMesh;
-    if (!mesh.isSkinnedMesh) return;
-    const mapped = mesh.skeleton.bones.map((bone) => bones.get(bone.name));
-    if (mapped.every((bone): bone is Bone => Boolean(bone))) {
-      mesh.bind(new Skeleton(mapped, mesh.skeleton.boneInverses), mesh.bindMatrix);
+    if (!skeleton && mesh.isSkinnedMesh) skeleton = mesh.skeleton;
+  });
+  if (!skeleton) throw new Error('Missing MakeHuman base rig');
+  return skeleton;
+}
+
+function compatibleRig(a: Skeleton, b: Skeleton): boolean {
+  return a.bones.length === b.bones.length &&
+    a.bones.every((bone, i) => bone.name === b.bones[i].name && a.boneInverses[i].equals(b.boneInverses[i]));
+}
+
+function attachRiggedPart(base: Group, part: Group, canonical: Skeleton): void {
+  const meshes: SkinnedMesh[] = [];
+  part.traverse(object => {
+    const mesh = object as SkinnedMesh;
+    if (mesh.isSkinnedMesh && compatibleRig(mesh.skeleton, canonical)) meshes.push(mesh);
+  });
+  for (const mesh of meshes) {
+    // Preserve the garment mesh transform, but never insert its duplicate joints.
+    base.attach(mesh);
+    mesh.bind(canonical, mesh.bindMatrix);
+  }
+}
+
+function actorFromTemplate(template: Group, clips: AnimationClip[], parent: Group, footOffset: number, protagonist = false): Actor {
+  const root = cloneSkeleton(template) as Group;
+  // SkeletonUtils clones per mesh, even if all template meshes use one rig.
+  const shared = bodyRig(root);
+  root.traverse(object => {
+    const mesh = object as SkinnedMesh;
+    if (mesh.isSkinnedMesh && mesh.skeleton !== shared && compatibleRig(mesh.skeleton, shared)) {
+      mesh.skeleton.dispose();
+      mesh.bind(shared, mesh.bindMatrix);
     }
   });
-  base.add(part);
-}
-
-function actorFromTemplate(template: Group, clips: AnimationClip[], parent: Group, footOffset: number): Actor {
-  const root = cloneSkeleton(template) as Group;
+  if (protagonist) {
+    // Customize in unscaled bind-pose coordinates before attaching the actor.
+    const scale = root.scale.x;
+    root.scale.setScalar(1);
+    root.position.set(0, 0, 0);
+    dressDan(root);
+    root.scale.setScalar(scale);
+  }
   parent.add(root);
   const mixer = new AnimationMixer(root);
   const actions = new Map<string, ReturnType<AnimationMixer['clipAction']>>();
@@ -100,14 +113,19 @@ function setActorAnimation(actor: Actor, requested: string, speed: number): void
 
 export async function installTikkRealisticCharacters(game: Game): Promise<void> {
   (window as unknown as { __TIKK_REALISTIC_CHARACTERS_READY__?: boolean | 'loading' }).__TIKK_REALISTIC_CHARACTERS_READY__ = 'loading';
+  if (!game.systems.has('player')) return;
+  dressDanFallback(game.player.entity.rig);
   console.info('[tikk-characters] starting pinned MakeHuman CC0 asset load');
   const loader = new GLTFLoader();
   try {
-    const base = await loadModel(loader, 'base_body_anim.glb', 12);
+    const [base, parts] = await Promise.all([
+      loadModel(loader, 'base_body_anim.glb'),
+      Promise.allSettled(CHARACTER_FILES.map(({ file }) => loadModel(loader, file))),
+    ]);
     const template = base.scene;
-    const parts = await Promise.allSettled(CHARACTER_FILES.map(({ file, parts }) => loadModel(loader, file, parts)));
+    const canonical = bodyRig(template);
     for (const result of parts) {
-      if (result.status === 'fulfilled') attachRiggedPart(template, result.value.scene);
+      if (result.status === 'fulfilled') attachRiggedPart(template, result.value.scene, canonical);
       else console.warn('[tikk-characters] optional clothing/hair asset failed', result.reason);
     }
 
@@ -118,13 +136,14 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
     const footOffset = -bounds.min.y * scale;
     template.position.y = footOffset;
 
-    const player = actorFromTemplate(template, base.animations, game.actorsRoot, footOffset);
+    const player = actorFromTemplate(template, base.animations, game.actorsRoot, footOffset, true);
     const playerEntity = game.player.entity;
     playerEntity.object3d.visible = false;
     setActorAnimation(player, 'idle', 0);
 
     const npcActors = new Map<number, { actor: Actor; ped: PedLike }>();
     const peds = game.peds;
+    const { skinnedPeds, pedRadius } = game.quality;
     let previous = performance.now();
 
     const update = (now: number): void => {
@@ -148,20 +167,21 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
 
       const playerPos = game.player.position;
       const nearby = (peds?.all ?? []) as unknown as readonly PedLike[];
-      const selected = nearby
+      const selected = skinnedPeds === 0 || !tikkMakeHumanCrowdAllowed(game) ? [] : nearby
         .filter((ped) => ped.active && ped.isAlive && !ped.vehicle && !ped.ragdolled)
-        .map((ped) => ({ ped, d2: ped.position.distanceToSquared(playerPos), resident: Boolean(ped.object3d?.userData?.tikkResidentId) }))
-        .filter((item) => item.d2 <= NPC_RADIUS * NPC_RADIUS)
+        .map((ped) => ({ ped, d2: ped.position.distanceToSquared(playerPos), resident: Boolean(getTikkResidentId(ped)) }))
+        .filter((item) => item.d2 <= pedRadius * pedRadius)
         .sort((a, b) => Number(b.resident) - Number(a.resident) || a.d2 - b.d2)
-        .slice(0, MAX_REALISTIC_PEDS);
+        .slice(0, skinnedPeds);
 
       const wanted = new Set(selected.map((item) => item.ped.id));
       for (const [id, entry] of npcActors) {
         if (wanted.has(id)) continue;
-        entry.ped.tikkHighRes = false;
-        entry.ped.tikkSkinned = Boolean(entry.ped.tikkRocketboxSkinned);
+        entry.ped.tikkSkinned = false;
         game.actorsRoot.remove(entry.actor.root);
         entry.actor.mixer.stopAllAction();
+        entry.actor.mixer.uncacheRoot(entry.actor.root);
+        bodyRig(entry.actor.root).dispose();
         npcActors.delete(id);
       }
 
@@ -169,10 +189,11 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
         let entry = npcActors.get(ped.id);
         if (!entry) {
           const actor = actorFromTemplate(template, base.animations, game.actorsRoot, footOffset);
+          actor.root.name = 'tikk-makehuman:' + ped.id;
+          actor.root.userData.tikkPedId = ped.id;
           entry = { actor, ped };
           npcActors.set(ped.id, entry);
         }
-        ped.tikkHighRes = true;
         ped.tikkSkinned = true;
         const actor = entry.actor;
         actor.root.visible = true;
