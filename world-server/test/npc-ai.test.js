@@ -159,3 +159,27 @@ test("un NPC sediento busca agua real si no tiene agua en inventario",()=>{
   const result=think(npc,10,0,state);
   assert.equal(result.chosen.id,"fetch_water");
 });
+
+test("una decisión LLM individual prevalece sobre la política neuronal mientras no expire",()=>{
+  const npc=resident({personality:"trabajador"});
+  const state={minute:600,day:1,seed:42,npcs:[npc],locations:[]};
+  const baseline=think(npc,10,0,state);
+  const alternative=baseline.ranked.find(action=>action.id!==baseline.chosen.id);
+  assert.ok(alternative);
+  npc.llmDecision={action:alternative.id,reason:"Quiero hacerlo por una razón personal.",expiresAtMinute:615,counted:false};
+  tickNPC(npc,0,state);
+  assert.equal(npc.goal,alternative.id);
+  assert.equal(npc.cognition.llmDecisions,1);
+  assert.ok(npc.memory.some(memory=>memory.text.includes("mente local")));
+});
+
+test("una decisión LLM caducada vuelve al cerebro neuronal individual",()=>{
+  const npc=resident({personality:"trabajador"});
+  const state={minute:600,day:1,seed:42,npcs:[npc],locations:[]};
+  const baseline=think(npc,10,0,state);
+  const expired=baseline.ranked.find(action=>action.id!==baseline.chosen.id);
+  npc.llmDecision={action:expired.id,reason:"Decisión antigua.",expiresAtMinute:599,counted:false};
+  tickNPC(npc,0,state);
+  assert.equal(npc.goal,baseline.chosen.id);
+  assert.equal(npc.cognition.llmDecisions||0,0);
+});
