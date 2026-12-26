@@ -31,6 +31,14 @@ export function installTikkRocketboxCharacters(game:Game):void{
  function schedule(ped:PedLike):void{if(ped.tikkHighRes||actors.has(ped.id)||pending.has(ped.id))return;pending.add(ped.id);queue.push(ped);pump();}
  function nearResident(ped:PedLike,peds:readonly IPed[]):boolean{for(const other of peds as readonly PedLike[]){if(other===ped||!other.isAlive||!other.object3d?.userData?.tikkResidentId)continue;if(other.position.distanceToSquared(ped.position)<3.4*3.4)return true;}return false;}
  async function prepare():Promise<void>{
+  const highRes=window as unknown as {__TIKK_REALISTIC_CHARACTERS_READY__?:boolean|'loading'};
+  console.info('[DAN Rocketbox] waiting for nearby high-detail residents before crowd preload');
+  const deadline=performance.now()+180000;
+  while(highRes.__TIKK_REALISTIC_CHARACTERS_READY__!==true&&performance.now()<deadline){
+   await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  if(highRes.__TIKK_REALISTIC_CHARACTERS_READY__!==true)throw new Error('MakeHuman high-detail characters were not ready');
+  console.info('[DAN Rocketbox] high-detail characters ready; preloading shared crowd rig');
   const types=[...TYPES];let cursor=0;
   await Promise.all(Array.from({length:4},async()=>{while(cursor<types.length){const type=types[cursor++];await Avatar.preload(type);}}));
   await atlasCrowdBodies(types);prepared=true;
