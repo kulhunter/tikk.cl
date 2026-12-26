@@ -97,7 +97,7 @@ const {createVehicleState,stepVehiclePhysics,resolveVehicleCollisions}=await imp
 // Quaternius: 1,545 CC0 GLB models catalogued in assets/asset-library.json.
 let GLTFLoaderClass=null,cloneSkinned=scene=>scene.clone(true),MeshoptDecoder=null;try{({GLTFLoader:GLTFLoaderClass}=await import('https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/loaders/GLTFLoader.js'));({clone:cloneSkinned}=await import('https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/utils/SkeletonUtils.js'));({MeshoptDecoder}=await import('https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/libs/meshopt_decoder.module.js'));}catch(e){console.warn('Biblioteca 3D externa no disponible; se usarán modelos de respaldo.',e)}
 const gltfLoader=GLTFLoaderClass?new GLTFLoaderClass():null;if(gltfLoader&&MeshoptDecoder)gltfLoader.setMeshoptDecoder(MeshoptDecoder);const touchDevice=matchMedia('(pointer:coarse)').matches||innerWidth<700;const MODEL_LOD=touchDevice?'lod2':'lod1';const ANIMATED_PEOPLE=['casual-walker','road-worker','hiker','dog-walker','cyclist'].map(name=>({name,url:`https://tevy.dev/models/${name}/v1/${MODEL_LOD}.glb`}));const animatedPeopleCache=new Map();async function loadAnimatedPerson(i){const item=ANIMATED_PEOPLE[i%ANIMATED_PEOPLE.length];if(!gltfLoader)throw Error('GLTFLoader no disponible');if(!animatedPeopleCache.has(item.name))animatedPeopleCache.set(item.name,gltfLoader.loadAsync(item.url).catch(e=>{animatedPeopleCache.delete(item.name);throw e}));const g=await animatedPeopleCache.get(item.name);return {model:cloneSkinned(g.scene),animations:g.animations||[]}}const vehicleCache=new Map();async function loadVehicle(name){if(!vehicleCache.has(name))vehicleCache.set(name,gltfLoader.loadAsync(`https://tevy.dev/models/${name}/v1/${MODEL_LOD}.glb`).catch(e=>{vehicleCache.delete(name);throw e}));const g=await vehicleCache.get(name);return cloneSkinned(g.scene)}
-const ambientTraffic=[];const animalCache=new Map();async function loadAnimatedAnimal(name){if(!animalCache.has(name))animalCache.set(name,gltfLoader.loadAsync(`https://tevy.dev/models/${name}/v1/${MODEL_LOD}.glb`).catch(e=>{animalCache.delete(name);throw e}));const g=await animalCache.get(name);return {model:cloneSkinned(g.scene),animations:g.animations||[]}}
+const ambientTraffic=[];const trafficSignals=[];const animalCache=new Map();async function loadAnimatedAnimal(name){if(!animalCache.has(name))animalCache.set(name,gltfLoader.loadAsync(`https://tevy.dev/models/${name}/v1/${MODEL_LOD}.glb`).catch(e=>{animalCache.delete(name);throw e}));const g=await animalCache.get(name);return {model:cloneSkinned(g.scene),animations:g.animations||[]}}
 const tevyModelCache=new Map();async function loadTevyModel(name,version='v1',lod=MODEL_LOD){if(!gltfLoader)throw new Error('GLTFLoader no disponible');const key=name+'/'+version+'/'+lod;if(!tevyModelCache.has(key))tevyModelCache.set(key,gltfLoader.loadAsync(`https://tevy.dev/models/${name}/${version}/${lod}.glb`).catch(e=>{tevyModelCache.delete(key);throw e}));const g=await tevyModelCache.get(key);return cloneSkinned(g.scene)}
 const polyHavenModelCache=new Map();
 async function loadPhotogrammetryModel(slug){const base=localStorage.getItem('tikk-world-api');if(!base)throw new Error('Conecta MUNDO VIVO para cargar los escaneos CC0');if(!polyHavenModelCache.has(slug))polyHavenModelCache.set(slug,fetch((base.endsWith('/')?base.slice(0,-1):base)+'/api/assets/'+slug,{cache:'force-cache'}).then(r=>{if(!r.ok)throw new Error('Poly Haven HTTP '+r.status);return r.json()}).then(async data=>{const response=await fetch(data.url);if(!response.ok)throw new Error('Modelo Poly Haven HTTP '+response.status);const gltf=await response.json();for(const item of [...(gltf.buffers||[]),...(gltf.images||[])])if(item.uri&&data.include?.[item.uri]?.url)item.uri=data.include[item.uri].url;const parsed=await gltfLoader.parseAsync(JSON.stringify(gltf),'');return parsed}).catch(e=>{polyHavenModelCache.delete(slug);throw e}));return cloneSkinned((await polyHavenModelCache.get(slug)).scene)}
@@ -159,7 +159,7 @@ function buildDetailedFallbackHouse(group,x,y,z,index){
 function addLibraryProp(group,pack,name,x,z,scale=1,rotation=0,cx=0,cz=0){if(!gltfLoader)return;loadLibraryModel(pack,name).then(model=>{if(!group.parent)return;const bounds=new THREE.Box3().setFromObject(model),h=Math.max(.01,bounds.max.y-bounds.min.y);model.scale.setScalar(scale);model.position.set(x-cx*chunkSize,heightAt(x,z)-bounds.min.y*scale,z-cz*chunkSize);model.rotation.y=rotation;model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});group.add(model)}).catch(e=>console.warn('Elemento de entorno no disponible:',name,e))}
 function addTevyBuilding(group,cx,cz,x,z,name,version,targetWidth,rotation=0){loadTevyModel(name,version,touchDevice?'lod2':'lod0').then(model=>{if(!group.parent)return;const bounds=new THREE.Box3().setFromObject(model),width=Math.max(.01,bounds.max.x-bounds.min.x,bounds.max.z-bounds.min.z),scale=targetWidth/width;model.scale.setScalar(scale);model.position.set(x-cx*chunkSize,heightAt(cx*chunkSize+x,cz*chunkSize+z)-bounds.min.y*scale,z-cz*chunkSize);model.rotation.y=rotation;model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});model.userData.tikkHeroBuilding=true;group.add(model)}).catch(e=>console.warn('Edificio CC0 de alta geometría no disponible:',name,e))}
 function addParkedVehicle(group,cx,cz,x,z,i){loadVehicle(i%2?'hatchback':'estate-car').then(m=>{if(!group.parent)return;m.position.set(x,heightAt(cx*chunkSize+x,cz*chunkSize+z),z);m.rotation.y=Math.PI/2;m.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});group.add(m)}).catch(e=>console.warn('Vehículo no disponible',e))}
-function addAmbientTraffic(group,cx,cz,index){
+function addAmbientTraffic(group,cx,cz,index,signal){
  const localX=12+seeded(cx*7+index,cz,711)*72,direction=index%2?1:-1,lane=direction>0?-2.25:2.25,modelName=index%3===0?'estate-car':'hatchback';
  loadVehicle(modelName).then(model=>{
   if(!group.parent)return;
@@ -170,13 +170,19 @@ function addAmbientTraffic(group,cx,cz,index){
   model.rotation.y=direction>0?-Math.PI/2:Math.PI/2;
   model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});
   model.userData.tikkAmbientTraffic=true;group.add(model);
-  ambientTraffic.push({model,group,cx,cz,x:localX,direction,lane,groundOffset:-bounds.min.y*scale,speed:5.5+seeded(index,cx,712)*4.5,phase:seeded(cx,index,713)*Math.PI*2});
+  ambientTraffic.push({model,group,cx,cz,x:localX,direction,lane,signal,groundOffset:-bounds.min.y*scale,speed:5.5+seeded(index,cx,712)*4.5,phase:seeded(cx,index,713)*Math.PI*2});
  }).catch(e=>console.warn('Tráfico: modelo CC0 no disponible',modelName,e));
 }
 function updateAmbientTraffic(dt,now){
+ for(const signal of trafficSignals){const phase=(now+signal.phase)%20000,active=phase<8000?0:phase<10000?1:2;for(const lamps of signal.lights)lamps.forEach((lamp,index)=>{lamp.material.emissiveIntensity=index===active?2.8:.04;});}
  for(const car of ambientTraffic){
   if(!car.model.parent)continue;
-  car.x+=car.direction*car.speed*dt;
+  let stopped=false;
+  if(car.signal){
+   const phase=(now+car.signal.phase)%20000,green=phase>=10000,untilCrossing=(chunkSize*.5-car.x)*car.direction;
+   if(!green&&untilCrossing>=0&&untilCrossing<8){car.x=chunkSize*.5-car.direction*8;stopped=true;}
+  }
+  if(!stopped)car.x+=car.direction*car.speed*dt;
   // Cars enter and leave the streamed district at its edges; they never teleport in view.
   const edge=car.x<7?7-car.x:car.x>89?car.x-89:0;
   if(edge>0){car.model.visible=false;if(car.x<5)car.x=89;if(car.x>91)car.x=7;}
@@ -298,7 +304,23 @@ function addTownStorefront(group,x,z,y,side,variant){
  for(const px of [-5.8,5.8]){b(.14,2.7,.16,trim,x+px,y+1.65,front+side*.12);b(.3,.12,.22,trim,x+px,y+3.5,front+side*.42)}
  b(1.1,2.2,.15,dark,x+w*.34,y+1.1,z+side*d*.48);
  for(const px of [-4.7,4.7])b(1.25,.72,1.1,dark,x+px,y+h+.82,z);
-}function chunkZRoad(worldX,cz){return chunkSize*(.5+.16*Math.sin(worldX*.0031+cz*.71)+.055*Math.sin(worldX*.0087+cz*1.9))}
+}
+function addTownTrafficSignal(group,cx,cz){
+ const lights=[],phase=seeded(cx,cz,721)*20000,postMat=mat(0x30383a,.55,{metalness:.55}),housingMat=mat(0x20282a,.48,{metalness:.35});
+ for(const side of [-1,1]){
+  const x=chunkSize*.5+side*2.1,localZ=chunkZRoad(cx*chunkSize+x,cz)+side*5.45,worldZ=cz*chunkSize+localZ,y=heightAt(cx*chunkSize+x,worldZ);
+  const pole=addMesh(group,new THREE.CylinderGeometry(.075,.12,4.4,9),postMat,x,y+2.2,localZ);pole.userData.chunkOwnedGeometry=true;
+  const housing=addMesh(group,new THREE.BoxGeometry(.48,1.35,.42),housingMat,x,y+4.15,localZ);housing.userData.chunkOwnedGeometry=true;
+  const lamps=[];
+  for(let i=0;i<3;i++){
+   const color=[0xff3029,0xffbd38,0x42d66b][i],lampMat=new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.04,roughness:.28});
+   const lamp=addMesh(group,new THREE.SphereGeometry(.145,12,10),lampMat,x,y+4.62-i*.43,localZ+.225);lamp.userData.chunkOwnedGeometry=true;lamps.push(lamp);
+  }
+  lights.push(lamps);
+ }
+ const signal={group,lights,phase};trafficSignals.push(signal);return signal;
+}
+function chunkZRoad(worldX,cz){return chunkSize*(.5+.16*Math.sin(worldX*.0031+cz*.71)+.055*Math.sin(worldX*.0087+cz*1.9))}
 function makeChunk(cx,cz){
  const key=cx+','+cz;if(chunkMap.has(key))return;
  const group=new THREE.Group();group.position.set(cx*chunkSize,0,cz*chunkSize);worldGroup.add(group);
@@ -333,7 +355,7 @@ function makeChunk(cx,cz){
  roadGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(roadUvs,2));
  roadGeometry.setIndex(roadIndices);roadGeometry.computeVertexNormals();
  const road=new THREE.Mesh(roadGeometry,mats.road);road.receiveShadow=true;road.userData.chunkOwnedGeometry=true;group.add(road);
- if(isTownChunk)addTownStreetDetails(group,cx,cz,roadSegments,roadWidth);
+ const townSignal=isTownChunk?(addTownStreetDetails(group,cx,cz,roadSegments,roadWidth),addTownTrafficSignal(group,cx,cz)):null;
  // Mixed-use street frontage: shops face the road and frame a pedestrian-scale district.
  if(isTownChunk&&seeded(cx,cz,121)>.26){
   for(const side of [-1,1]){
@@ -371,12 +393,12 @@ function makeChunk(cx,cz){
 if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,87)>.68){const ix=12+seeded(cx,cz,88)*38,iz=12+seeded(cx,cz,89)*38;addOpenInterior(group,cx,cz,ix,iz,Math.abs(cx+cz))}
  if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,90)>.48){const vx=8+Math.floor(seeded(cx,cz,91)*9)*8.5,side=seeded(cx,cz,93)>.5?1:-1,vz=chunkZRoad(cx*chunkSize+vx,cz)+side*3.35;addParkedVehicle(group,cx,cz,vx,vz,Math.abs(cx+cz))}
  if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,714)>.2){
-  addAmbientTraffic(group,cx,cz,0);
-  if(!touchDevice&&seeded(cx,cz,715)>.38)addAmbientTraffic(group,cx,cz,1);
+  addAmbientTraffic(group,cx,cz,0,townSignal);
+  if(!touchDevice&&seeded(cx,cz,715)>.38)addAmbientTraffic(group,cx,cz,1,townSignal);
  }
  chunkMap.set(key,group);if(window.__tikkApplyWorldState&&window.__tikkWorldState)window.__tikkApplyWorldState(window.__tikkWorldState);
 }
-function updateChunks(){const cx=Math.floor(camera.position.x/chunkSize),cz=Math.floor(camera.position.z/chunkSize),keep=new Set(),radius=touchDevice?1:2;for(let z=-radius;z<=radius;z++)for(let x=-radius;x<=radius;x++){const k=(cx+x)+','+(cz+z);keep.add(k);makeChunk(cx+x,cz+z)}for(const [k,g] of chunkMap)if(!keep.has(k)){wildlife.splice(0,wildlife.length,...wildlife.filter(a=>a.parent!==g));npcs.splice(0,npcs.length,...npcs.filter(n=>n.root.parent!==g));interactables.splice(0,interactables.length,...interactables.filter(p=>p.object.parent!==g));ambientTraffic.splice(0,ambientTraffic.length,...ambientTraffic.filter(v=>v.group!==g));worldGroup.remove(g);g.traverse(o=>{if(o.userData.chunkOwnedGeometry&&o.geometry){o.geometry.dispose();o.material?.dispose()}});chunkMap.delete(k)}}
+function updateChunks(){const cx=Math.floor(camera.position.x/chunkSize),cz=Math.floor(camera.position.z/chunkSize),keep=new Set(),radius=touchDevice?1:2;for(let z=-radius;z<=radius;z++)for(let x=-radius;x<=radius;x++){const k=(cx+x)+','+(cz+z);keep.add(k);makeChunk(cx+x,cz+z)}for(const [k,g] of chunkMap)if(!keep.has(k)){wildlife.splice(0,wildlife.length,...wildlife.filter(a=>a.parent!==g));npcs.splice(0,npcs.length,...npcs.filter(n=>n.root.parent!==g));interactables.splice(0,interactables.length,...interactables.filter(p=>p.object.parent!==g));ambientTraffic.splice(0,ambientTraffic.length,...ambientTraffic.filter(v=>v.group!==g));trafficSignals.splice(0,trafficSignals.length,...trafficSignals.filter(v=>v.group!==g));worldGroup.remove(g);g.traverse(o=>{if(o.userData.chunkOwnedGeometry&&o.geometry){o.geometry.dispose();o.material?.dispose()}});chunkMap.delete(k)}}
 const skyGeo=new THREE.SphereGeometry(600,32,16),skyMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{top:{value:new THREE.Color(0x527b91)},bottom:{value:new THREE.Color(0xc4d0c2)},sunDir:{value:new THREE.Vector3(-.5,.65,.2)}},vertexShader:'varying vec3 vWorld;void main(){vec4 p=modelMatrix*vec4(position,1.0);vWorld=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',fragmentShader:'uniform vec3 top;uniform vec3 bottom;uniform vec3 sunDir;varying vec3 vWorld;void main(){vec3 d=normalize(vWorld-cameraPosition);float h=max(d.y,0.0);vec3 c=mix(bottom,top,pow(h,.65));float s=pow(max(dot(d,normalize(sunDir)),0.0),180.0);c+=vec3(1.0,.72,.43)*s*.8;gl_FragColor=vec4(c,1.0);}'});const sky=new THREE.Mesh(skyGeo,skyMat);scene.add(sky);
 const sunDisc=new THREE.Mesh(new THREE.SphereGeometry(5,24,16),new THREE.MeshBasicMaterial({color:0xffe1aa}));sunDisc.position.set(-180,210,-100);scene.add(sunDisc);
 const daySkyTop=new THREE.Color(0x527b91),nightSkyTop=new THREE.Color(0x071322),daySkyBottom=new THREE.Color(0xc4d0c2),nightSkyBottom=new THREE.Color(0x172333),dayFog=new THREE.Color(0xa9c3bf),nightFog=new THREE.Color(0x111c2a),daySun=new THREE.Color(0xffe2b4),duskSun=new THREE.Color(0xff895d);
