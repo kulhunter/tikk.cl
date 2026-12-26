@@ -49,6 +49,12 @@ Dan usa telas oscuras con textura; la piel cubierta por la ropa no se dibuja baj
 
 El juego no activa la pista ambiental sintética al comenzar. Los pasos, avisos y el motor del coche que conduce Dan siguen activos.
 
+## Manejo y veredas
+
+Hay un sedán estacionado en una plaza de la avenida cercana al punto de partida. En escritorio, **W** acelera, **S** frena y, al detenerse, mete reversa. **F** entra o baja del auto. En el teléfono, el joystick gira y los pedales **Acelerar** y **Freno / Reversa** quedan separados; **Bajar** usa la misma comprobación de salida que F.
+
+Al bajar, el juego busca suelo libre junto a una puerta. Si no hay espacio a ningún lado, Dan se queda dentro. Puedes subir bordillos normales despacio en el auto o caminar a la vereda sin saltar. Un muro sigue bloqueando el paso.
+
 ## Prueba local
 
 Desde `aventura-demo/leonida-engine`: aplica `node ../patch-leonida.mjs`, instala con `npm ci` y compila con `npm run build -- --base=./ --outDir=../leonida --emptyOutDir`. Sirve después el repositorio desde la raíz y abre la portada para comprobar el recorrido real.
