@@ -107,8 +107,7 @@ if (!mainSource.includes('void installTikkCinematicVisuals(game)')) {
 if (!mainSource.includes("import { installTikkRealisticCharacters }")) {
   mainSource = mainSource.replace(
     "import { Game } from './core/Game';",
-    "import { Game } from './core/Game';\nimport { installTikkRealisticCharacters } from './tikk-realistic-characters';\nimport { installTikkWorldState } from './tikk-world-state';
-import { installTikkRocketboxCharacters } from './tikk-rocketbox-characters';",
+    "import { Game } from './core/Game';\nimport { installTikkRealisticCharacters } from './tikk-realistic-characters';\nimport { installTikkWorldState } from './tikk-world-state';\nimport { installTikkRocketboxCharacters } from './tikk-rocketbox-characters';",
   );
 }
 if (!mainSource.includes("import { installTikkCinematicVisuals }")) {
