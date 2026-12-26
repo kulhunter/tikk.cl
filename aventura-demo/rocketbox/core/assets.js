@@ -1,6 +1,6 @@
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
-const ROOT='/tikk-assets/rocketbox/';
+const ROOT=new URL('tikk-assets/rocketbox/',window.location.href).href;
 const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
 const cache=new Map();
 export function loadGLTF(path){
