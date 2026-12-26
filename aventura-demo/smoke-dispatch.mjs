@@ -36,6 +36,8 @@ try {
       dispatch.update();
       g.input.endFrame();
     };
+    const voice = () => board.querySelector('[data-dispatch-voice]')?.textContent || '';
+    Object.defineProperty(g.world, 'night01', { configurable: true, value: .1 });
     const initialPin = pin();
     pulse('KeyN');
     const unavailable = board.hidden;
@@ -43,6 +45,10 @@ try {
     Object.defineProperty(g.player, 'position', { configurable: true, value: point });
     pulse('KeyN');
     const opened = !board.hidden;
+    const dayVoice = /Elena.*Revisa a quién/.test(voice());
+    Object.defineProperty(g.world, 'night01', { configurable: true, value: .9 });
+    dispatch.update();
+    const nightVoice = /Elena.*Ya oscureció/.test(voice());
     pulse('Digit2');
     const wrongFeedback = board.textContent.includes('no coincide');
     const buttons = [...board.querySelectorAll('button')];
@@ -55,17 +61,19 @@ try {
     pulse('Digit2');
     const final = dispatch.serialize();
     const finished = board.textContent.includes('Pedidos listos');
+    const completedVoice = /Elena.*Quedó todo listo/.test(voice());
+    delete g.world.night01;
     const finalPin = pin();
     const rewarded = g.state.cash === cash + 120;
     pulse('Digit2');
     const rewardOnce = g.state.cash === cash + 120;
     return { mounted, initialPin, unavailable, opened, wrongFeedback, tapClosed, partial, final,
-      finished, finalPin, rewarded, rewardOnce, toastCount: document.querySelectorAll(".notifications .notification").length };
+      dayVoice, nightVoice, completedVoice, finished, finalPin, rewarded, rewardOnce, toastCount: document.querySelectorAll(".notifications .notification").length };
   });
   assert.deepEqual(proof, {
     mounted: false, initialPin: 'Mesa de despacho · Almacén La Dársena', unavailable: true, opened: true,
     wrongFeedback: true, tapClosed: true, partial: { sorted: 1, completed: false }, final: { sorted: 3, completed: true },
-    finished: true, finalPin: 'Mesa de despacho · Completada', rewarded: true, rewardOnce: true, toastCount: 3,
+    dayVoice: true, nightVoice: true, completedVoice: true, finished: true, finalPin: 'Mesa de despacho · Completada', rewarded: true, rewardOnce: true, toastCount: 3,
   });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
