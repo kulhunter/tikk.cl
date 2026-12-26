@@ -46,7 +46,12 @@ function remember(npc,entry){recordMemory(npc,entry);}
 export function tickNPC(npc,index,state){
   ensureMind(npc);ensureWorldLocations(state);
   const minute=state.minute,hour=Math.floor((minute%1440)/60),others=state.npcs.filter(other=>other.id!==npc.id&&distance(npc,other)<24);
-  const decision=think(npc,hour,others.length,state),chosen=decision.chosen,old=npc.activity;rememberBrainChoice(npc,decision.features,chosen.id);
+  const decision=think(npc,hour,others.length,state),llm=npc.llmDecision&&npc.llmDecision.expiresAtMinute>=minute?npc.llmDecision:null,llmChoice=llm?decision.ranked.find(action=>action.id===llm.action):null,chosen=llmChoice?{...llmChoice,reason:llm.reason||llmChoice.reason}:decision.chosen,old=npc.activity;
+  if(llmChoice&&!llm.counted){
+    llm.counted=true;npc.cognition.llmDecisions=(npc.cognition.llmDecisions||0)+1;
+    remember(npc,{minute,day:state.day,kind:"decision",importance:.72,text:"Mi mente local decidió "+chosen.activity.toLowerCase()+" porque "+chosen.reason+"."});
+  }
+  rememberBrainChoice(npc,decision.features,chosen.id);
   npc.goal=chosen.id;npc.activity=chosen.activity;evolveNeeds(npc);
   const r=(((state.seed+minute*97+index*7919)*1664525+1013904223)>>>0)/4294967296;
   let tx=npc.x||0,tz=npc.z||0;
