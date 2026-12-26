@@ -180,7 +180,7 @@ function updateAmbientTraffic(dt,now){
   let stopped=false;
   if(car.signal){
    const phase=(now+car.signal.phase)%20000,green=phase>=10000,untilCrossing=(chunkSize*.5-car.x)*car.direction;
-   if(!green&&untilCrossing>=0&&untilCrossing<8){car.x=chunkSize*.5-car.direction*8;stopped=true;}
+   if(!green&&untilCrossing>=0&&untilCrossing<=8.5){car.x=chunkSize*.5-car.direction*8.5;stopped=true;}
   }
   if(!stopped)car.x+=car.direction*car.speed*dt;
   // Cars enter and leave the streamed district at its edges; they never teleport in view.
