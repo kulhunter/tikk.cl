@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createWorld,ensureHouseholds} from "../src/index.js";
+import {createWorld,ensureHouseholds,tickHouseholds} from "../src/index.js";
 import {preferredSocialPartner} from "../src/npc-society.js";
 
 test("new worlds organize residents into persistent households",()=>{
@@ -42,4 +42,20 @@ test("residents prefer a family member for social contact when available",()=>{
   const family={id:"resident-family",x:18,z:0};
   const stranger={id:"resident-stranger",x:1,z:0};
   assert.equal(preferredSocialPartner(npc,[stranger,family]).id,family.id);
+});
+
+test("families return home and record an evening gathering once per day",()=>{
+  const world=createWorld(1),household=world.households[0];
+  const members=household.members.map(id=>world.npcs.find(npc=>npc.id===id));
+  world.day=1;world.minute=18*60;
+  members.forEach(npc=>{npc.x=household.homeX+80;npc.z=household.homeZ+40;});
+  for(let i=0;i<120;i++){world.minute++;tickHouseholds(world);}
+  assert.equal(household.lastGatheringDay,1);
+  assert.ok(members.every(npc=>npc.activity==="En casa con la familia"));
+  assert.ok(members.every(npc=>npc.memory.some(memory=>memory.kind==="family")));
+  assert.ok(members[0].relationshipDetails[members[1].id].interactions>0);
+  const memoryCount=members[0].memory.filter(memory=>memory.kind==="family").length;
+  world.minute++;
+  tickHouseholds(world);
+  assert.equal(members[0].memory.filter(memory=>memory.kind==="family").length,memoryCount);
 });
