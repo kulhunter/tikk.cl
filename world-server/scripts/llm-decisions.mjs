@@ -1,6 +1,7 @@
 import {readFile,writeFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import {think} from "../src/npc-ai.js";
+import {initializeNPCIdentity} from "../src/npc-cognition.js";
 
 const statePath=resolve("world-server/state/world.json");
 const endpoint=(process.env.DAN_LLM_URL||"http://127.0.0.1:8080").replace(/\/$/,"");
@@ -18,6 +19,7 @@ if(!Array.isArray(state.npcs)||!state.npcs.length){
   console.log("No residents available for local LLM inference.");
   process.exit(0);
 }
+for(const npc of state.npcs)initializeNPCIdentity(npc);
 
 const hour=Math.floor(((state.minute||0)%1440)/60);
 const decisions=[];
