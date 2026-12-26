@@ -70,7 +70,7 @@ const edits = [
     replacements: [
       [
         "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });",
-        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ !== 'loading', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\\n      await page.waitForFunction(() => window.__TIKK_ROCKETBOX_READY__ !== 'loading', null, { timeout: 180000 });\\n      const rocketboxReady = await page.evaluate(() => window.__TIKK_ROCKETBOX_READY__ === true);\\n      if (!rocketboxReady) throw new Error('Rocketbox crowd avatars and animation rigs did not initialize');\\n      line('[smoke] Rocketbox rigged crowd avatars and LOD ready');\n      await page.waitForFunction(() => window.__TIKK_PBR_READY__ !== 'loading', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n    }",
+        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ !== 'loading', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n      await page.waitForFunction(() => window.__TIKK_ROCKETBOX_READY__ !== 'loading', null, { timeout: 180000 });\n      const rocketboxReady = await page.evaluate(() => window.__TIKK_ROCKETBOX_READY__ === true);\n      if (!rocketboxReady) throw new Error('Rocketbox crowd avatars and animation rigs did not initialize');\n      line('[smoke] Rocketbox rigged crowd avatars and LOD ready');\n      await page.waitForFunction(() => window.__TIKK_PBR_READY__ !== 'loading', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n    }",
       ],
     ],
   },
@@ -129,7 +129,7 @@ if (!mainSource.includes('void installTikkWorldState(game)')) {
   mainSource = patched;
 }
 if (!mainSource.includes('void installTikkRocketboxCharacters(game)')) {
-  const patched = mainSource.replace('  await game.start();', '  await game.start();\\n  void installTikkRocketboxCharacters(game);');
+  const patched = mainSource.replace('  await game.start();', '  await game.start();\n  void installTikkRocketboxCharacters(game);');
   if (patched === mainSource) throw new Error('LEONIDA main.ts Rocketbox hook not found');
   mainSource = patched;
 }
@@ -138,6 +138,9 @@ if (!mainSource.includes("import { installTikkRealisticCharacters }") || !mainSo
 }
 if (!mainSource.includes("import { installTikkWorldState }") || !mainSource.includes('void installTikkWorldState(game)')) {
   throw new Error('Tikk autonomous world state was not connected to LEONIDA boot');
+}
+if (!mainSource.includes("import { installTikkRocketboxCharacters }") || !mainSource.includes('void installTikkRocketboxCharacters(game)')) {
+  throw new Error('Tikk Rocketbox crowd runtime was not connected to LEONIDA boot');
 }
 writeFileSync(mainPath, mainSource);
 console.log('[tikk-visual] patched src/main.ts');
