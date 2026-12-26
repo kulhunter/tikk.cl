@@ -78,9 +78,10 @@ class ResidentBrain implements PedBrain {
  private home:V3;
  private work:V3;
  private lastGoal='';
+ private lastTarget:V3;
  private replan=true;
  constructor(resident:Resident,rng:Random,current:V3,home:V3,work:V3){
-  this.resident=resident;this.rng=rng;this.current=current;this.home=home;this.work=work;
+  this.resident=resident;this.rng=rng;this.current=current;this.home=home;this.work=work;this.lastTarget=current;
  }
  updateResident(resident:Resident,current:V3,home:V3,work:V3):void {
   const goal=resident.llmDecision?.action||resident.goal||'wander';
@@ -89,7 +90,7 @@ class ResidentBrain implements PedBrain {
   this.resident=resident;this.current=current;this.home=home;this.work=work;
   if(moved||changed)this.replan=true;
  }
- update(ped:IPed,ctx:PedContext,dt:number):void {
+ update(ped:IPed,ctx:PedContext,_dt:number):void {
   const minute=activeState?.minute||0;
   const llm=this.resident.llmDecision;
   const goal=llm?.expiresAtMinute!==undefined&&llm.expiresAtMinute>=minute?llm.action||this.resident.goal||'wander':this.resident.goal||'wander';
@@ -99,12 +100,13 @@ class ResidentBrain implements PedBrain {
    if(friend)target=friend.position;
   }
   const dx=target.x-ped.position.x,dz=target.z-ped.position.z,distance=Math.hypot(dx,dz);
+  if(Math.hypot(target.x-this.lastTarget.x,target.z-this.lastTarget.z)>4){this.replan=true;this.lastTarget={x:target.x,y:target.y,z:target.z};}
   if(distance<2.3){
    ped.stop();ped.face(target);this.lastGoal=goal;this.nav.reset();this.replan=false;return;
   }
   if(goal!==this.lastGoal)this.replan=true;
   if(this.replan||!this.nav.sidewalk){
-   const awayFrom={x:ped.position.x+dx,y:ped.position.y,z:ped.position.z+dz};
+   const awayFrom={x:ped.position.x-dx,y:ped.position.y,z:ped.position.z-dz};
    this.nav.reset();
    this.nav.start(ctx.game.world.roadGraph,ped.position,this.rng,awayFrom);
    this.replan=false;this.lastGoal=goal;
