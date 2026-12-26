@@ -12,7 +12,7 @@ const CHARACTER_FILES = [
   { file: 'hair_short02.glb', parts: 2 },
 ] as const;
 const PLAYER_HEIGHT = 1.78;
-const MAX_REALISTIC_PEDS = window.matchMedia('(pointer: coarse)').matches ? 10 : 24;
+const MAX_REALISTIC_PEDS = window.matchMedia('(pointer: coarse)').matches ? 6 : 10;
 const NPC_RADIUS = 62;
 
 type PedLike = {
