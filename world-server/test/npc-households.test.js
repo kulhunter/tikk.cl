@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createWorld,ensureHouseholds} from "../src/index.js";
+import {preferredSocialPartner} from "../src/npc-society.js";
 
 test("new worlds organize residents into persistent households",()=>{
   const world=createWorld(1);
@@ -34,4 +35,11 @@ test("legacy worlds migrate to households exactly once",()=>{
   assert.equal(second.length,2);
   assert.equal(JSON.stringify(second),snapshot);
   assert.equal(world.npcs[0].familyMembers.length,2);
+});
+
+test("residents prefer a family member for social contact when available",()=>{
+  const npc={id:"resident-a",x:0,z:0,familyMembers:["resident-family"],relationships:{"resident-family":.46,"resident-stranger":.9},relationshipDetails:{}};
+  const family={id:"resident-family",x:18,z:0};
+  const stranger={id:"resident-stranger",x:1,z:0};
+  assert.equal(preferredSocialPartner(npc,[stranger,family]).id,family.id);
 });
