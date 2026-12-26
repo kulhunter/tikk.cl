@@ -171,7 +171,7 @@ function updateInteraction(game:Game):void {
   talkHeld=true;
   const resident=nearest.resident,minute=activeState?.minute||0;
   const fresh=resident.llmDialogue?.expiresAtMinute!==undefined&&resident.llmDialogue.expiresAtMinute>=minute;
-  const line=fresh&&resident.llmDialogue?.text?resident.llmDialogue.text:resident.llmDecision?.reason||resident.lastDecision?.reason||'Estoy siguiendo con mi día. ¿Qué necesitas?';
+  const rawLine=resident.llmDialogue?.text||'';const safeLine=!/mi mente local|\b(?:IA|inteligencia artificial|modelo|prompt|candidato|decisi[oó]n|razonamiento)\b/i.test(rawLine);const line=fresh&&rawLine&&safeLine?rawLine:resident.llmDecision?.reason||resident.lastDecision?.reason||'Sigo con mis tareas de hoy. ¿Cómo estás?';
   void ui.dialogue.show([{speaker:resident.name,text:line,seconds:5}]);
  }
 }
