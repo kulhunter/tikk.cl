@@ -101,8 +101,41 @@ try {
   await mob.ui.getByRole('button', { name: 'Continuar' }).tap({ timeout: 60000 });
   await mob.frame().waitForFunction(() => window.__game.systems.get('tikk-coast')?.serialize().guide === 'seen');
   assert.equal(await mob.guide.getByRole('button', { name: 'Marcar el comedor' }).isVisible(), false);
+  // Keep the raw CDP gestures in their own fresh context: mobile Chromium can
+  // suppress a synthesized click immediately after an emulated drag.
+  await phone.close();
+  const swipePhone = await browser.newContext({ ...devices['iPhone SE'], defaultBrowserType: 'chromium', viewport: { width: 320, height: 568 } });
+  const swipe = await setup(swipePhone, true);
+  const touchSession = await swipePhone.newCDPSession(swipe.page);
+  const swipeThroughGuide = async () => {
+    const skip = swipe.guide.getByRole('button', { name: 'Ahora no' });
+    await skip.waitFor({ state: 'visible' });
+    const frame = swipe.frame();
+    await frame.waitForFunction(() => window.__GAME_READY__ && !window.__game.input.isBlocked && !document.querySelector('.tikk-touch-play').hidden);
+    const label = await swipe.guide.locator(':scope > :first-child').boundingBox();
+    assert.ok(label && label.width > 0 && label.height > 0, 'the guide label is visible');
+    const x = Math.round(label.x + label.width / 2), y = Math.round(label.y + label.height / 2);
+    const yaw = await frame.evaluate(() => window.__game.camera.yaw);
+    await touchSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x, y }] });
+    try {
+      await frame.waitForFunction(() => document.querySelector('.tikk-touch-look').classList.contains('is-active'), null, { timeout: 5000 });
+      await touchSession.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x: x + 52, y }] });
+      await frame.waitForFunction(before => {
+        const delta = window.__game.camera.yaw - before;
+        return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) > .07;
+      }, yaw, { timeout: 5000 });
+    } finally {
+      await touchSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+    await frame.waitForFunction(() => !document.querySelector('.tikk-touch-look').classList.contains('is-active'));
+    await skip.waitFor({ state: 'visible' });
+  };
+  await swipeThroughGuide();
+  await swipe.page.setViewportSize({ width: 568, height: 320 });
+  await swipe.frame().waitForFunction(() => innerWidth > innerHeight);
+  await swipeThroughGuide();
   assert.deepEqual(faults, []);
-  console.log('PASS mobile: 320×568 and 568×320 minimap/Actions unoccluded, dismissal persists');
+  console.log('PASS mobile: 320×568 and 568×320 camera drags through guide text, minimap/Actions separate, dismissal persists');
 } finally {
   await browser.close();
 }

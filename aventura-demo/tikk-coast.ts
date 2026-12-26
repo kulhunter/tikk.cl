@@ -53,7 +53,7 @@ class CoastRun implements GameSystem {
     this.guideActions.append(this.mapButton, this.skipButton);
     for (const button of [this.mapButton, this.skipButton]) {
       button.type = 'button';
-      button.style.cssText = 'min-height:44px;padding:7px 12px;border:1px solid #3c6d6f;border-radius:6px;background:#122f39;color:#e5fff7;font:700 12px system-ui;cursor:pointer;touch-action:manipulation';
+      button.style.cssText = 'min-height:44px;padding:7px 12px;border:1px solid #3c6d6f;border-radius:6px;background:#122f39;color:#e5fff7;font:700 12px system-ui;cursor:pointer;touch-action:manipulation;pointer-events:auto';
     }
     this.skipButton.textContent = 'Ahora no';
     this.mapButton.addEventListener('click', () => this.useGuide());
@@ -179,7 +179,7 @@ class CoastRun implements GameSystem {
     this.mapButton.textContent = mode === 'new' ? 'Marcar el comedor' : 'Iniciar encargo';
     this.panel.style.cssText = 'position:absolute;background:#091624eb;color:#f0fffc;border-left:3px solid #7effdb;padding:9px 13px;border-radius:5px;font:600 12px/1.45 system-ui;box-sizing:border-box;'
       + (show
-        ? 'inset:clamp(70px,18vh,132px) auto auto 50% !important;transform:translateX(-50%);z-index:23;width:min(calc(100vw - 24px),clamp(266px,calc(30vh + 106px),322px));max-width:none !important;pointer-events:auto;'
+        ? 'inset:clamp(70px,18vh,132px) auto auto 50% !important;transform:translateX(-50%);z-index:23;width:min(calc(100vw - 24px),clamp(266px,calc(30vh + 106px),322px));max-width:none !important;pointer-events:none;'
         : 'right:12px;bottom:18px;z-index:4;max-width:min(42vw,295px);pointer-events:none;');
   }
 
