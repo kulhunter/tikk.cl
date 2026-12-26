@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const output = join(process.cwd(), 'public', 'tikk-assets', 'pbr');
@@ -11,6 +11,11 @@ const packs = [
   ['ground', 'https://ambientcg.com/get?file=Ground037_1K-JPG.zip'],
 ];
 const manifest = [];
+const required = [...packs.map(([id]) => id + '-normal.jpg'), ...packs.map(([id]) => id + '-roughness.jpg'), 'urban_street_01_1k.hdr', 'manifest.json'];
+if (required.every((name) => existsSync(join(output, name)) && statSync(join(output, name)).size > 100)) {
+  console.log('[PBR] using cached CC0 textures and Poly Haven HDRI');
+  process.exit(0);
+}
 async function fetchWithRetry(url,label){
   let lastError;
   for(let attempt=1;attempt<=6;attempt++){
@@ -26,10 +31,23 @@ async function fetchWithRetry(url,label){
   }
   throw new Error(label+': all retries failed: '+lastError?.message);
 }
+function curlDownload(url,target,label){
+  execFileSync('curl',['-L','--fail','--retry','4','--retry-all-errors','--connect-timeout','30','--max-time','180','-o',target,url],{stdio:'inherit'});
+  const bytes=readFileSync(target);
+  if(bytes.length<1024)throw new Error(label+': curl returned an incomplete file');
+  return bytes;
+}
 for (const [id, url] of packs) {
-  const response = await fetchWithRetry(url,id);
   const zipPath = join('/tmp', 'tikk-' + id + '.zip');
-  writeFileSync(zipPath, Buffer.from(await response.arrayBuffer()));
+  let zipBytes;
+  try {
+    const response = await fetchWithRetry(url,id);
+    zipBytes = Buffer.from(await response.arrayBuffer());
+  } catch (error) {
+    console.warn('[PBR] Node fetch failed; retrying '+id+' with curl:', error.message);
+    zipBytes = curlDownload(url,zipPath,id);
+  }
+  writeFileSync(zipPath, zipBytes);
   const files = execFileSync('unzip', ['-Z1', zipPath], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
   const find = (suffix) => files.find((name) => name.toLowerCase().endsWith(suffix.toLowerCase()));
   const normal = find('_NormalGL.jpg') || find('_Normal.jpg');
@@ -44,8 +62,14 @@ for (const [id, url] of packs) {
   console.log('[PBR] installed ' + id + ' maps from ambientCG');
 }
 const hdriUrl = 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/urban_street_01_1k.hdr';
-const hdriResponse = await fetchWithRetry(hdriUrl,'Poly Haven HDRI');
-writeFileSync(join(output, 'urban_street_01_1k.hdr'), Buffer.from(await hdriResponse.arrayBuffer()));
+const hdriPath=join(output,'urban_street_01_1k.hdr');
+try {
+  const hdriResponse = await fetchWithRetry(hdriUrl,'Poly Haven HDRI');
+  writeFileSync(hdriPath, Buffer.from(await hdriResponse.arrayBuffer()));
+} catch (error) {
+  console.warn('[PBR] Node fetch failed; retrying HDRI with curl:', error.message);
+  curlDownload(hdriUrl,hdriPath,'Poly Haven HDRI');
+}
 manifest.push({ id: 'urban_street_01', source: hdriUrl, license: 'CC0-1.0', maps: ['urban_street_01_1k.hdr'] });
 writeFileSync(join(output, 'manifest.json'), JSON.stringify({ license: 'CC0-1.0', source: 'ambientCG', assets: manifest }, null, 2) + '\n');
 console.log('[PBR] all four CC0 material sets ready in public/tikk-assets/pbr');

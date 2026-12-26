@@ -30,6 +30,11 @@ jobs:
         with:
           path: aventura-demo/leonida-engine/public/tikk-assets/rocketbox
           key: rocketbox-${{ runner.os }}-${{ hashFiles('aventura-demo/download-rocketbox-assets.mjs') }}
+      - name: Cache CC0 PBR textures and HDRI
+        uses: actions/cache@v4
+        with:
+          path: aventura-demo/leonida-engine/public/tikk-assets/pbr
+          key: pbr-${{ runner.os }}-${{ hashFiles('aventura-demo/download-pbr-assets.mjs') }}
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
