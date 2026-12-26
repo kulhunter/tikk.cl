@@ -120,6 +120,31 @@ export function addGateStreetHardware(game: Game): void {
       }
     }
   }
+  // Three low-contrast approach strips lead into the existing zebra crossing.
+  // Use inbound lanes only. This is paint; it does not add a stop rule or a bump.
+  const graph = game.world.roadGraph;
+  const start = Config.player.spawn;
+  for (const crossing of graph.crosswalks) {
+    const node = graph.nodes[crossing.nodeId];
+    const edge = graph.edges[crossing.edgeId];
+    if (!node.hasLight || edge.kind !== 'street' ||
+        Math.hypot(node.position.x - start.x, node.position.z - start.z) > 38 ||
+        Math.abs(crossing.a.y - graph.nodes[edge.a === node.id ? edge.b : edge.a].position.y) > .02) continue;
+    const outward = edge.a === node.id ? 1 : -1;
+    const dx = edge.direction.x * outward, dz = edge.direction.z * outward;
+    const acrossX = edge.right.x * -outward, acrossZ = edge.right.z * -outward;
+    const laneFar = edge.lanesPerDirection * Config.world.laneWidth - .38;
+    const x = (crossing.a.x + crossing.b.x) / 2;
+    const z = (crossing.a.z + crossing.b.z) / 2;
+    for (const [distance, color] of [[3.5, 0xb1a894], [4.75, 0xa19987], [6, 0x908b7d]] as const) {
+      const xa = x + dx * (distance - .10) + acrossX * .38;
+      const za = z + dz * (distance - .10) + acrossZ * .38;
+      const xb = x + dx * (distance + .10) + acrossX * laneFar;
+      const zb = z + dz * (distance + .10) + acrossZ * laneFar;
+      batch.addQuad(Math.min(xa, xb), Math.min(za, zb), Math.max(xa, xb), Math.max(za, zb),
+        crossing.a.y + surface + .005, color);
+    }
+  }
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: .86, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
   const hardware = new Mesh(batch.build(), material);
   hardware.name = 'tikk-gate-street-hardware';
