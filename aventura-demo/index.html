@@ -764,7 +764,11 @@ for(const n of npcs){
      if(nextGroup&&(nextCx!==n.cx||nextCz!==n.cz)){
       n.root.parent?.remove(n.root);nextGroup.add(n.root);n.cx=nextCx;n.cz=nextCz;n.root.position.y=heightAt(n.x,n.z);
      }
-     n.root.position.x=n.x-n.cx*chunkSize;n.root.position.z=n.z-n.cz*chunkSize;
+     if(biomeAt(n.x,n.z)==='PUEBLO'){
+      const roadCenter=n.cz*chunkSize+chunkZRoad(n.x,n.cz),roadOffset=n.z-roadCenter;
+      if(Math.abs(roadOffset)<5.35)n.z=roadCenter+(roadOffset<0?-5.45:5.45);
+     }
+     n.root.position.x=n.x-n.cx*chunkSize;n.root.position.z=n.z-n.cz*chunkSize;n.root.position.y=heightAt(n.x,n.z);
      n.root.rotation.y=Math.atan2(dx,dz);
    }
  }else if(n.state==='rest'){
