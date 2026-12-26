@@ -6,6 +6,10 @@ La portada abre la ciudad y permite empezar con **Jugar como Dan**. Su aspecto u
 - **J**: iniciar **Encargo de la Costa**. Sigue los tres puntos del mapa y baja del vehículo para completar cada parada. Si cambiaste el destino, **J** vuelve a mostrar la ruta. El tiempo no corre con los menús abiertos. El récord se guarda con la partida.
 - El inicio deja explorar libremente sin activar la primera misión del motor por defecto. Para volver a esa introducción, abre `/aventura-demo/leonida/?campaign=classic`.
 
+## Primer encargo
+
+Al entrar, **Marcar el comedor** fija El Faro como destino sin iniciar el cronómetro. Acércate y elige **Iniciar encargo** o usa **J**. **Ahora no** mantiene la exploración libre; el juego recuerda tu elección y conserva el récord de partidas actuales.
+
 ## Paseo por el puerto
 
 El mapa identifica tres lugares para recorrer: **Comedor El Faro**, **Almacén La Dársena** y **Estación Marea**. Acércate a pie para registrar cada uno. El progreso queda en la misma partida que el récord del encargo. Las fachadas usan materiales propios, sin descargas adicionales; los letreros y vitrinas se iluminan al anochecer.
