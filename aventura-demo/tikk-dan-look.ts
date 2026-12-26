@@ -1,5 +1,6 @@
 import {
   CatmullRomCurve3, Color, Float32BufferAttribute, Group, SphereGeometry,
+  CanvasTexture, SRGBColorSpace, ClampToEdgeWrapping, RepeatWrapping,
   MathUtils, Mesh, MeshStandardMaterial, Shape, ShapeGeometry, TubeGeometry, Vector3,
 } from 'three';
 import { setPedPalette, type PedRig } from './gfx/PedBuilder';
@@ -24,10 +25,68 @@ export function dressDanFallback(rig: PedRig): void {
 
 const fade = MathUtils.smoothstep;
 
+type Garment = 'shirt' | 'trousers' | 'boots';
+
+// Conservative inner mask in the pinned MakeHuman bind pose. Leave room at
+// the neck, sleeves and waist so the outer garment remains the silhouette.
+function coveredGarment(x: number, y: number, worn: Set<Garment>): Garment | null {
+  const side = Math.abs(x);
+  const torso = y > .921 && y < 1.345 && side < .103 + Math.max(0, y - 1.12) * .52;
+  const shoulders = y >= 1.345 && y < 1.382 && side > .075 && side < .15;
+  if (worn.has('shirt') && (torso || shoulders)) return 'shirt';
+  if (worn.has('trousers') && y > .113 && y < .921 && side < .202) return 'trousers';
+  if (worn.has('boots') && y <= .113 && side < .234) return 'boots';
+  return null;
+}
+
+function garmentOf(name: string): Garment | null {
+  if (name === 'cloth_tshirt') return 'shirt';
+  if (name === 'cloth_jeans') return 'trousers';
+  if (name === 'cloth_shoes') return 'boots';
+  return null;
+}
+
+function fabricTexture(source: MeshStandardMaterial['map']): CanvasTexture | null {
+  if (!source?.image) return null;
+  const surface = document.createElement('canvas');
+  surface.width = surface.height = 256;
+  const ink = surface.getContext('2d', { willReadFrequently: true });
+  if (!ink) return null;
+  try {
+    ink.drawImage(source.image as CanvasImageSource, 0, 0, 256, 256);
+    const layer = ink.getImageData(0, 0, 256, 256);
+    for (let i = 0; i < layer.data.length; i += 4) {
+      const luma = layer.data[i] * .2126 + layer.data[i + 1] * .7152 + layer.data[i + 2] * .0722;
+      const shade = Math.min(255, 160 + luma * .52);
+      layer.data[i] = layer.data[i + 1] = layer.data[i + 2] = shade;
+    }
+    ink.putImageData(layer, 0, 0);
+  } catch {
+    return null;
+  }
+  const texture = new CanvasTexture(surface);
+  texture.colorSpace = SRGBColorSpace;
+  texture.flipY = source.flipY;
+  texture.wrapS = source.wrapS === RepeatWrapping ? RepeatWrapping : ClampToEdgeWrapping;
+  texture.wrapT = source.wrapT === RepeatWrapping ? RepeatWrapping : ClampToEdgeWrapping;
+  texture.repeat.copy(source.repeat);
+  texture.offset.copy(source.offset);
+  texture.center.copy(source.center);
+  texture.rotation = source.rotation;
+  texture.anisotropy = 2;
+  return texture;
+}
+
 /** Rest-pose design for Tikk's original lead, on the vendored MakeHuman rig. */
 export function dressDan(root: Group): void {
   root.name = 'Dan';
   root.userData.characterId = 'dan';
+  const worn = new Set<Garment>();
+  root.traverse(object => {
+    if (!(object instanceof Mesh) || !(object.material instanceof MeshStandardMaterial)) return;
+    const garment = garmentOf(object.material.name.toLowerCase());
+    if (garment) worn.add(garment);
+  });
   root.traverse((object) => {
     if (!(object instanceof Mesh) || !(object.material instanceof MeshStandardMaterial)) return;
     const original = object.material;
@@ -39,6 +98,8 @@ export function dressDan(root: Group): void {
       const colors = new Float32Array(vertices.count * 3);
       const tint = new Color();
       const stubble = new Color('#62493f');
+      const covered: (Garment | null)[] = [];
+      const seam = new Color('#4b4641');
       for (let i = 0; i < vertices.count; i++) {
         const x = Math.abs(vertices.getX(i)), y = vertices.getY(i), z = vertices.getZ(i);
         const jaw = fade(y, 1.445, 1.465)
@@ -49,7 +110,23 @@ export function dressDan(root: Group): void {
         const moustache = (1 - fade(x, 0.022, 0.031)) * fade(y, 1.492, 1.500)
           * (1 - fade(y, 1.510, 1.516)) * fade(z, 0.113, 0.135);
         tint.setRGB(1, 1, 1).lerp(stubble, Math.min(0.86, Math.max(jaw * (1 - bareLips), moustache)));
+        const layer = coveredGarment(x, y, worn);
+        covered[i] = layer;
+        // Any triangles crossing an edge retain skin geometry, but blend into
+        // the shadow inside the seam rather than exposing a bright patch.
+        if (layer) tint.lerp(seam, .82);
         tint.toArray(colors, i * 3);
+      }
+      if (geometry.index && worn.size) {
+        const index = geometry.index;
+        const kept: number[] = [];
+        for (let i = 0; i < index.count; i += 3) {
+          const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+          if (covered[a] && covered[b] && covered[c]) continue;
+          kept.push(a, b, c);
+        }
+        geometry.setIndex(kept);
+        object.userData.tikkCoveredTriangles = (index.count - kept.length) / 3;
       }
       geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
       object.geometry = geometry;
@@ -58,12 +135,14 @@ export function dressDan(root: Group): void {
     } else if (/^(cloth_|hair_)/.test(name)) {
       const material = original.clone();
       // Preserve fabric normals/roughness, but replace the blue/brown colourways.
-      material.map = null;
-      material.color.set(name.includes('hair') ? '#171319' : name.includes('shoes') ? '#16171b' : '#28303a');
+      material.map = garmentOf(name) ? fabricTexture(original.map) : original.map;
+      material.color.set(name.includes('hair') ? '#171319' : name.includes('shoes') ? '#1b1c20' : name.includes('jeans') ? '#34363d' : '#3b4149');
       if (name.includes('tshirt') || name.includes('jeans')) {
         const shirt = name.includes('tshirt');
         const geometry = object.geometry.clone();
         const points = geometry.getAttribute('position');
+        const normals = geometry.getAttribute('normal');
+        const margin = shirt ? .0035 : .003;
         const colors = new Float32Array(points.count * 3);
         for (let i = 0; i < points.count; i++) {
           const x = Math.abs(points.getX(i)), y = points.getY(i), z = points.getZ(i);
@@ -74,7 +153,10 @@ export function dressDan(root: Group): void {
             * fade(x, 0.049, 0.067) * (1 - fade(x, 0.139, 0.17)) * fade(z, 0.070, 0.090) : 0;
           const value = grain * (1 - 0.45 * Math.max(opening, hem)) + panel * 0.17;
           colors.fill(value, i * 3, i * 3 + 3);
+          if (normals) points.setXYZ(i, points.getX(i) + normals.getX(i) * margin,
+            y + normals.getY(i) * margin, z + normals.getZ(i) * margin);
         }
+        geometry.computeBoundingSphere();
         geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
         object.geometry = geometry;
         material.vertexColors = true;
@@ -86,6 +168,7 @@ export function dressDan(root: Group): void {
   const head = root.getObjectByName('head');
   if (!head) return;
   const eyewear = makeGlasses();
+  eyewear.position.z = .014;
   root.add(eyewear);
   // Preserve the eyewear's bind-pose placement when moving it under the head.
   head.attach(eyewear);

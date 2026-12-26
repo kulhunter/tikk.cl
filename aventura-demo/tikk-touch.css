@@ -91,7 +91,7 @@
   bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(90px, 22vmin, 126px) + 12px);
 }
 .tikk-touch-mode .minimap canvas { width: 100%; height: auto; }
-.tikk-touch-mode #tikk-coast-run {
+.tikk-touch-mode #tikk-coast-run:not([data-mode="new"]):not([data-mode="near"]) {
   inset: max(62px, calc(env(safe-area-inset-top) + 55px)) max(14px, env(safe-area-inset-right)) auto auto !important;
   max-width: min(56vw, 260px) !important;
 }
@@ -170,4 +170,65 @@
 #tikk-touch .tikk-touch-nearby button:active { background: #46694b; }
 .tikk-touch-nearby-mode .bottom-stack {
   bottom: calc(max(14px, env(safe-area-inset-bottom)) + 101px);
+}
+
+/* Keep meters and the right-side touch toolbar in separate safe-area columns. */
+.tikk-touch-mode #ui > .hud {
+  top: max(9px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  right: auto;
+  width: max-content;
+  max-width: clamp(76px, calc(100vw - 222px), 152px);
+  min-width: 60px;
+  gap: 2px;
+  align-items: flex-start;
+  padding: 5px 7px 6px;
+  box-sizing: border-box;
+  border-left: 2px solid #e5c98d91;
+  border-radius: 6px;
+  background: #101821bd;
+  text-align: left;
+  pointer-events: none;
+}
+.tikk-touch-mode .hud-cash { font-size: 20px; letter-spacing: .2px; }
+.tikk-touch-mode .hud-cash-delta {
+  left: 0;
+  right: auto;
+  top: -3px;
+  font-size: 15px;
+  transform: translateY(-100%);
+}
+.tikk-touch-mode .hud-clock { margin-top: 0; font-size: 11px; color: #ebe2cc; }
+.tikk-touch-mode .hud-chips { margin: 0; font-size: 12px; }
+.tikk-touch-mode .hud-stars { margin-top: 2px; gap: 1px; font-size: 11px; }
+.tikk-touch-mode .hud-stars:not(:has(.active, .searching, .responding)) { display: none; }
+.tikk-touch-mode .hud-weapon {
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin-top: 1px;
+}
+.tikk-touch-mode .hud-weapon-name { font-size: 8px; letter-spacing: .4px; }
+.tikk-touch-mode .hud-ammo, .tikk-touch-mode .hud-ammo .reserve { font-size: 12px; }
+.tikk-touch-mode .hud-ability {
+  gap: 3px;
+  margin-top: 1px;
+}
+.tikk-touch-mode .hud-ability-label { font-size: 0; letter-spacing: 0; }
+.tikk-touch-mode .hud-ability-label::after { content: 'Hab.'; font-size: 9px; }
+.tikk-touch-mode .hud-ability-bar { width: 29px; height: 4px; }
+
+/* Keep the coach card's own centered layout; only adapt its keyboard copy. */
+.tikk-touch-mode #tikk-coast-run[data-tikk-touch-copy],
+.tikk-touch-mode #tikk-coast-run [data-tikk-touch-copy] {
+  font-size: 0 !important;
+}
+.tikk-touch-mode #tikk-coast-run[data-tikk-touch-copy]::after,
+.tikk-touch-mode #tikk-coast-run [data-tikk-touch-copy]::after {
+  content: attr(data-tikk-touch-copy);
+  font: 600 12px/1.35 system-ui, sans-serif;
+}
+@media (max-width: 376px) {
+  #tikk-touch .tikk-touch-tools { gap: 5px; }
+  #tikk-touch .tikk-touch-tools button { padding-inline: 8px; }
+  .tikk-touch-mode #ui > .hud { max-width: max(72px, calc(100vw - 225px)); }
 }

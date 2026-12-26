@@ -25,16 +25,19 @@
       "license": "CC0-1.0",
       "maps": [
         "asphalt-normal.jpg",
-        "asphalt-roughness.jpg"
+        "asphalt-roughness.jpg",
+        "asphalt-albedo.jpg"
       ],
       "adaptation": "512 px JPEG, metadata stripped",
       "sha256": {
         "asphalt-normal.jpg": "9d5396005a0960d40164ce9a21bcf9af05b26baa7749cbaa2cc452cdb2cfe771",
-        "asphalt-roughness.jpg": "83c3d39ef9a9c0f07a0007335dc778840bbeaef3b10ed322d21ef161a2417fd9"
+        "asphalt-roughness.jpg": "83c3d39ef9a9c0f07a0007335dc778840bbeaef3b10ed322d21ef161a2417fd9",
+        "asphalt-albedo.jpg": "1a4aac7e53deeb64e7a3ab2baa212643a14d100ea066c48a61463c5ef1add915"
       },
       "sizes": {
         "asphalt-normal.jpg": 88202,
-        "asphalt-roughness.jpg": 35685
+        "asphalt-roughness.jpg": 35685,
+        "asphalt-albedo.jpg": 20826
       }
     },
     {
@@ -43,16 +46,19 @@
       "license": "CC0-1.0",
       "maps": [
         "concrete-normal.jpg",
-        "concrete-roughness.jpg"
+        "concrete-roughness.jpg",
+        "concrete-albedo.jpg"
       ],
       "adaptation": "512 px JPEG, metadata stripped",
       "sha256": {
         "concrete-normal.jpg": "e4dda6b9d9deb69830187e1e71f1e7fc3771d2a2f71bd35bb19d84453b3e6936",
-        "concrete-roughness.jpg": "86ec1468c09900389ae3455dc1cf47dd5361976639c30c0348e0ea3e422f8532"
+        "concrete-roughness.jpg": "86ec1468c09900389ae3455dc1cf47dd5361976639c30c0348e0ea3e422f8532",
+        "concrete-albedo.jpg": "0c6bbcdb9448db96cc4808e660701457dbc18acd1eec0f86da0bec41d95a6c5f"
       },
       "sizes": {
         "concrete-normal.jpg": 70847,
-        "concrete-roughness.jpg": 23920
+        "concrete-roughness.jpg": 23920,
+        "concrete-albedo.jpg": 11000
       }
     },
     {
@@ -80,7 +86,7 @@
       "maps": [
         "urban_street_01_1k.hdr"
       ],
-      "adaptation": "256×128 Radiance RGBE, area-averaged in linear HDR",
+      "adaptation": "256\u00d7128 Radiance RGBE, area-averaged in linear HDR",
       "sha256": {
         "urban_street_01_1k.hdr": "68fa02f4a975f0a38c3f561871d56c528ac4d253602654588162c1045f6fec03"
       },

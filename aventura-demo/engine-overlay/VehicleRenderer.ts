@@ -15,11 +15,12 @@ import {
 import { VehicleConfig } from './config';
 import { damageTier } from './VehicleFx';
 
-const GLASS = new Color(0x1c2733);
+const GLASS = new Color(0x354b60);
 const GLASS_WRECK = new Color(0x0d0f12);
 const DARK = new Color(0x2a2a2e);
 const DARK_WRECK = new Color(0x0c0c0c);
-const RUBBER = new Color(0x141414);
+// Wheel treads and metal hubs carry their own vertex colors.
+const RUBBER = new Color(0xffffff);
 const HEAD_OFF = new Color(0.5, 0.5, 0.45);
 const HEAD_ON = new Color(1.0, 0.96, 0.8);
 const HEAD_WRECK = new Color(0.12, 0.12, 0.1);
