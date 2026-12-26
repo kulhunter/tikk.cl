@@ -4,6 +4,8 @@ import './touch.css';
 
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const;
 const NONE = -1;
+const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyE', 'KeyB'] as const;
+const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyE: 'Interactuar', KeyB: 'Iniciar carrera' } as const;
 
 class Touch implements GameSystem {
   private readonly controller = new AbortController();
@@ -11,6 +13,9 @@ class Touch implements GameSystem {
   private readonly play = document.createElement('div');
   private readonly stick = document.createElement('div');
   private readonly thumb = document.createElement('span');
+  private readonly stickHint = document.createElement('span');
+  private readonly lookHint = document.createElement('span');
+  private readonly nearby = document.createElement('div');
   private readonly look = document.createElement('div');
   private readonly controls = document.createElement('div');
   private readonly actions = document.createElement('div');
@@ -26,6 +31,12 @@ class Touch implements GameSystem {
   private lookId = NONE;
   private lookX = 0;
   private lookY = 0;
+  private lookGain = 1.65;
+  private lookTravel = 0;
+  private hasLooked = false;
+  private contextCode: (typeof CONTEXT_CODES)[number] | null = null;
+  private contextTouch: { id: number; x: number; y: number; code: (typeof CONTEXT_CODES)[number]; cancelled: boolean } | null = null;
+  private suppressContextClickUntil = 0;
   private mapId = NONE;
   private mapX = 0;
   private mapY = 0;
@@ -33,6 +44,7 @@ class Touch implements GameSystem {
   private playing = false;
   private modeButton!: HTMLButtonElement;
   private vehicleButton!: HTMLButtonElement;
+  private nearbyButton!: HTMLButtonElement;
   private specialButton!: HTMLButtonElement;
   private talkButton!: HTMLButtonElement;
   private driveButton!: HTMLButtonElement;
@@ -54,9 +66,20 @@ class Touch implements GameSystem {
     this.stick.className = 'tikk-touch-stick';
     this.stick.setAttribute('aria-label', 'Joystick de movimiento');
     this.thumb.className = 'tikk-touch-thumb';
-    this.stick.append(this.thumb);
+    this.stickHint.className = 'tikk-touch-stick-hint';
+    this.stickHint.textContent = 'Mover';
+    this.stickHint.setAttribute('aria-hidden', 'true');
+    this.stick.append(this.thumb, this.stickHint);
     this.look.className = 'tikk-touch-look';
     this.look.setAttribute('aria-label', 'Arrastra para mirar');
+    this.lookHint.className = 'tikk-touch-look-hint';
+    this.lookHint.textContent = 'Desliza para mirar';
+    this.lookHint.setAttribute('aria-hidden', 'true');
+    this.look.append(this.lookHint);
+    this.nearby.className = 'tikk-touch-nearby';
+    this.nearby.hidden = true;
+    this.nearbyButton = this.button(this.nearby, 'Interactuar');
+    this.bindNearbyTap();
     this.controls.className = 'tikk-touch-controls';
     this.tools.className = 'tikk-touch-tools';
     this.actions.className = 'tikk-touch-actions';
@@ -88,7 +111,7 @@ class Touch implements GameSystem {
     this.button(this.dialogueTools, 'Continuar diálogo', () => this.tap('Space'));
     this.button(this.dispatchTools, 'Cerrar despacho', () => this.tap('KeyN'));
 
-    this.play.append(this.look, this.stick, this.controls, this.tools, this.actions);
+    this.play.append(this.look, this.stick, this.controls, this.tools, this.actions, this.nearby);
     this.root.append(this.play, this.modalTools, this.dialogueTools, this.dispatchTools);
     ui.append(this.root);
 
@@ -100,7 +123,9 @@ class Touch implements GameSystem {
     const signal = this.controller.signal;
     window.addEventListener('blur', () => this.reset(), { signal });
     // Rotation can resize an iframe without dispatching pointercancel to its current capture.
+    this.updateLookGain();
     window.addEventListener('resize', () => {
+      this.updateLookGain();
       if (this.enabled) this.reset();
     }, { signal });
     document.addEventListener('visibilitychange', () => {
@@ -132,6 +157,7 @@ class Touch implements GameSystem {
       this.mounted = this.game.player.isMounted;
       this.vehicleButton.textContent = this.mounted ? 'Bajar' : 'Subir';
       this.specialButton.textContent = this.mounted ? 'Freno de mano' : 'Saltar';
+      this.stickHint.textContent = this.mounted ? 'Conducir' : 'Mover';
       this.stick.setAttribute('aria-label', this.mounted ? 'Acelera, frena y gira con el joystick' : 'Joystick de movimiento');
     }
     // Integrating a subset of features must not expose inert shortcuts.
@@ -139,21 +165,79 @@ class Touch implements GameSystem {
     const race = this.game.systems.has('tikk-driving') || this.game.systems.has('tikk-drive');
     if (this.talkControlShown !== talk) this.talkButton.hidden = !(this.talkControlShown = talk);
     if (this.raceControlShown !== race) this.driveButton.hidden = !(this.raceControlShown = race);
+    this.refreshNearby(ready);
   }
 
   dispose(): void {
     this.reset();
     this.controller.abort();
     this.root.remove();
-    document.documentElement.classList.remove('tikk-touch-mode');
+    document.documentElement.classList.remove('tikk-touch-mode', 'tikk-touch-nearby-mode');
   }
 
   private refreshEnabled(): void {
     const flag = this.game.params.get('touch');
     this.enabled = flag === '1' || (flag !== '0' && this.coarse.matches);
-    if (!this.enabled) this.reset();
+    if (!this.enabled) {
+      this.reset();
+      this.refreshNearby(false);
+    }
     this.root.hidden = !this.enabled;
     document.documentElement.classList.toggle('tikk-touch-mode', this.enabled);
+  }
+
+  private bindNearbyTap(): void {
+    const signal = this.controller.signal;
+    const btn = this.nearbyButton;
+    btn.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch' || !this.playing || !this.contextCode || this.contextTouch) return;
+      this.contextTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, code: this.contextCode, cancelled: false };
+    }, { signal });
+    btn.addEventListener('pointermove', e => {
+      const start = this.contextTouch;
+      if (start?.id === e.pointerId && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 14) start.cancelled = true;
+    }, { signal });
+    btn.addEventListener('pointerup', e => {
+      const start = this.contextTouch;
+      if (e.pointerType !== 'touch' || start?.id !== e.pointerId) return;
+      this.contextTouch = null;
+      // Touch UAs do not always synthesize a click after a recent swipe or viewport rotation.
+      // Ignore any duplicate trusted click, but keep keyboard and mouse activation.
+      this.suppressContextClickUntil = performance.now() + 450;
+      const r = btn.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (!start.cancelled && inside && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 14 &&
+          this.playing && this.contextCode === start.code) this.action(start.code);
+    }, { signal });
+    btn.addEventListener('pointercancel', e => {
+      if (this.contextTouch?.id === e.pointerId) this.contextTouch = null;
+    }, { signal });
+    btn.addEventListener('click', e => {
+      const pointer = e instanceof PointerEvent ? e.pointerType : '';
+      if (performance.now() < this.suppressContextClickUntil &&
+          (pointer === 'touch' || (!pointer && e.detail !== 0))) return;
+      if (this.playing && this.contextCode) this.action(this.contextCode);
+    }, { signal });
+  }
+
+  private refreshNearby(ready: boolean): void {
+    const prompts = this.game.state.prompts;
+    const code = ready && this.actions.hidden
+      ? CONTEXT_CODES.find(key => prompts.some(p => p.key === key)) ?? null
+      : null;
+    if (this.contextCode !== code) {
+      this.contextTouch = null;
+      this.contextCode = code;
+      if (code) this.nearbyButton.textContent = CONTEXT_LABELS[code];
+      this.nearby.hidden = !code;
+      document.documentElement.classList.toggle('tikk-touch-nearby-mode', Boolean(code));
+    }
+  }
+
+  private updateLookGain(): void {
+    // Normalize to the short edge so portrait and landscape keep comparable drag sensitivity.
+    const shortEdge = Math.max(1, Math.min(window.innerWidth, window.innerHeight));
+    this.lookGain = Math.max(1.4, Math.min(2.7, 680 / shortEdge));
   }
 
   private button(parent: HTMLElement, label: string, cb?: () => void): HTMLButtonElement {
@@ -184,6 +268,7 @@ class Touch implements GameSystem {
   private setActions(open: boolean): void {
     this.actions.hidden = !open;
     this.modeButton?.setAttribute('aria-expanded', String(open));
+    if (open) this.refreshNearby(false);
   }
 
   private bindHold(el: HTMLButtonElement, code: string): void {
@@ -215,18 +300,26 @@ class Touch implements GameSystem {
       el.setPointerCapture(e.pointerId);
       if (mode === 'stick') {
         this.stickId = e.pointerId;
+        this.stick.classList.add('is-active');
         this.steer(e.clientX, e.clientY);
       } else {
         this.lookId = e.pointerId;
         this.lookX = e.clientX;
         this.lookY = e.clientY;
+        this.look.classList.add('is-active');
       }
     }, { signal });
     el.addEventListener('pointermove', e => {
       if (!this.playing) return;
       if (mode === 'stick' && e.pointerId === this.stickId) this.steer(e.clientX, e.clientY);
       if (mode === 'look' && e.pointerId === this.lookId) {
-        this.game.input.look((e.clientX - this.lookX) * 1.65, (e.clientY - this.lookY) * 1.45);
+        const dx = e.clientX - this.lookX, dy = e.clientY - this.lookY;
+        this.game.input.look(dx * this.lookGain, dy * this.lookGain * .88);
+        if (!this.hasLooked) {
+          this.lookTravel += Math.hypot(dx, dy);
+          this.hasLooked = this.lookTravel >= 20;
+          this.lookHint.hidden = this.hasLooked;
+        }
         this.lookX = e.clientX;
         this.lookY = e.clientY;
       }
@@ -236,7 +329,10 @@ class Touch implements GameSystem {
         this.stickId = NONE;
         this.clearMovement();
       }
-      if (mode === 'look' && this.lookId === e.pointerId) this.lookId = NONE;
+      if (mode === 'look' && this.lookId === e.pointerId) {
+        this.lookId = NONE;
+        this.look.classList.remove('is-active');
+      }
     };
     for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(event, finish, { signal });
   }
@@ -265,6 +361,7 @@ class Touch implements GameSystem {
     for (const code of this.moveKeys) this.game.input.release(code);
     this.moveKeys.clear();
     this.thumb.style.translate = '';
+    this.stick.classList.remove('is-active');
   }
 
   private bindMap(canvas: HTMLCanvasElement): void {
@@ -309,6 +406,7 @@ class Touch implements GameSystem {
   }
 
   private reset(): void {
+    this.contextTouch = null;
     this.clearMovement();
     for (const { code } of this.holds.values()) this.game.input.release(code);
     this.holds.clear();
@@ -316,6 +414,7 @@ class Touch implements GameSystem {
     this.pulses.clear();
     this.stickId = NONE;
     this.lookId = NONE;
+    this.look.classList.remove('is-active');
     if (this.mapId !== NONE) {
       window.dispatchEvent(new MouseEvent('mousemove', { clientX: this.mapX + 20, clientY: this.mapY }));
       window.dispatchEvent(new MouseEvent('mousemove', { clientX: this.mapX, clientY: this.mapY }));

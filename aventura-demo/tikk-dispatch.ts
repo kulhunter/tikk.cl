@@ -107,6 +107,8 @@ class Dispatch implements GameSystem {
       if (this.open) this.close();
       else {
         this.open = true;
+        // The board needs real pointer clicks. A deliberate unlock does not pause the game.
+        g.input.exitPointerLock();
         this.board.hidden = false;
         this.draw();
       }

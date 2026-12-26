@@ -15,6 +15,8 @@ const edits = [
   {
     path: 'src/core/Game.ts',
     replacements: [
+      ["    const modules: SystemModule[] = [];\n    for (const [path, load] of Object.entries(loaders)) {\n      const id = path.split('/').slice(-2, -1)[0];\n      if (wanted && !wanted.has(id)) continue;\n      try {\n        const mod = await load();\n        if (!mod.default || mod.default.id !== id) {\n          console.error(`[system:${id}] index.ts must default-export a SystemModule with id '${id}'`);\n          continue;\n        }\n        modules.push(mod.default);\n      } catch (err) {\n        console.error(`[system:${id}] failed to load module`, err);\n      }\n    }",
+       "    const discovered = await Promise.all(Object.entries(loaders).map(async ([path, load]): Promise<SystemModule | undefined> => {\n      const id = path.split('/').slice(-2, -1)[0];\n      if (wanted && !wanted.has(id)) return;\n      try {\n        const mod = await load();\n        if (!mod.default || mod.default.id !== id) {\n          console.error(`[system:${id}] index.ts must default-export a SystemModule with id '${id}'`);\n          return;\n        }\n        return mod.default;\n      } catch (err) {\n        console.error(`[system:${id}] failed to load module`, err);\n        return;\n      }\n    }));\n    const modules = discovered.filter((module): module is SystemModule => module !== undefined);"],
       ["import { Debug } from '../debug/Debug';", "import { Debug } from '../debug/Debug';\nimport { getTikkQuality, type TikkQuality } from '../tikk-performance';"],
       ["  readonly perf = new Perf();", "  readonly perf = new Perf();\n  readonly quality: TikkQuality;"],
       ["    this.params = new URLSearchParams(window.location.search);", "    this.params = new URLSearchParams(window.location.search);\n    this.quality = getTikkQuality(this.params);"],
@@ -92,7 +94,7 @@ const edits = [
     path: 'src/ui/styles.css',
     replacements: [
       ["#ui > * {\n  pointer-events: auto;\n}",
-       "#ui > * {\n  pointer-events: auto;\n}\n\n/* Decorative layer must not intercept title-screen and pause-menu clicks. */\n#ui > .ability-fx {\n  pointer-events: none;\n}\n#ui.menu-open ~ #tikk-autonomous-world { display: none; }"],
+       "#ui > * {\n  pointer-events: auto;\n}\n\n/* Decorative layers must not intercept game and menu clicks. */\n#ui > .ability-fx,\n#ui > .cards {\n  pointer-events: none;\n}\n#ui.menu-open ~ #tikk-autonomous-world { display: none; }"],
     ],
   },
   {
@@ -199,7 +201,7 @@ const coastSystem = join(root, 'src/systems/tikk-coast');
 mkdirSync(coastSystem, { recursive: true });
 copyFileSync(join(here, 'tikk-coast.ts'), join(coastSystem, 'index.ts'));
 
-for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-dispatch', 'tikk-port-cargo', 'tikk-port-signage']) {
+for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-dispatch', 'tikk-port-cargo', 'tikk-port-signage', 'tikk-port-yard']) {
   const system = join(root, 'src/systems', id);
   mkdirSync(system, { recursive: true });
   copyFileSync(join(here, id + '.ts'), join(system, 'index.ts'));

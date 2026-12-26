@@ -24,7 +24,7 @@ El decorado y el paseo se pueden desactivar para comparar con el original en `/a
 ## Más vida en el puerto
 
 - **V** cambia la vista de Dan en tierra. En el celular está en **Acciones → Cambiar vista**. El vehículo conserva la cámara exterior y restaura tu vista al bajar.
-- **N**, junto a La Dársena, abre la Mesa de despacho. Lee el pedido y clasifica tres cargas. También se puede jugar con toque.
+- **N**, junto a La Dársena, abre la Mesa de despacho. Lee el pedido y clasifica tres cargas. Usa los números, el mouse o el toque.
 - La carga, los contenedores y el mástil son modelos CC0 de Tevy, incluidos localmente y cargados solo cerca del puerto. Los modelos livianos se eligen en pantallas táctiles. Para comparar usa `?cargo=off` en la portada.
 
 Los peatones y autos visibles usan listas de instancias compactas; no se envían al render casillas vacías del motor. Eso no quita tráfico, personajes ni física. En una comparación local de cuadros WebGL con sombras, el contador pasó de cerca de 11,1 millones a 1,05 millones de triángulos enviados por cuadro. No es una medición de FPS en iPhone.
@@ -33,10 +33,20 @@ Se conserva el adaptador experimental Rocketbox de la rama principal, pero la co
 
 El paseo incorpora un mural inspirado en los cerros portuarios y señales pintadas para La Dársena y Estación Marea; son originales y no requieren bajar imágenes. Los comerciantes caminan hacia su trabajo o vuelven a casa según el último estado de la simulación.
 
+## Indicaciones durante el juego
+
+La Dársena ahora tiene una entrada de carga abierta, patio marcado, letrero de acceso e iluminación al atardecer. La cerca y el marco tienen colisión; la calzada queda libre.
+
+- En la **Prueba del Puerto**, el marcador indica distancia y velocidad. Si vas demasiado rápido dentro de la zona, cambia a naranja; al frenar, cambia a verde y muestra cuánto falta para dar por válida la parada.
+- En el celular, el joystick y la zona de cámara muestran cuándo reciben un gesto. El mismo gesto gira igual en vertical y horizontal. Al acercarte a una interacción, puedes tocar su botón sin abrir **Acciones**.
+- Felipe, Camila y Elena muestran su nombre y su rutina al acercarte y mirarlos sin obstáculos. Si ya hablaron con Dan, pueden recordar si fue hoy, ayer o hace varios días. El encuentro queda guardado en la partida.
+
 ## Prueba local
 
 Desde `aventura-demo/leonida-engine`: aplica `node ../patch-leonida.mjs`, instala con `npm ci` y compila con `npm run build -- --base=./ --outDir=../leonida --emptyOutDir`. Sirve después el repositorio desde la raíz y abre la portada para comprobar el recorrido real.
 
 Con el servidor local activo, ejecuta `node aventura-demo/smoke-port.mjs` desde la raíz para verificar mapa, iluminación nocturna, descubrimientos y guardado. Usa `TIKK_TEST_URL` si cambias el puerto.
 
-Las pruebas opcionales de jugabilidad son `node aventura-demo/smoke-driving.mjs`, `node aventura-demo/smoke-residents.mjs` y `node aventura-demo/smoke-touch.mjs`. El test táctil emula un iPhone en Chromium; no sustituye una prueba con Safari en un equipo real.
+`node aventura-demo/smoke-first-minute.mjs` verifica desde la portada la vista de Dan, el despacho con mouse, el manejo y el progreso recuperado. Bloquea todo recurso de terceros.
+
+Las pruebas opcionales de jugabilidad son `node aventura-demo/smoke-driving.mjs`, `node aventura-demo/smoke-touch.mjs` y `node aventura-demo/smoke-touch-feedback.mjs`. El test táctil emula un iPhone en Chromium; no sustituye una prueba con Safari en un equipo real.

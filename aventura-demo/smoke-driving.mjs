@@ -74,6 +74,40 @@ try {
   });
   await game.waitForFunction(() => window.__game.state.vehicle !== null);
   await pulse('KeyB'); await target('Estación');
+  const feedback = await game.evaluate((id) => {
+    const g = window.__game;
+    const drive = g.systems.get('tikk-driving');
+    const point = g.state.blips.find((b) => b.id === id).position;
+    const panel = document.getElementById(id);
+    const progress = panel.querySelector('progress');
+    const marker = g.worldRoot.getObjectByName(id);
+    const originalPosition = Object.getOwnPropertyDescriptor(g.player, 'position');
+    const speed = g.state.vehicle.speedKmh;
+    const dt = g.time.realDt;
+    try {
+      Object.defineProperty(g.player, 'position', { configurable: true, value: point });
+      g.time.realDt = .25;
+      g.state.vehicle.speedKmh = 22;
+      drive.update();
+      const brake = { phase: panel.dataset.phase, visible: !progress.hidden, color: marker.children[0].material.color.getHex() };
+      g.state.vehicle.speedKmh = 0;
+      drive.update();
+      const hold = { phase: panel.dataset.phase, visible: !progress.hidden, value: progress.value, color: marker.children[0].material.color.getHex() };
+      g.state.vehicle.speedKmh = 22;
+      drive.update();
+      return { brake, hold, reset: progress.value };
+    } finally {
+      if (originalPosition) Object.defineProperty(g.player, 'position', originalPosition);
+      else delete g.player.position;
+      g.state.vehicle.speedKmh = speed;
+      g.time.realDt = dt;
+    }
+  }, OBJECTIVE);
+  assert.deepEqual(feedback, {
+    brake: { phase: 'brake', visible: false, color: 0xff8555 },
+    hold: { phase: 'holding', visible: true, value: .25, color: 0x75f7c5 },
+    reset: 0,
+  });
   const completeStop = async () => game.evaluate((id) => {
     const g = window.__game;
     const p = g.state.blips.find((b) => b.id === id).position;
@@ -93,5 +127,5 @@ try {
   await reloaded.waitForFunction(() => window.__GAME_READY__ === true);
   assert.equal(await reloaded.evaluate(() => window.__game.systems.get('tikk-driving').serialize()), score);
   assert.deepEqual(errors, []);
-  console.log('Driving smoke passed: foot gate, GPS, mount, throttle translation, exit cancel, three precision stops, persisted record.');
+  console.log('Driving smoke passed: foot gate, GPS, mount, throttle translation, exit cancel, braking cues and hold reset, three precision stops, persisted record.');
 } finally { await browser.close(); }

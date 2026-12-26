@@ -8,6 +8,9 @@ const COURIER = 'tikk-coast-run';
 const TIME_LIMIT = 160;
 const STOP_RADIUS = 7.5;
 const HOLD = 1.4;
+const HOLD_SPEED = 5;
+const MARKER_COLORS = { ahead: 0xffbd66, brake: 0xff8555, holding: 0x75f7c5 } as const;
+type DrivePhase = keyof typeof MARKER_COLORS;
 const PLACES = [
   ['gas_station', 'Estación Marea'],
   ['waffle_hut', 'Comedor El Faro'],
@@ -24,10 +27,13 @@ function timer(seconds: number): string {
 class PortDrive implements GameSystem {
   private readonly stops: Stop[] = [];
   private readonly panel = document.createElement('aside');
+  private readonly briefing = document.createElement('strong');
+  private readonly telemetry = document.createElement('div');
+  private readonly holdProgress = document.createElement('progress');
   private readonly marker = new Group();
   private readonly geometry = new RingGeometry(6.6, 7, 48);
   private readonly gemGeometry = new OctahedronGeometry(.54);
-  private readonly paint = new MeshBasicMaterial({ color: 0xffbd66, side: DoubleSide, transparent: true, opacity: .84 });
+  private readonly paint = new MeshBasicMaterial({ color: MARKER_COLORS.ahead, side: DoubleSide, transparent: true, opacity: .84 });
   private readonly gem = new Mesh(this.gemGeometry, this.paint);
   private next = -1;
   private elapsed = 0;
@@ -64,6 +70,14 @@ class PortDrive implements GameSystem {
     this.panel.hidden = true;
     this.panel.setAttribute('aria-label', 'Prueba del Puerto');
     this.panel.style.cssText = 'position:absolute;left:14px;top:98px;z-index:4;max-width:min(46vw,310px);padding:8px 12px;background:#191d26ed;border-left:3px solid #ffbd66;border-radius:5px;color:#fff4dd;font:600 12px/1.4 system-ui;pointer-events:none';
+    this.briefing.style.cssText = 'display:block;font-size:12px';
+    this.telemetry.style.cssText = 'margin-top:3px;color:#f9d9a9;font-variant-numeric:tabular-nums';
+    this.holdProgress.max = HOLD;
+    this.holdProgress.value = 0;
+    this.holdProgress.hidden = true;
+    this.holdProgress.setAttribute('aria-label', 'Tiempo detenido en el círculo');
+    this.holdProgress.style.cssText = 'width:100%;height:8px;margin-top:5px;accent-color:#75f7c5';
+    this.panel.append(this.briefing, this.telemetry, this.holdProgress);
     document.getElementById('ui')?.append(this.panel);
     this.enabled = true;
   }
@@ -93,8 +107,11 @@ class PortDrive implements GameSystem {
       const stop = this.stops[this.next];
       // The first ring arms the clock so the player can get there from anywhere.
       if (this.next > 0) this.elapsed += g.time.realDt;
-      const near = distance(player.position, stop.position) < STOP_RADIUS && Math.abs(player.position.y - stop.position.y) < 3.5;
-      this.stopped = near && Math.abs(g.state.vehicle?.speedKmh ?? Infinity) <= 5 ? this.stopped + g.time.realDt : 0;
+      const metres = distance(player.position, stop.position);
+      const kmh = Math.abs(g.state.vehicle?.speedKmh ?? Infinity);
+      const near = metres < STOP_RADIUS && Math.abs(player.position.y - stop.position.y) < 3.5;
+      const phase: DrivePhase = !near ? 'ahead' : kmh > HOLD_SPEED ? 'brake' : 'holding';
+      this.stopped = phase === 'holding' ? this.stopped + g.time.realDt : 0;
       this.gem.rotation.y = g.time.realElapsed;
       if (this.elapsed > TIME_LIMIT) { this.finish(false, 'Se acabó el tiempo'); return; }
       if (this.stopped >= HOLD) {
@@ -102,11 +119,19 @@ class PortDrive implements GameSystem {
         this.go(this.next + 1);
       }
       const clock = this.next === 0 ? 'Inicio sin tiempo' : timer(TIME_LIMIT - this.elapsed);
-      const task = this.stopped > 0 ? 'Mantén el auto detenido…' : 'Detente en el círculo';
-      this.setText(`Prueba del Puerto · ${this.next + 1}/${this.stops.length} · ${this.stops[this.next].label} · ${task} · ${clock} · B: GPS`);
+      const current = this.stops[this.next];
+      // A completed non-final stop resets the HUD rather than displaying the previous stop's speed/colour.
+      const advanced = current !== stop;
+      const cue = advanced || phase === 'ahead' ? 'Acércate al círculo'
+        : phase === 'brake' ? 'Frena dentro del círculo' : 'Mantén el auto detenido';
+      const goalDistance = Math.ceil(advanced ? distance(player.position, current.position) : metres);
+      this.renderFeedback(advanced ? 'ahead' : phase, this.stopped);
+      this.setText(`Prueba del Puerto · ${this.next + 1}/${this.stops.length} · ${current.label}`,
+        `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock} · B: GPS`);
     } else {
       const record = this.best === null ? '' : ` · Récord ${timer(this.best)}`;
-      this.setText(`${this.message ? this.message + ' · ' : ''}B: comenzar prueba de conducción${record}`);
+      this.renderFeedback('ahead', 0, false);
+      this.setText(this.message || 'Prueba del Puerto', `B: comenzar prueba de conducción${record}`);
     }
   }
 
@@ -125,8 +150,20 @@ class PortDrive implements GameSystem {
     this.paint.dispose();
   }
 
-  private setText(text: string): void {
-    if (this.panel.textContent !== text) this.panel.textContent = text;
+  private setText(brief: string, telemetry: string): void {
+    if (this.briefing.textContent !== brief) this.briefing.textContent = brief;
+    if (this.telemetry.textContent !== telemetry) this.telemetry.textContent = telemetry;
+  }
+
+  private renderFeedback(phase: DrivePhase, value: number, active = true): void {
+    const color = MARKER_COLORS[phase];
+    if (this.paint.color.getHex() !== color) this.paint.color.setHex(color);
+    const phaseLabel = active ? phase : 'idle';
+    if (this.panel.dataset.phase !== phaseLabel) this.panel.dataset.phase = phaseLabel;
+    const hidden = !active || phase !== 'holding';
+    if (this.holdProgress.hidden !== hidden) this.holdProgress.hidden = hidden;
+    const progress = hidden ? 0 : Math.min(value, HOLD);
+    if (this.holdProgress.value !== progress) this.holdProgress.value = progress;
   }
 
   private go(index: number): void {
@@ -148,6 +185,7 @@ class PortDrive implements GameSystem {
     this.previousWaypoint = null;
     this.next = -1;
     this.marker.visible = false;
+    this.renderFeedback('ahead', 0, false);
   }
 
   private finish(success: boolean, message: string): void {

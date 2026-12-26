@@ -127,3 +127,47 @@
   min-height: 44px;
   touch-action: manipulation;
 }
+
+.tikk-touch-stick .tikk-touch-stick-hint,
+.tikk-touch-look .tikk-touch-look-hint {
+  position: absolute;
+  white-space: nowrap;
+  pointer-events: none;
+  color: #fff2ce;
+  font-size: 11px;
+  text-shadow: 0 1px 3px #000, 0 1px 5px #000;
+}
+.tikk-touch-stick .tikk-touch-stick-hint {
+  bottom: 7px;
+  letter-spacing: .03em;
+}
+.tikk-touch-look .tikk-touch-look-hint {
+  right: var(--touch-safe-right);
+  top: 35%;
+  padding: 6px 10px;
+  border-left: 2px solid #f0c575ad;
+  border-radius: 5px;
+  background: #111a24a6;
+}
+.tikk-touch-stick.is-active {
+  border-color: #f6d99ee6;
+  box-shadow: 0 0 0 3px #f6d99e23, 0 4px 14px #0008;
+}
+.tikk-touch-stick.is-active .tikk-touch-thumb { background: #ead095c4; }
+.tikk-touch-look.is-active { background: radial-gradient(ellipse at right, #e6d09e14, transparent 66%); }
+.tikk-touch-nearby {
+  position: absolute;
+  right: var(--touch-safe-right);
+  bottom: calc(var(--touch-safe-bottom) + 51px);
+  pointer-events: none;
+}
+#tikk-touch .tikk-touch-nearby button {
+  color: #fff6db;
+  font-weight: 750;
+  background: #24423eee;
+  border-color: #cbe3c2b2;
+}
+#tikk-touch .tikk-touch-nearby button:active { background: #46694b; }
+.tikk-touch-nearby-mode .bottom-stack {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 101px);
+}

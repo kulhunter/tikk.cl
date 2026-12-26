@@ -1,9 +1,11 @@
+import { Vector3 } from 'three';
 import type { Game } from './core/Game';
 import type { IPed, PedBrain, PedContext, V3 } from './core/entities';
 import { Random } from './core/Random';
 import { PRIORITY, type SystemModule } from './core/System';
 import type { DialogueLine } from './core/peers';
 import { SidewalkNav } from './systems/peds/brains/SidewalkNav';
+import { Groups } from './physics/Physics';
 
 const SNAPSHOT_URL = 'https://raw.githubusercontent.com/kulhunter/tikk.cl/main/world-server/state/world.json';
 const WORKER_URL = 'https://tikk-world.dan-tagle.workers.dev';
@@ -235,6 +237,94 @@ export function residentLine(resident:Resident,state:Pick<WorldState,'day'|'minu
  const activity=spoken(resident.activity);
  return activity?'Por ahora ando '+activity.toLocaleLowerCase('es-CL')+'.':'Estoy siguiendo con mi día.';
 }
+type Visit = {day:number;atWork:boolean};
+const visits=new Map<string,Visit>();
+const VISIT_SLOT='tikk-resident-visits';
+export function lastVisitLine(last:Visit|undefined,day:number,venue:string|undefined):string{
+ if(!last||last.day>day)return 'Qué bueno verte de nuevo, Dan.';
+ const place=last.atWork&&venue?' en '+venue:'';
+ if(last.day===day)return 'Ya nos vimos hoy'+place+', Dan.';
+ if(last.day===day-1)return 'Me acuerdo de que conversamos ayer'+place+', Dan.';
+ return 'Hace días que no te veía, Dan.';
+}
+export function statusForPort(phase:string,goal:string):string{
+ if(phase==='walking-to-work')return 'Camino al trabajo';
+ if(phase==='working')return 'De turno';
+ if(phase==='going-home')return 'De vuelta a casa';
+ if(goal==='socialize')return 'Buscando compañía';
+ if(goal==='rest'||goal==='family_time')return 'Fuera de turno';
+ return 'Por el barrio';
+}
+type NamePlate={element:HTMLDivElement;title:HTMLElement;status:HTMLElement;nextCheck:number;blocked:boolean};
+class PortNames{
+ private readonly records=new Map<string,NamePlate>();
+ private readonly point=new Vector3();
+ private readonly ray=new Vector3();
+ private readonly forward=new Vector3();
+ private layer:HTMLDivElement|null=null;
+ constructor(private game:Game){}
+ private show(id:string):NamePlate{
+  const existing=this.records.get(id);if(existing)return existing;
+  if(!this.layer){
+   const layer=document.createElement('div');layer.id='tikk-port-names';layer.setAttribute('aria-hidden','true');
+   layer.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2;overflow:hidden;';
+   document.body.append(layer);this.layer=layer;
+  }
+  const element=document.createElement('div');
+  element.style.cssText='position:absolute;top:0;left:0;will-change:transform;white-space:nowrap;text-align:center;padding:3px 8px 4px;background:#14262bea;border:1px solid #e8cd9a80;border-radius:4px;color:#fff3d8;font:700 11px/1.2 system-ui,sans-serif;text-shadow:0 1px 2px #000;';
+  const title=document.createElement('strong'),status=document.createElement('small');
+  status.style.cssText='display:block;margin-top:2px;color:#c5ded4;font-size:9px;font-weight:650;';
+  element.append(title,status);
+  this.layer.append(element);
+  const plate={element,title,status,nextCheck:0,blocked:false};
+  this.records.set(id,plate);return plate;
+ }
+ private hide(id:string):void{
+  const plate=this.records.get(id);
+  if(plate){plate.element.hidden=true;plate.nextCheck=0;}
+ }
+ update():void{
+  const g=this.game,ui=g.ui;
+  if(!g.systems.has('player')||!g.systems.has('camera')||!ui||ui.isModal||ui.dialogue.active||
+    g.state.interior!==null||g.player.isMounted||!g.player.isAlive||g.input.isBlocked||g.missions?.active){
+   for(const id of this.records.keys())this.hide(id);
+   return;
+  }
+  const cam=g.viewCamera,w=window.innerWidth,h=window.innerHeight,now=g.time.realElapsed;
+  cam.updateMatrixWorld();
+  cam.getWorldDirection(this.forward);
+  for(const id of PORT_POSTS.keys()){
+   const record=residentPeds.get(id);
+   if(!record?.ped.isAlive||record.ped.brain!==record.brain||record.ped.position.distanceToSquared(g.player.position)>17*17){
+    this.hide(id);continue;
+   }
+   this.point.copy(record.ped.position);this.point.y+=1.96;
+   this.ray.copy(this.point).sub(cam.position);
+   if(this.ray.dot(this.forward)<=0){this.hide(id);continue;}
+   const length=this.ray.length();this.point.project(cam);
+   if(this.point.z<-1||this.point.z>1||Math.abs(this.point.x)>.88||Math.abs(this.point.y)>.88){
+    this.hide(id);continue;
+   }
+   const plate=this.show(id);
+   if(now>=plate.nextCheck){
+    // Three possible plates only; retain short occlusion results instead of casting every frame.
+    plate.nextCheck=now+.16;
+    plate.blocked=Boolean(g.physics.raycast(cam.position,this.ray.divideScalar(length),Math.max(0,length-.1),{
+     groups:Groups.STATIC|Groups.VEHICLE,
+    }));
+   }
+   if(plate.blocked){plate.element.hidden=true;continue;}
+   const tag=metResidents.has(id)?'Vecino conocido':'Vecino del puerto';
+   const title=record.resident.name;
+   const status=statusForPort(record.brain.shiftPhase,currentGoal(record.resident,activeState?.minute??0))+' · '+tag;
+   if(plate.title.textContent!==title)plate.title.textContent=title;
+   if(plate.status.textContent!==status)plate.status.textContent=status;
+   plate.element.style.transform=`translate3d(${((this.point.x*.5+.5)*w).toFixed(1)}px,${((.5-this.point.y*.5)*h).toFixed(1)}px,0) translate(-50%,-100%)`;
+   plate.element.hidden=false;
+  }
+ }
+ dispose():void{this.layer?.remove();this.layer=null;this.records.clear();}
+}
 function updateInteraction(game:Game):void {
  if(!game.systems.has('player')||!game.systems.has('peds')||!game.systems.has('ui'))return;
  const ui=game.ui;if(!ui)return;
@@ -265,7 +355,8 @@ function updateInteraction(game:Game):void {
  const resident=nearest.resident,first=!metResidents.has(resident.id);
  const post=PORT_POSTS.get(resident.id);
  const lines:DialogueLine[]=[];
- if(!first)lines.push({speaker:resident.name,text:'Qué bueno verte de nuevo, Dan.'});
+ const day=game.time.day,previous=visits.get(resident.id);
+ if(!first)lines.push({speaker:resident.name,text:lastVisitLine(previous,day,post?.venue)});
  const phase=nearest.brain.shiftPhase;
  const shiftHint=post&&phase==='walking-to-work'?'Voy camino a '+post.venue+'.'
   :post&&phase==='going-home'?'Voy de vuelta a casa; ya salí del turno.':null;
@@ -275,10 +366,11 @@ function updateInteraction(game:Game):void {
  talkingTo=resident.id;
  void ui.dialogue.show(lines);
  window.dispatchEvent(new CustomEvent('tikk-resident-talk',{detail:{id:resident.id}}));
- if(first){
-  metResidents.add(resident.id);
+ if(first)metResidents.add(resident.id);
+ if(first || (post&&previous?.day!==day)){
+  if(post)visits.set(resident.id,{day,atWork:phase==='working'});
   game.save.save();
-  if(post){
+  if(first&&post){
    const visited=[...PORT_POSTS.keys()].filter(id=>metResidents.has(id)).length;
    ui.notify(visited===PORT_POSTS.size?'Ya conoces a los tres vecinos del puerto.'
     :`Vecinos del puerto: ${visited}/${PORT_POSTS.size}`);
@@ -287,9 +379,26 @@ function updateInteraction(game:Game):void {
 }
 export const residentInteractionModule = {
  id:'tikk-residents',priority:PRIORITY.ui+3,
- create:(game)=>({
-  init(){metResidents.clear();},
-  update(){updateInteraction(game);},
+ create:(game)=>{
+  const names=new PortNames(game);
+  return {
+  init(){
+   metResidents.clear();visits.clear();
+   game.save.register(VISIT_SLOT,{
+    serialize:()=>[...visits.entries()],
+    deserialize(data:unknown){
+     visits.clear();
+     if(!Array.isArray(data))return;
+     for(const item of data){
+      if(!Array.isArray(item)||item.length!==2)continue;
+      const [id,visit]=item;
+      if(typeof id==='string'&&PORT_POSTS.has(id)&&visit&&Number.isSafeInteger(visit.day)&&visit.day>=1)
+       visits.set(id,{day:visit.day,atWork:visit.atWork===true});
+     }
+    },
+   });
+  },
+  update(){updateInteraction(game);names.update();},
   serialize(){return [...metResidents];},
   deserialize(data:unknown){
    metResidents.clear();
@@ -300,9 +409,12 @@ export const residentInteractionModule = {
   dispose(){
    game.ui?.clearPrompt(TALK_KEY);
    promptedResident=null;talkingTo=null;
-   metResidents.clear();
+   game.save.unregister(VISIT_SLOT);
+   names.dispose();
+   metResidents.clear();visits.clear();
   }
- }),
+ };
+ },
 } satisfies SystemModule;
 function render(state:WorldState,source:string):void {
  const el=panel(); const meta=el.querySelector('[data-meta]'); const event=el.querySelector('[data-event]');
