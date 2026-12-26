@@ -32,10 +32,49 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/vehicles/handling.ts',
+    replacements: [
+      ["    if (c.throttle > 0 && vf > -H.brakeToReverseSpeed) {", "    if (playerDriven && c.throttle > 0 && c.brake > 0) {\n      vf = approachZero(vf, Math.max(c.throttle, c.brake) * a.brake * dt);\n    } else if (playerDriven && c.throttle > 0 && vf < 0) {\n      // W while rolling backward brakes immediately; the next step can drive forward.\n      vf = approachZero(vf, c.throttle * a.brake * dt);\n    } else if (c.throttle > 0 && (playerDriven || vf > -H.brakeToReverseSpeed)) {"],
+      ["    if (c.brake > 0) {\n      if (vf > H.brakeToReverseSpeed) {", "    if (c.brake > 0 && (!playerDriven || c.throttle <= 0)) {\n      if (vf > (playerDriven ? 0 : H.brakeToReverseSpeed)) {"],
+      ["grounded: boolean): void {", "grounded: boolean, playerDriven = false): void {"],
+      ["        vf = Math.max(-a.reverseSpeed, vf - c.brake * a.engineAccel * 0.6 * (1 - ratio) * dt);", "        const reverseDrive = playerDriven ? 1.35 : 0.6;\n        vf = Math.max(-a.reverseSpeed, vf - c.brake * a.engineAccel * reverseDrive * (1 - ratio) * dt);\n        // Overcome rigid-body static friction on takeoff, without making reverse faster at speed.\n        if (playerDriven && speed < 0.2) vf = Math.min(vf, -0.3 * c.brake);"],
+    ],
+  },
+  {
+    path: 'src/entities/Vehicle.ts',
+    replacements: [
+      ["stepHandling(this.hs, this.archetype, c, dt, this.state.grounded);", "stepHandling(this.hs, this.archetype, c, dt, this.state.grounded, this.playerDriven);"],
+    ],
+  },
+  {
+    path: 'src/core/peers.ts',
+    replacements: [["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"]],
+  },
+  {
+    path: 'src/systems/vehicles/PlayerControl.ts',
+    replacements: [
+      ["import { VehicleConfig } from './config';", "import { VehicleConfig } from './config';\nimport { safeVehicleExit } from './SafeVehicleExit';"],
+      ["      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent();", "      if (c.throttle || c.brake) this.setPrompt(null);\n      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent(true);"],
+      ["    this.setPrompt(`${carjack ? 'Steal' : 'Enter'} ${target.archetype.name}`);", "    this.setPrompt(`${carjack ? 'Tomar' : 'Subir a'} ${target.archetype.name}`);"],
+      ["  exitCurrent(): void {", "  exitCurrent(requireClear = false): void {"],
+      ["    const door = v.seatDoorPosition(0, this.door);\n    v.exit(g.player.entity);", "    const door = v.seatDoorPosition(0, this.door);\n    const exit = requireClear ? safeVehicleExit(g, v, door) : door;\n    if (!exit) {\n      this.setPrompt('Sin espacio para bajar · mueve el auto');\n      return;\n    }\n    this.setPrompt(null);\n    v.exit(g.player.entity);\n    v.controls.brake = 0;"],
+      ["    g.player.dismount(door);", "    g.player.dismount(exit);"],
+    ],
+  },
+  {
     path: 'src/systems/vehicles/VehicleAudio.ts',
     replacements: [
       ["    const audio = this.game.audio;", "    const audio = this.game.audio;\n    const player = this.game.systems.has('player') ? this.game.player.entity : null;"],
       ["      const engine = this.sync('engine', v, running && d2 < RANGE2.engine);", "      // Keep the car Dan drives, not a stack of synthesized traffic engines.\n      const playerDriving = player !== null && v.driverEntity === player;\n      const engine = this.sync('engine', v, running && playerDriving && d2 < RANGE2.engine);"],
+    ],
+  },
+  {
+    path: 'src/systems/vehicles/ParkedSpawner.ts',
+    replacements: [
+      ["  rng.shuffle(order);\n\n  const placedX", "  rng.shuffle(order);\n\n  // Reserve one of the existing, legal curb spots near the starting street.\n  // Keeps the global cap and avoids forcing a car into a live lane.\n  const start = game.systems.has('player') ? game.player.position : null;\n  let firstSpot = -1;\n  let firstDistance2 = 64 * 64;\n  if (start && game.params.get('campaign') !== 'classic') {\n    for (let i = 0; i < spots.length; i++) {\n      const spot = spots[i];\n      if (spot.kind !== 'curb' || world.isInWater(spot.position)) continue;\n      const dx = spot.position.x - start.x, dz = spot.position.z - start.z;\n      const distance2 = dx * dx + dz * dz;\n      if (distance2 >= 14 * 14 && distance2 < firstDistance2) {\n        firstDistance2 = distance2;\n        firstSpot = i;\n      }\n    }\n    if (firstSpot >= 0) {\n      order.splice(order.indexOf(firstSpot), 1);\n      order.unshift(firstSpot);\n    }\n  }\n\n  const placedX"],
+      ["    if (!rng.chance(spot.kind === 'curb' ? P.curbChance : P.lotChance)) continue;", "    const allowed = rng.chance(spot.kind === 'curb' ? P.curbChance : P.lotChance);\n    if (order[k] !== firstSpot && !allowed) continue;"],
+      ["    const id = pickArchetypeFor(game, p, rng, false);\n    vehicles.spawn(id, { x: p.x, y: p.y + 0.02, z: p.z }, spot.heading, { color: pickColor(id, rng), parked: true });",
+       "    const starter = order[k] === firstSpot;\n    const id = starter ? 'sedan' : pickArchetypeFor(game, p, rng, false);\n    vehicles.spawn(id, { x: p.x, y: p.y + 0.02, z: p.z }, spot.heading, { color: starter ? 0x3b7270 : pickColor(id, rng), parked: true });"],
     ],
   },
   {
@@ -71,6 +110,20 @@ const edits = [
       ["'New Game'", "'Jugar como Dan'"],
       ["'Continue'", "'Continuar'"],
       ["'Non-commercial fan project'", "'Proyecto independiente · No afiliado a Rockstar Games'"],
+    ],
+  },
+  {
+    path: "src/physics/Physics.ts",
+    replacements: [
+      ["  addStaticTrimesh(vertices: Float32Array, indices: Uint32Array, opts?: StaticColliderOptions & { position?: V3 }): Collider {",
+       "  /** Static convex hull of local-space points; no rigid body. */\n  addStaticConvexHull(center: V3, vertices: Float32Array, opts?: StaticColliderOptions): Collider {\n    const desc = RAPIER.ColliderDesc.convexHull(vertices);\n    if (!desc) throw new Error('Invalid static convex hull');\n    desc.setTranslation(center.x, center.y, center.z);\n    this.applyColliderOptions(desc, opts);\n    const collider = this.world.createCollider(desc);\n    if (opts?.entity) this.register(collider, opts.entity);\n    return collider;\n  }\n\n  addStaticTrimesh(vertices: Float32Array, indices: Uint32Array, opts?: StaticColliderOptions & { position?: V3 }): Collider {"],
+    ],
+  },
+  {
+    path: "src/world/city/RoadMeshes.ts",
+    replacements: [
+      ["        physics.addStaticCuboid({ x: center.x, y: CURB_H / 2, z: center.z }, { x: len / 2, y: CURB_H / 2, z: SW / 2 }, { entity: entities.sidewalk, rotationY: rotY });",
+       "        if (isBridge) {\n          physics.addStaticCuboid({ x: center.x, y: CURB_H / 2, z: center.z }, { x: len / 2, y: CURB_H / 2, z: SW / 2 }, { entity: entities.sidewalk, rotationY: rotY });\n        } else {\n          // The invisible approach is slightly beveled inside the curb. A stock\n          // yaw-locked car hull cannot roll up a vertical 15 cm collision face.\n          // Keep the original bounds/height away from the road-facing edge.\n          const lx = len / 2;\n          const edgeZ = -side * SW / 2;\n          const bevel = Math.min(.65, SW / 3);\n          const bevelZ = edgeZ + side * bevel;\n          // Bury the toe to avoid a sharp, horizontal contact normal at grade.\n          const toeZ = edgeZ - side * bevel * .3;\n          const toeY = -CURB_H * .3;\n          const backZ = -edgeZ;\n          const points = new Float32Array([\n            -lx, toeY, toeZ, -lx, toeY, backZ, -lx, CURB_H, backZ, -lx, CURB_H, bevelZ,\n             lx, toeY, toeZ,  lx, toeY, backZ,  lx, CURB_H, backZ,  lx, CURB_H, bevelZ,\n          ]);\n          physics.addStaticConvexHull({ x: center.x, y: 0, z: center.z }, points, { entity: entities.sidewalk, rotationY: rotY, friction: .12 });\n        }"],
     ],
   },
   {
@@ -129,6 +182,13 @@ const edits = [
     ],
   },
   {
+    path: 'src/entities/Player.ts',
+    replacements: [
+      ["    const move = this.controller.computedMovement();\n    this.grounded = this.controller.computedGrounded();\n    const t = this.body.translation();",
+       "    const first = this.controller.computedMovement();\n    let move = first;\n    this.grounded = this.controller.computedGrounded();\n    const t = this.body.translation();\n    const planar = Math.hypot(this.desired.x, this.desired.z);\n    // A diagonal capsule can jam against the seam between street and corner pad.\n    // Retry only towards the actual sidewalk collider; walls/cars keep the full\n    // sweep filter and the regular autostep settings are unchanged.\n    if (planar > 0.006 && this.velocity.y <= 0 && this.game.systems.has('world')\n       && (first.x * this.desired.x + first.z * this.desired.z) < planar * planar * 0.62) {\n      const x = this.desired.x / planar;\n      const z = this.desired.z / planar;\n      const feet = t.y - CAPSULE_CENTER_Y;\n      const probe = { x: t.x + x * (P.capsuleRadius + 0.27), y: feet + 0.43, z: t.z + z * (P.capsuleRadius + 0.27) };\n      const top = this.game.physics.raycast(probe, { x: 0, y: -1, z: 0 }, 0.47, { groups: Groups.STATIC });\n      const rise = top ? top.point.y - feet : 0;\n      if (top?.entity === this.game.world.city.entities.sidewalk && rise > 0.035 && rise <= 0.34 && top.normal.y > 0.83) {\n        this.tmp.set(this.desired.x, rise + Config.physics.characterOffset + 0.018, this.desired.z);\n        this.controller.computeColliderMovement(this.collider, this.tmp, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,\n          interactionGroups(Groups.PLAYER, Groups.STATIC | Groups.VEHICLE | Groups.PED));\n        const retry = this.controller.computedMovement();\n        const gain = ((retry.x - first.x) * this.desired.x + (retry.z - first.z) * this.desired.z) / planar;\n        if (gain > planar * 0.14 && retry.y >= 0 && retry.y <= this.tmp.y + 0.002) {\n          move = retry;\n          this.grounded = this.controller.computedGrounded();\n        }\n      }\n    }"],
+    ],
+  },
+  {
     path: 'src/gfx/PedBuilder.ts',
     replacements: [
       [
@@ -148,6 +208,8 @@ const edits = [
   {
     path: 'src/systems/vehicles/index.ts',
     replacements: [
+      ["  exitCurrent(): void {", "  requestExit(): void { this.control.exitCurrent(true); }\n\n  exitCurrent(): void {"],
+
       ["      else this.renderer.hide(v.slot);\n",""],
     ],
   },
@@ -402,4 +464,5 @@ for (const edit of edits) {
 
 copyFileSync(join(here, 'engine-overlay/PedRenderer.ts'), join(root, 'src/systems/peds/PedRenderer.ts'));
 copyFileSync(join(here, 'engine-overlay/VehicleRenderer.ts'), join(root, 'src/systems/vehicles/VehicleRenderer.ts'));
+copyFileSync(join(here, 'engine-overlay/SafeVehicleExit.ts'), join(root, 'src/systems/vehicles/SafeVehicleExit.ts'));
 await import('./patch-tikk-camera.mjs');

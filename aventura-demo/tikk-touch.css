@@ -232,3 +232,43 @@
   #tikk-touch .tikk-touch-tools button { padding-inline: 8px; }
   .tikk-touch-mode #ui > .hud { max-width: max(72px, calc(100vw - 225px)); }
 }
+
+/* Driving separates steering from pedals and keeps exit on its own large touch target. */
+#tikk-touch .is-driving .tikk-touch-controls {
+  display: grid;
+  grid-template-columns: minmax(76px, auto) minmax(76px, auto);
+  gap: 6px;
+}
+#tikk-touch .is-driving .tikk-touch-controls button {
+  min-height: 44px;
+  padding-inline: 8px;
+}
+#tikk-touch .is-driving .tikk-touch-vehicle {
+  grid-column: 2;
+  grid-row: 1;
+  background: #57312eec;
+  border-color: #f6beb3b0;
+}
+#tikk-touch .is-driving .tikk-touch-special { grid-column: 1; grid-row: 1; }
+#tikk-touch .is-driving .tikk-touch-accelerator {
+  grid-column: 2;
+  grid-row: 2;
+  background: #25463cee;
+  border-color: #bfe8ccab;
+}
+#tikk-touch .is-driving .tikk-touch-reverse {
+  grid-column: 1;
+  grid-row: 2;
+  background: #523a26ec;
+  border-color: #f4d2a3b0;
+  font-size: 12px;
+}
+#tikk-touch .is-driving .tikk-touch-nearby {
+  bottom: calc(var(--touch-safe-bottom) + 101px);
+}
+.tikk-touch-mode:has(#tikk-touch .is-driving) .bottom-stack {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 105px);
+}
+.tikk-touch-nearby-mode:has(#tikk-touch .is-driving) .bottom-stack {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 151px);
+}

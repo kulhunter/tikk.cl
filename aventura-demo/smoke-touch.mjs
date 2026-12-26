@@ -69,8 +69,9 @@ try {
   await view.getByRole('button', { name: 'Subir', exact: true }).tap();
   await frame.waitForFunction(() => window.__game.player.isMounted);
   const mounted = await frame.evaluate(() => [window.__game.player.position.x, window.__game.player.position.z]);
-  await touch('touchStart', [{ x: sx, y: sy, id: 1 }]);
-  await touch('touchMove', [{ x: sx, y: sy - 38, id: 1 }]);
+  const pedal = await view.getByRole('button', { name: 'Acelerar', exact: true }).boundingBox();
+  assert.ok(pedal);
+  await touch('touchStart', [{ x: pedal.x + pedal.width / 2, y: pedal.y + pedal.height / 2, id: 1 }]);
   await frame.waitForFunction(([x, z]) => Math.hypot(window.__game.player.position.x - x, window.__game.player.position.z - z) > .35, mounted);
   await touch('touchEnd', []);
   await view.getByRole('button', { name: 'Bajar', exact: true }).tap();

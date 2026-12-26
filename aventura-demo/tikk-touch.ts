@@ -46,6 +46,11 @@ class Touch implements GameSystem {
   private vehicleButton!: HTMLButtonElement;
   private nearbyButton!: HTMLButtonElement;
   private specialButton!: HTMLButtonElement;
+  private acceleratorButton!: HTMLButtonElement;
+  private reverseButton!: HTMLButtonElement;
+  private vehicleTap: { id: number; x: number; y: number; cancelled: boolean } | null = null;
+  private suppressVehicleClickUntil = 0;
+  private exitPress: { armed: boolean; seenFixed: boolean; attempts: number; gap: number } | null = null;
   private talkButton!: HTMLButtonElement;
   private driveButton!: HTMLButtonElement;
   private raceControlShown = true;
@@ -95,8 +100,21 @@ class Touch implements GameSystem {
     this.dispatchTools.className = 'tikk-touch-tools';
     this.dispatchTools.hidden = true;
 
-    this.vehicleButton = this.button(this.controls, 'Subir', () => this.useVehicle());
+    this.vehicleButton = this.button(this.controls, 'Subir');
+    this.vehicleButton.classList.add('tikk-touch-vehicle');
+    this.bindVehicleTap();
     this.specialButton = this.button(this.controls, 'Saltar');
+    this.specialButton.classList.add('tikk-touch-special');
+    this.acceleratorButton = this.button(this.controls, 'Acelerar');
+    this.acceleratorButton.classList.add('tikk-touch-accelerator');
+    this.acceleratorButton.hidden = true;
+    this.reverseButton = this.button(this.controls, 'Freno / Reversa');
+    this.reverseButton.classList.add('tikk-touch-reverse');
+    this.reverseButton.hidden = true;
+    this.reverseButton.setAttribute('aria-label', 'Freno / Reversa');
+    this.reverseButton.title = 'Mantén pulsado para frenar; cuando el auto se detenga, sigue pulsando para retroceder';
+    this.bindHold(this.acceleratorButton, 'KeyW');
+    this.bindHold(this.reverseButton, 'KeyS');
     this.bindHold(this.specialButton, 'Space');
     this.modeButton = this.button(this.tools, 'Acciones', () => this.setActions(this.actions.hidden));
     this.modeButton.setAttribute('aria-controls', this.actions.id);
@@ -145,7 +163,16 @@ class Touch implements GameSystem {
     this.update();
   }
 
+  fixedUpdate(): void {
+    if (this.exitPress?.armed && !this.exitPress.seenFixed) {
+      // Vehicle controls already ran this substep. Don't let the same touch trigger twice.
+      this.exitPress.seenFixed = true;
+      this.game.input.consume('KeyF');
+    }
+  }
+
   update(): void {
+    this.finishExitFrame();
     // Taps go through beginFrame and all consumers before this last system clears them.
     for (const code of this.pulses) this.game.input.release(code);
     this.pulses.clear();
@@ -163,11 +190,16 @@ class Touch implements GameSystem {
     this.dialogueTools.hidden = !dialogue;
     this.dispatchTools.hidden = !inDispatch;
     if (this.mounted !== this.game.player.isMounted) {
+      // Do not carry a walking direction, a pedal or a gesture into a different drive mode.
+      this.reset();
       this.mounted = this.game.player.isMounted;
+      this.play.classList.toggle('is-driving', this.mounted);
+      this.acceleratorButton.hidden = !this.mounted;
+      this.reverseButton.hidden = !this.mounted;
       this.vehicleButton.textContent = this.mounted ? 'Bajar' : 'Subir';
       this.specialButton.textContent = this.mounted ? 'Freno de mano' : 'Saltar';
-      this.stickHint.textContent = this.mounted ? 'Conducir' : 'Mover';
-      this.stick.setAttribute('aria-label', this.mounted ? 'Acelera, frena y gira con el joystick' : 'Joystick de movimiento');
+      this.stickHint.textContent = this.mounted ? 'Girar' : 'Mover';
+      this.stick.setAttribute('aria-label', this.mounted ? 'Volante táctil: gira a izquierda o derecha' : 'Joystick de movimiento');
     }
     // Integrating a subset of features must not expose inert shortcuts.
     const talk = this.game.systems.has('tikk-residents');
@@ -284,10 +316,78 @@ class Touch implements GameSystem {
     this.pulses.add(code);
   }
 
+  private bindVehicleTap(): void {
+    const button = this.vehicleButton;
+    const signal = this.controller.signal;
+    button.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch' || !this.playing || this.vehicleTap) return;
+      this.vehicleTap = { id: e.pointerId, x: e.clientX, y: e.clientY, cancelled: false };
+    }, { signal });
+    button.addEventListener('pointermove', e => {
+      const start = this.vehicleTap;
+      if (start?.id === e.pointerId && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 14) start.cancelled = true;
+    }, { signal });
+    button.addEventListener('pointerup', e => {
+      const start = this.vehicleTap;
+      if (e.pointerType !== 'touch' || start?.id !== e.pointerId) return;
+      this.vehicleTap = null;
+      this.suppressVehicleClickUntil = performance.now() + 450;
+      const box = button.getBoundingClientRect();
+      if (!start.cancelled && e.clientX >= box.left && e.clientX <= box.right &&
+          e.clientY >= box.top && e.clientY <= box.bottom &&
+          Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 14) this.useVehicle();
+    }, { signal });
+    button.addEventListener('pointercancel', e => {
+      if (this.vehicleTap?.id === e.pointerId) this.vehicleTap = null;
+    }, { signal });
+    button.addEventListener('click', e => {
+      const pointer = e instanceof PointerEvent ? e.pointerType : '';
+      if (performance.now() < this.suppressVehicleClickUntil &&
+          (pointer === 'touch' || (!pointer && e.detail !== 0))) return;
+      this.useVehicle();
+    }, { signal });
+  }
+
   private useVehicle(): void {
     if (!this.playing || !this.game.player.isAlive) return;
-    if (this.game.player.isMounted) this.game.vehicles?.exitCurrent();
-    else this.game.vehicles?.enterNearest();
+    if (!this.game.player.isMounted) {
+      this.game.vehicles?.enterNearest();
+      return;
+    }
+    if (!this.exitPress) {
+      // Respect the same engine exit checks as the keyboard path.
+      this.exitPress = { armed: true, seenFixed: false, attempts: 1, gap: 0 };
+      this.game.input.hold('KeyF');
+    }
+  }
+
+  private finishExitFrame(): void {
+    const press = this.exitPress;
+    if (!press) return;
+    if (!this.playing || !this.game.player.isMounted || this.game.input.isBlocked) {
+      this.clearExitPress();
+      return;
+    }
+    if (press.armed) {
+      this.game.input.release('KeyF');
+      if (press.seenFixed || press.attempts >= 5) {
+        this.exitPress = null;
+        return;
+      }
+      // Render can outpace physics. Reissue one fresh edge after a neutral frame (or
+      // two, on alternating attempts, to avoid synchronizing to the same no-tick frame).
+      press.armed = false;
+      press.gap = press.attempts % 2 ? 2 : 1;
+    } else if (--press.gap === 0) {
+      press.attempts++;
+      press.armed = true;
+      this.game.input.hold('KeyF');
+    }
+  }
+
+  private clearExitPress(): void {
+    if (this.exitPress?.armed) this.game.input.release('KeyF');
+    this.exitPress = null;
   }
 
   private action(code: string): void {
@@ -371,7 +471,7 @@ class Touch implements GameSystem {
     const rect = this.stick.getBoundingClientRect();
     const radius = Math.max(20, rect.width * .36);
     const dx = x - rect.left - rect.width / 2;
-    const dy = y - rect.top - rect.height / 2;
+    const dy = this.mounted ? 0 : y - rect.top - rect.height / 2;
     const length = Math.hypot(dx, dy);
     const scale = length > radius ? radius / length : 1;
     this.thumb.style.translate = `${dx * scale}px ${dy * scale}px`;
@@ -436,6 +536,8 @@ class Touch implements GameSystem {
   }
 
   private reset(): void {
+    this.clearExitPress();
+    this.vehicleTap = null;
     this.contextTouch = null;
     this.clearMovement();
     for (const { code } of this.holds.values()) this.game.input.release(code);
