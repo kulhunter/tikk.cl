@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -5,6 +6,48 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, 'leonida-engine');
 const edits = [
+  {
+    path: 'src/main.ts',
+    replacements: [
+      ["  console.error('[boot]', err);", "  (window as unknown as { __TIKK_BOOT_FAILED__?: boolean }).__TIKK_BOOT_FAILED__ = true;\n  console.error('[boot]', err);"],
+    ],
+  },
+  {
+    path: 'src/core/Game.ts',
+    replacements: [
+      ["import { Debug } from '../debug/Debug';", "import { Debug } from '../debug/Debug';\nimport { getTikkQuality, type TikkQuality } from '../tikk-performance';"],
+      ["  readonly perf = new Perf();", "  readonly perf = new Perf();\n  readonly quality: TikkQuality;"],
+      ["    this.params = new URLSearchParams(window.location.search);", "    this.params = new URLSearchParams(window.location.search);\n    this.quality = getTikkQuality(this.params);"],
+      ["antialias: true, powerPreference:", "antialias: this.quality.antialias, powerPreference:"],
+      ["Math.min(window.devicePixelRatio, Config.render.maxPixelRatio)", "Math.min(window.devicePixelRatio || 1, Config.render.maxPixelRatio, this.quality.maxDpr)"],
+      ["this.renderer.shadowMap.enabled = Config.render.shadows;", "this.renderer.shadowMap.enabled = Config.render.shadows && this.quality.shadows;"],
+    ],
+  },
+  {
+    path: 'src/core/Input.ts',
+    replacements: [
+      ["    if (this.pointerLocked) return;", "    if (this.pointerLocked || typeof this.canvas.requestPointerLock !== 'function' || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
+    ],
+  },
+  {
+    path: 'src/systems/ui/index.ts',
+    replacements: [
+      ["    if (this.game.input.pointerLocked || this.isModal) return;", "    if (this.game.input.pointerLocked || this.isModal || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
+    ],
+  },
+  {
+    path: 'index.html',
+    replacements: [
+      ['content="width=device-width, initial-scale=1.0"', 'content="width=device-width, initial-scale=1.0, viewport-fit=cover"'],
+    ],
+  },
+  {
+    path: 'src/systems/ui/settings.ts',
+    replacements: [
+      ["  if (game.renderer.shadowMap.enabled !== s.shadows) {\n    game.renderer.shadowMap.enabled = s.shadows;",
+       "  const shadows = s.shadows && game.quality.shadows;\n  if (game.renderer.shadowMap.enabled !== shadows) {\n    game.renderer.shadowMap.enabled = shadows;"],
+    ],
+  },
   {
     path: 'src/ui/TitleScreen.ts',
     replacements: [
@@ -111,7 +154,7 @@ const edits = [
     replacements: [
       [
         "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });",
-        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ !== 'loading', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n      await page.waitForFunction(() => window.__TIKK_PBR_READY__ !== 'loading', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n    }",
+        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => typeof window.__TIKK_REALISTIC_CHARACTERS_READY__ === 'boolean', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n      await page.waitForFunction(() => typeof window.__TIKK_PBR_READY__ === 'boolean', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n    }",
       ],
     ],
   },
@@ -123,19 +166,56 @@ const coastSystem = join(root, 'src/systems/tikk-coast');
 mkdirSync(coastSystem, { recursive: true });
 copyFileSync(join(here, 'tikk-coast.ts'), join(coastSystem, 'index.ts'));
 
-const portSystem = join(root, 'src/systems/tikk-port');
-mkdirSync(portSystem, { recursive: true });
-copyFileSync(join(here, 'tikk-port.ts'), join(portSystem, 'index.ts'));
+for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving']) {
+  const system = join(root, 'src/systems', id);
+  mkdirSync(system, { recursive: true });
+  copyFileSync(join(here, id + '.ts'), join(system, 'index.ts'));
+}
+copyFileSync(join(here, 'tikk-touch.css'), join(root, 'src/systems/tikk-touch/touch.css'));
+const residents = join(root, 'src/systems/tikk-residents');
+mkdirSync(residents, { recursive: true });
+writeFileSync(join(residents, 'index.ts'), "export { residentInteractionModule as default } from '../../tikk-world-state';\n");
+
+copyFileSync(join(here, 'tikk-performance.ts'), join(root, 'src/tikk-performance.ts'));
 
 const modelSource = join(here, 'assets/characters/models');
 const modelTarget = join(root, 'public/tikk-assets');
 mkdirSync(modelTarget, { recursive: true });
-for (const file of readdirSync(modelSource)) {
-  if (file.endsWith('.part00') || /\.part\d+$/.test(file)) {
-    copyFileSync(join(modelSource, file), join(modelTarget, file));
+const modelFiles = readdirSync(modelSource);
+const expectedModels = ['base_body_anim', 'clothing_tshirt', 'clothing_jeans', 'clothing_shoes', 'hair_short02'];
+for (const model of expectedModels) {
+  const file = model + '.glb';
+  const prefix = file + '.part';
+  const parts = modelFiles.filter((name) => name.startsWith(prefix)).sort();
+  if (!parts.length || parts.some((name, i) => name !== prefix + String(i).padStart(2, '0'))) {
+    throw new Error('Missing or misordered GLB chunks: ' + file);
+  }
+  const bytes = Buffer.concat(parts.map((name) => readFileSync(join(modelSource, name))));
+  if (bytes.length < 12 || bytes.toString('ascii', 0, 4) !== 'glTF' || bytes.readUInt32LE(8) !== bytes.length) {
+    throw new Error('Invalid assembled GLB: ' + file);
+  }
+  writeFileSync(join(modelTarget, file), bytes);
+}
+console.log('[tikk-visual] assembled five self-hosted MakeHuman CC0 GLBs');
+const pbrSource = join(here, 'assets/pbr');
+const pbrTarget = join(modelTarget, 'pbr');
+const manifest = JSON.parse(readFileSync(join(pbrSource, 'manifest.json'), 'utf8'));
+const expectedMaps = new Set(['facade', 'asphalt', 'concrete', 'ground'].flatMap((id) =>
+  [id + '-normal.jpg', id + '-roughness.jpg']).concat('urban_street_01_1k.hdr'));
+mkdirSync(pbrTarget, { recursive: true });
+for (const asset of manifest.assets) {
+  for (const file of asset.maps) {
+    if (!expectedMaps.delete(file)) throw new Error('Unexpected PBR manifest path: ' + file);
+    const bytes = readFileSync(join(pbrSource, file));
+    if (bytes.length !== asset.sizes[file] || createHash('sha256').update(bytes).digest('hex') !== asset.sha256[file]) {
+      throw new Error('Vendored PBR asset failed integrity check: ' + file);
+    }
+    writeFileSync(join(pbrTarget, file), bytes);
   }
 }
-console.log('[tikk-visual] copied self-hosted MakeHuman CC0 model chunks');
+if (expectedMaps.size) throw new Error('Vendored PBR assets missing: ' + [...expectedMaps].join(', '));
+copyFileSync(join(pbrSource, 'manifest.json'), join(pbrTarget, 'manifest.json'));
+console.log('[tikk-visual] verified and copied nine CC0 PBR assets without network');
 
 copyFileSync(join(here, 'tikk-realistic-characters.ts'), join(root, 'src/tikk-realistic-characters.ts'));
 console.log('[tikk-visual] copied realistic character runtime');

@@ -20,7 +20,11 @@
     .line{height:2px;width:min(230px,65vw);margin:22px auto;background:#ffffff20;overflow:hidden}
     .line:after{content:"";display:block;width:35%;height:100%;background:#e8c98d;animation:load 1.3s ease-in-out infinite alternate}
     @keyframes load{from{transform:translateX(-5%)}to{transform:translateX(205%)}}
-    #fallback{display:none;color:#e8c98d;font-size:12px;text-decoration:underline}
+    #fallback{margin:0;color:#e8c98d}
+    #fallback a{color:inherit;font-size:13px;text-underline-offset:3px}
+    #fallback a+a{margin-left:12px}
+    @media(prefers-reduced-motion:reduce){#loading{transition:none}.line:after{animation:none}}
+
   </style>
 </head>
 <body>
@@ -29,16 +33,53 @@
     <div class="card">
       <div class="brand">TIKK · MUNDO ABIERTO</div>
       <h1>Dan<br>Historias de la Costa</h1>
-      <p>Entra a la ciudad y explórala como Dan.</p>
-      <div class="line"></div>
-      <a id="fallback" href="/aventura-demo/leonida/">Entrar al mundo</a>
+      <p id="boot-status" role="status">Entrando a la ciudad…</p>
+      <div class="line" aria-hidden="true"></div>
+      <p id="fallback" hidden><a id="game-direct" href="/aventura-demo/leonida/">Abrir directamente</a><a id="game-lite" href="/aventura-demo/leonida/?quality=low">Modo liviano</a></p>
+      <noscript><a href="/aventura-demo/leonida/">Abrir el juego directamente</a></noscript>
     </div>
   </main>
   <script>
     const frame=document.getElementById('world');
     const loading=document.getElementById('loading');
-    let timer=setTimeout(()=>{document.getElementById('fallback').style.display='inline-block';},12000);
-    frame.addEventListener('load',()=>{clearTimeout(timer);setTimeout(()=>loading.classList.add('done'),500);});
+    const status=document.getElementById('boot-status');
+    const fallback=document.getElementById('fallback');
+    const url=new URL(frame.getAttribute('src'), location.href);
+    const choices={
+      quality:['low','medium','high'],touch:['0','1'],port:['classic'],
+      weather:['wet','off'],campaign:['classic']
+    };
+    const requested=new URLSearchParams(location.search);
+    for(const [key,values] of Object.entries(choices)){
+      const value=requested.get(key);
+      if(values.includes(value))url.searchParams.set(key,value);
+    }
+    if(url.search)frame.src=url.href;
+    document.getElementById('game-direct').href=url.href;
+    const lite=new URL(url);lite.searchParams.set('quality','low');
+    document.getElementById('game-lite').href=lite.href;
+    const started=performance.now();
+    const poll=setInterval(()=>{
+      try{
+        if(frame.contentWindow?.__GAME_READY__===true){
+          clearInterval(poll);
+          loading.classList.add('done');
+          loading.setAttribute('aria-hidden','true');
+        }else if(frame.contentWindow?.__TIKK_BOOT_FAILED__===true){
+          clearInterval(poll);
+          fallback.hidden=false;
+          status.textContent='No arrancó el juego en este navegador. Prueba el modo liviano.';
+        }else if(performance.now()-started>11000){
+          fallback.hidden=false;
+          status.textContent='La ciudad está tardando en cargar. Puedes seguir esperando o probar el modo liviano.';
+        }
+      }catch{
+        fallback.hidden=false;
+        status.textContent='No se pudo abrir la vista integrada. Prueba abrir el juego directamente.';
+        clearInterval(poll);
+      }
+      if(performance.now()-started>120000)clearInterval(poll);
+    },180);
   </script>
 </body>
 </html>

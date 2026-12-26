@@ -1,0 +1,118 @@
+#tikk-touch {
+  --touch-safe-left: max(14px, env(safe-area-inset-left));
+  --touch-safe-right: max(14px, env(safe-area-inset-right));
+  --touch-safe-top: max(9px, env(safe-area-inset-top));
+  --touch-safe-bottom: max(14px, env(safe-area-inset-bottom));
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  pointer-events: none;
+  color: #fff8df;
+  font: 650 13px/1.15 system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#tikk-touch [hidden], #tikk-touch[hidden] { display: none !important; }
+#tikk-touch button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 12px;
+  border: 1px solid #e9d9a46b;
+  border-radius: 12px;
+  background: #101821e3;
+  color: inherit;
+  font: inherit;
+  box-shadow: 0 4px 12px #0008;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+#tikk-touch button:active,
+#tikk-touch button[aria-expanded="true"] { background: #796142; }
+.tikk-touch-play { position: absolute; inset: 0; pointer-events: none; }
+.tikk-touch-look {
+  position: absolute;
+  inset: 65px 0 0 34%;
+  pointer-events: auto;
+  touch-action: none;
+}
+.tikk-touch-stick {
+  --diameter: clamp(90px, 22vmin, 126px);
+  display: grid;
+  place-items: center;
+  width: var(--diameter);
+  height: var(--diameter);
+  position: absolute;
+  left: var(--touch-safe-left);
+  bottom: var(--touch-safe-bottom);
+  border: 2px solid #eddaad70;
+  border-radius: 50%;
+  background: #131e29a0;
+  box-shadow: 0 4px 14px #0008;
+  touch-action: none;
+  pointer-events: auto;
+}
+.tikk-touch-thumb {
+  width: 45%;
+  height: 45%;
+  border-radius: 50%;
+  border: 1px solid #f5e4b9af;
+  background: #b7a17b83;
+  pointer-events: none;
+}
+.tikk-touch-controls,
+.tikk-touch-tools,
+.tikk-touch-actions,
+.tikk-touch-dialogue {
+  position: absolute;
+  right: var(--touch-safe-right);
+  display: flex;
+  gap: 7px;
+}
+.tikk-touch-controls { bottom: var(--touch-safe-bottom); }
+#tikk-touch .tikk-touch-controls button { touch-action: none; }
+.tikk-touch-tools { top: var(--touch-safe-top); }
+.tikk-touch-actions {
+  top: calc(var(--touch-safe-top) + 52px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(92px, auto));
+  border-radius: 15px;
+  padding: 8px;
+  background: #111a24df;
+}
+.tikk-touch-dialogue { bottom: var(--touch-safe-bottom); }
+.tikk-touch-mode .fullmap canvas,
+.tikk-touch-mode #game { touch-action: none; }
+.tikk-touch-mode .fullmap-hints { display: none; }
+.tikk-touch-mode #ui > .minimap { pointer-events: none; }
+.tikk-touch-mode .minimap {
+  width: min(133px, 29vw);
+  left: max(14px, env(safe-area-inset-left));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + clamp(90px, 22vmin, 126px) + 12px);
+}
+.tikk-touch-mode .minimap canvas { width: 100%; height: auto; }
+.tikk-touch-mode #tikk-coast-run {
+  inset: max(62px, calc(env(safe-area-inset-top) + 55px)) max(14px, env(safe-area-inset-right)) auto auto !important;
+  max-width: min(56vw, 260px) !important;
+}
+.tikk-touch-mode .bottom-stack {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 55px);
+  width: min(55vw, 500px);
+  left: auto;
+  right: max(14px, env(safe-area-inset-right));
+  transform: none;
+}
+.tikk-touch-mode .bottom-stack .objective,
+.tikk-touch-mode .bottom-stack .prompt { font-size: 13px; }
+.tikk-touch-mode .title { padding: 0 max(18px, env(safe-area-inset-left)); }
+.tikk-touch-mode .title-logo { font-size: clamp(64px, 23vmin, 114px); }
+.tikk-touch-mode .title-sub { font-size: 15px; letter-spacing: 2px; }
+.tikk-touch-mode .title-buttons { width: min(300px, 88vw); margin-top: 20px; }
+.tikk-touch-mode .title-footer,
+.tikk-touch-mode #tikk-autonomous-world { display: none; }
+@media (max-width: 680px) {
+  .tikk-touch-mode .fullmap-side { width: min(165px, 28vw); pointer-events: none; }
+  .tikk-touch-mode .fullmap-legend { display: none; }
+  .tikk-touch-mode .pause-left { width: min(270px, 80vw); padding: 14px; overflow: auto; }
+  .tikk-touch-mode .pause-title { font-size: 35px; }
+}

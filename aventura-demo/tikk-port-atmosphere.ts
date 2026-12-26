@@ -1,0 +1,220 @@
+import {
+  BufferAttribute, BufferGeometry, Color, DataTexture, DynamicDrawUsage, Fog, Group, InstancedMesh,
+  LineBasicMaterial, LinearFilter, LineSegments, MathUtils, MeshBasicMaterial, Object3D, PlaneGeometry,
+  RGBAFormat,
+} from 'three';
+import { Config } from '../../core/Config';
+import type { Game } from '../../core/Game';
+import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
+
+const PORT = ['waffle_hut', 'store_gellhorn', 'gas_station'];
+const SPREAD = 125;
+const CAP = 24;
+const DROP_COUNT = 160;
+const RAIN_SIZE = 15;
+const DAY_HAZE = new Color('#aebbc2');
+const NIGHT_HAZE = new Color('#304a65');
+const SKY_SHEEN = new Color('#8aa2b1');
+const NIGHT_SHEEN = new Color('#304356');
+
+function random(i: number): number {
+  const n = Math.sin(i * 77.351 + 94.223) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+export function coastalWeather(hour: number): { drizzle: number; damp: number } {
+  const h = ((hour % 24) + 24) % 24;
+  const morning = MathUtils.clamp((h - 5) / 1.5, 0, 1) * MathUtils.clamp((9.4 - h) / 2, 0, 1);
+  const evening = MathUtils.clamp((h - 17.8) / 1.4, 0, 1) * MathUtils.clamp((21 - h) / 1.5, 0, 1);
+  const dampMorning = MathUtils.clamp((h - 4) / 2, 0, 1) * MathUtils.clamp((12 - h) / 3.5, 0, 1);
+  const dampEvening = MathUtils.clamp((h - 17.3) / 1.8, 0, 1) * MathUtils.clamp((24 - h) / 3, 0, 1);
+  return {
+    drizzle: Math.max(morning * .76, evening * .56),
+    damp: Math.max(dampMorning, dampEvening * .9),
+  };
+}
+
+function wetMask(): DataTexture {
+  const size = 64;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x + .5) / size * 2 - 1, v = (y + .5) / size * 2 - 1;
+      const angle = Math.atan2(v, u);
+      const edge = .80 + Math.sin(angle * 3 + .9) * .075 + Math.cos(angle * 7) * .04;
+      const coverage = 1 - MathUtils.smoothstep(Math.hypot(u, v), edge - .17, edge);
+      const sheen = .65 + .24 * Math.cos(u * 3 - v * 2) + .11 * Math.sin(v * 11 + u * 8);
+      const offset = 4 * (x + size * y);
+      pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = Math.round(115 + 115 * sheen);
+      pixels[offset + 3] = Math.round(255 * coverage);
+    }
+  }
+  const texture = new DataTexture(pixels, size, size, RGBAFormat);
+  texture.magFilter = texture.minFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+class PortAtmosphere implements GameSystem {
+  private readonly root = new Group();
+  private readonly coastFog = new Fog('#aebbc2', 45, 410);
+  private readonly tint = new Color();
+  private readonly centers: { x: number; z: number }[] = [];
+  private readonly puddleGeometry = new PlaneGeometry(1, 1);
+  private mask?: DataTexture;
+  private readonly puddleMaterial = new MeshBasicMaterial({
+    color: SKY_SHEEN, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    forceSinglePass: true,
+  });
+  private readonly puddles = new InstancedMesh(this.puddleGeometry, this.puddleMaterial, CAP);
+  private readonly dropData = new Float32Array(DROP_COUNT * 3);
+  private readonly segments = new Float32Array(DROP_COUNT * 6);
+  private readonly rainGeometry = new BufferGeometry();
+  private readonly rainMaterial = new LineBasicMaterial({ color: '#a4bdcc', transparent: true, depthWrite: false });
+  private readonly rain = new LineSegments(this.rainGeometry, this.rainMaterial);
+  private planted = false;
+  private initialized = false;
+  private local = 0;
+  private rainOriginX = 0;
+  private rainOriginZ = 0;
+
+  constructor(private readonly game: Game) {}
+
+  init(): void {
+    const g = this.game;
+    if (g.params.get('port') === 'classic' || g.params.get('weather') === 'off'
+      || !g.systems.has('world') || !g.systems.has('player')) return;
+    for (const id of PORT) {
+      const place = g.world.landmarks.byId(id);
+      if (place) this.centers.push(place.door);
+    }
+    if (!this.centers.length) return;
+    this.root.name = 'tikk-port-atmosphere';
+    this.root.visible = false;
+    this.puddles.name = 'tikk-port-puddles';
+    this.rain.name = 'tikk-port-drizzle';
+    this.mask = wetMask();
+    this.puddleMaterial.map = this.mask;
+    this.puddles.count = 0;
+    this.rain.frustumCulled = false;
+    const position = new BufferAttribute(this.segments, 3);
+    position.setUsage(DynamicDrawUsage);
+    this.rainGeometry.setAttribute('position', position);
+    for (let i = 0; i < this.dropData.length; i++) this.dropData[i] = random(i + 41);
+    this.root.add(this.puddles, this.rain);
+    g.worldRoot.add(this.root);
+    this.initialized = true;
+  }
+
+  update(dt: number): void {
+    if (!this.initialized) return;
+    const g = this.game, world = g.world, day = world.dayNight;
+    const p = g.player.position;
+    let distance = Infinity;
+    for (const spot of this.centers) distance = Math.min(distance, Math.hypot(p.x - spot.x, p.z - spot.z));
+    const nearby = 1 - MathUtils.smoothstep(distance, SPREAD * .58, SPREAD);
+    const outside = !g.ui?.isModal && !g.state.interior && world.dayNight.fog != null && g.worldRoot.visible;
+    const target = outside ? nearby : 0;
+    this.local = outside ? MathUtils.damp(this.local, target, 2.8, Math.min(dt, .1)) : 0;
+    const { drizzle, damp } = g.params.get('weather') === 'wet' ? { drizzle: 1, damp: 1 } : coastalWeather(g.time.hour);
+    const amount = this.local * damp;
+    this.root.visible = amount > .015;
+    if (!this.root.visible) {
+      if (g.scene.fog === this.coastFog) g.scene.fog = day.fog;
+      return;
+    }
+    if (!this.planted) this.plantPuddles();
+    const haze = amount * (.40 + .46 * drizzle);
+    this.tint.copy(DAY_HAZE).lerp(NIGHT_HAZE, world.night01);
+    this.coastFog.color.copy(day.fog.color).lerp(this.tint, haze);
+    this.coastFog.near = MathUtils.lerp(day.fog.near, 42, haze);
+    this.coastFog.far = MathUtils.lerp(day.fog.far, 395, haze);
+    if (g.scene.fog === day.fog || g.scene.fog === this.coastFog) g.scene.fog = this.coastFog;
+
+    this.puddleMaterial.color.copy(SKY_SHEEN).lerp(NIGHT_SHEEN, world.night01);
+    this.puddleMaterial.opacity = .52 * amount;
+    const drops = this.local * drizzle;
+    this.rain.visible = drops > .08;
+    if (this.rain.visible) this.moveRain(dt, drops);
+  }
+
+  private plantPuddles(): void {
+    // Called once from the frame loop, after the world's static physics has stepped.
+    this.planted = true;
+    const { world, physics } = this.game, graph = world.roadGraph;
+    const dummy = new Object3D();
+    let count = 0;
+    for (const [section, spot] of this.centers.entries()) {
+      const lane = graph.nearestLanePoint({ ...spot, y: 0 });
+      if (!lane || lane.edge.isHighway) continue;
+      const forward = lane.direction, rightX = -forward.z, rightZ = forward.x;
+      for (let k = 0; k < 10 && count < CAP; k++) {
+        const i = k + section * 31, along = -54 + k * 12 + random(i) * 3;
+        const side = (random(i + 27) - .5) * 1.16;
+        const x = lane.point.x + forward.x * along + rightX * side;
+        const z = lane.point.z + forward.z * along + rightZ * side;
+        const candidate = graph.nearestLanePoint({ x, y: 0, z });
+        if (!candidate || candidate.edge.id !== lane.edge.id || Math.hypot(candidate.point.x - x, candidate.point.z - z) > .85) continue;
+        const y = physics.groundHeightAt(x, z, 1.6, 2.1);
+        if (y === null || Math.abs(y) > .10 || world.isInWater({ x, y, z })) continue;
+        // Long/low puddles in lane direction; they do not alter drive friction or collision.
+        dummy.position.set(x, y + Config.world.roadSurfaceY + .005, z);
+        dummy.rotation.set(-Math.PI / 2, 0, Math.atan2(forward.x, forward.z));
+        dummy.scale.set(.54 + random(i + 6) * .54, 1.4 + random(i + 20) * 2.8, 1);
+        dummy.updateMatrix();
+        this.puddles.setMatrixAt(count++, dummy.matrix);
+      }
+    }
+    this.puddles.count = count;
+    this.puddles.instanceMatrix.needsUpdate = true;
+    this.puddles.computeBoundingSphere();
+  }
+
+  private moveRain(delta: number, intensity: number): void {
+    const c = this.game.viewCamera.position;
+    const dt = MathUtils.clamp(delta, 0, .08);
+    let dx = (c.x - this.rainOriginX) / RAIN_SIZE, dz = (c.z - this.rainOriginZ) / RAIN_SIZE;
+    if (Math.abs(dx) > 1) dx = 0;
+    if (Math.abs(dz) > 1) dz = 0;
+    this.rainOriginX = c.x;
+    this.rainOriginZ = c.z;
+    const spanHeight = 7;
+    for (let i = 0; i < DROP_COUNT; i++) {
+      const d = i * 3, j = i * 6;
+      const rx = this.dropData[d] + dt * .13 - dx;
+      const ry = this.dropData[d + 1] - dt * (1 + .26 * (i % 3));
+      const rz = this.dropData[d + 2] - dt * .048 - dz;
+      this.dropData[d] = rx - Math.floor(rx);
+      this.dropData[d + 1] = ry - Math.floor(ry);
+      this.dropData[d + 2] = rz - Math.floor(rz);
+      this.segments[j] = c.x + (this.dropData[d] - .5) * RAIN_SIZE;
+      this.segments[j + 1] = c.y - 1.1 + this.dropData[d + 1] * spanHeight;
+      this.segments[j + 2] = c.z + (this.dropData[d + 2] - .5) * RAIN_SIZE;
+      this.segments[j + 3] = this.segments[j] - .055;
+      this.segments[j + 4] = this.segments[j + 1] + .20 + (i % 5) * .042;
+      this.segments[j + 5] = this.segments[j + 2] + .021;
+    }
+    this.rainMaterial.opacity = .48 * intensity;
+    this.rainGeometry.setDrawRange(0, Math.round(intensity * DROP_COUNT) * 2);
+    this.rainGeometry.getAttribute('position').needsUpdate = true;
+  }
+
+  dispose(): void {
+    const g = this.game;
+    if (g.scene.fog === this.coastFog) g.scene.fog = g.systems.has('world') ? g.world.dayNight.fog : null;
+    this.root.removeFromParent();
+    this.puddles.dispose();
+    this.mask?.dispose();
+    this.puddleGeometry.dispose();
+    this.puddleMaterial.dispose();
+    this.rainGeometry.dispose();
+    this.rainMaterial.dispose();
+  }
+}
+
+export default {
+  id: 'tikk-port-atmosphere',
+  priority: PRIORITY.ui + 3,
+  create: (g: Game) => new PortAtmosphere(g),
+} satisfies SystemModule;

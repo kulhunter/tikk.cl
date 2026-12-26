@@ -8,7 +8,7 @@ type Maps = { normal: Texture; roughness: Texture };
 type PbrKind = 'facade' | 'asphalt' | 'concrete' | 'ground';
 const readyFlag = () => (window as unknown as { __TIKK_PBR_READY__?: boolean | 'loading' });
 
-async function loadMaps(loader: TextureLoader, id: PbrKind): Promise<Maps> {
+async function loadMaps(loader: TextureLoader, id: PbrKind, anisotropy: number): Promise<Maps> {
   const [normal, roughness] = await Promise.all([
     loader.loadAsync(new URL(id + '-normal.jpg', PBR_ROOT).href),
     loader.loadAsync(new URL(id + '-roughness.jpg', PBR_ROOT).href),
@@ -16,7 +16,7 @@ async function loadMaps(loader: TextureLoader, id: PbrKind): Promise<Maps> {
   for (const texture of [normal, roughness]) {
     texture.wrapS = texture.wrapT = RepeatWrapping;
     texture.repeat.set(1, 1);
-    texture.anisotropy = 8;
+    texture.anisotropy = anisotropy;
     texture.colorSpace = NoColorSpace;
     texture.needsUpdate = true;
   }
@@ -61,10 +61,10 @@ export async function installTikkCinematicVisuals(game: Game): Promise<void> {
   try {
     const loader = new TextureLoader();
     const [facade, asphalt, concrete, ground] = await Promise.all([
-      loadMaps(loader, 'facade'),
-      loadMaps(loader, 'asphalt'),
-      loadMaps(loader, 'concrete'),
-      loadMaps(loader, 'ground'),
+      loadMaps(loader, 'facade', game.quality.anisotropy),
+      loadMaps(loader, 'asphalt', game.quality.anisotropy),
+      loadMaps(loader, 'concrete', game.quality.anisotropy),
+      loadMaps(loader, 'ground', game.quality.anisotropy),
     ]);
     const cache = new WeakMap<Material, Map<PbrKind, Material>>();
     let changed = 0;
@@ -102,10 +102,9 @@ export async function installTikkCinematicVisuals(game: Game): Promise<void> {
       mesh.material = Array.isArray(mesh.material) ? upgraded : upgraded[0];
       changed++;
     });
-    try { await applyUrbanEnvironment(game); }
+    try { if (game.quality.environment) await applyUrbanEnvironment(game); }
     catch (error) { console.warn('[DAN visuals] HDRI unavailable; keeping existing scene lighting', error); }
     const renderer = game.renderer;
-    renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = PCFSoftShadowMap;
     renderer.toneMappingExposure = 1.08;
     renderer.outputColorSpace = SRGBColorSpace;

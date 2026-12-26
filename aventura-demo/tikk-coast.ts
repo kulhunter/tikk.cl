@@ -60,7 +60,7 @@ class CoastRun implements GameSystem {
       if (this.target && !player.isAlive) this.finish(false, 'Encargo interrumpido.');
       return;
     }
-    if (g.input.wasPressed('KeyJ') && !g.state.interior) {
+    if (g.input.wasPressed('KeyJ') && !g.state.interior && !g.state.blips.some((b) => b.id === 'tikk-driving-run')) {
       if (this.target) {
         g.navigation?.setWaypoint(this.target);
       } else {

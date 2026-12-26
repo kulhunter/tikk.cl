@@ -1,0 +1,92 @@
+{
+  "license": "CC0-1.0",
+  "assets": [
+    {
+      "id": "facade",
+      "source": "https://ambientcg.com/get?file=Facade021A_1K-JPG.zip",
+      "license": "CC0-1.0",
+      "maps": [
+        "facade-normal.jpg",
+        "facade-roughness.jpg"
+      ],
+      "adaptation": "512 px JPEG, metadata stripped",
+      "sha256": {
+        "facade-normal.jpg": "6344a4023ce09564ad5f7d26c1fd0fe0f530ce612bfcbe9828aa7e851336e92b",
+        "facade-roughness.jpg": "1d1cef83c2bb4f6ce572c04f1b91d7d8d717a3d4bdab988528ed9dfbf03f60a0"
+      },
+      "sizes": {
+        "facade-normal.jpg": 35532,
+        "facade-roughness.jpg": 40127
+      }
+    },
+    {
+      "id": "asphalt",
+      "source": "https://ambientcg.com/get?file=Asphalt033_1K-JPG.zip",
+      "license": "CC0-1.0",
+      "maps": [
+        "asphalt-normal.jpg",
+        "asphalt-roughness.jpg"
+      ],
+      "adaptation": "512 px JPEG, metadata stripped",
+      "sha256": {
+        "asphalt-normal.jpg": "9d5396005a0960d40164ce9a21bcf9af05b26baa7749cbaa2cc452cdb2cfe771",
+        "asphalt-roughness.jpg": "83c3d39ef9a9c0f07a0007335dc778840bbeaef3b10ed322d21ef161a2417fd9"
+      },
+      "sizes": {
+        "asphalt-normal.jpg": 88202,
+        "asphalt-roughness.jpg": 35685
+      }
+    },
+    {
+      "id": "concrete",
+      "source": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip",
+      "license": "CC0-1.0",
+      "maps": [
+        "concrete-normal.jpg",
+        "concrete-roughness.jpg"
+      ],
+      "adaptation": "512 px JPEG, metadata stripped",
+      "sha256": {
+        "concrete-normal.jpg": "e4dda6b9d9deb69830187e1e71f1e7fc3771d2a2f71bd35bb19d84453b3e6936",
+        "concrete-roughness.jpg": "86ec1468c09900389ae3455dc1cf47dd5361976639c30c0348e0ea3e422f8532"
+      },
+      "sizes": {
+        "concrete-normal.jpg": 70847,
+        "concrete-roughness.jpg": 23920
+      }
+    },
+    {
+      "id": "ground",
+      "source": "https://ambientcg.com/get?file=Ground037_1K-JPG.zip",
+      "license": "CC0-1.0",
+      "maps": [
+        "ground-normal.jpg",
+        "ground-roughness.jpg"
+      ],
+      "adaptation": "512 px JPEG, metadata stripped",
+      "sha256": {
+        "ground-normal.jpg": "a7007f129b732b72c13045cab7b32d135ed1beee299c590ae855b324d974cf84",
+        "ground-roughness.jpg": "3eae1aca443c60f95b38c81cf5621d63f72c31af09a7ce7fe69b1deab88422f6"
+      },
+      "sizes": {
+        "ground-normal.jpg": 155309,
+        "ground-roughness.jpg": 46743
+      }
+    },
+    {
+      "id": "urban_street_01",
+      "source": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/urban_street_01_1k.hdr",
+      "license": "CC0-1.0",
+      "maps": [
+        "urban_street_01_1k.hdr"
+      ],
+      "adaptation": "256×128 Radiance RGBE, area-averaged in linear HDR",
+      "sha256": {
+        "urban_street_01_1k.hdr": "68fa02f4a975f0a38c3f561871d56c528ac4d253602654588162c1045f6fec03"
+      },
+      "sizes": {
+        "urban_street_01_1k.hdr": 132657
+      }
+    }
+  ]
+}

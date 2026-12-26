@@ -37,14 +37,11 @@ jobs:
       - name: Install LEONIDA dependencies
         run: npm ci
         working-directory: aventura-demo/leonida-engine
-      - name: Download CC0 PBR textures and HDRI
-        run: node ../download-pbr-assets.mjs
-        working-directory: aventura-demo/leonida-engine
       - name: Build LEONIDA for nested Pages route
         run: npm run build -- --base=./ --outDir=../leonida --emptyOutDir
         working-directory: aventura-demo/leonida-engine
       - name: Remove build-only dependencies from Pages artifact
-        run: rm -rf aventura-demo/leonida-engine/node_modules aventura-demo/leonida-engine/public/tikk-assets aventura-demo/assets/characters/models
+        run: rm -rf aventura-demo/leonida-engine/node_modules aventura-demo/leonida-engine/public/tikk-assets aventura-demo/assets/characters/models aventura-demo/assets/pbr
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact

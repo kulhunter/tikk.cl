@@ -22,7 +22,6 @@ jobs:
         run: |
           node ../patch-leonida.mjs
           npm ci
-          node ../download-pbr-assets.mjs
           npm run typecheck
           npm test
           npm run build

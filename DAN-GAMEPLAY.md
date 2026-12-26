@@ -12,8 +12,19 @@ El mapa identifica tres lugares para recorrer: **Comedor El Faro**, **Almacén L
 
 El decorado y el paseo se pueden desactivar para comparar con el original en `/aventura-demo/leonida/?port=classic`. No cambian los edificios físicos, el tráfico, el acceso a los interiores ni el encargo de tres paradas.
 
+## Segunda ronda
+
+- **B** al volante: inicia la Prueba del Puerto. Detente en los tres círculos del recorrido. El reloj empieza tras la primera parada; el mejor tiempo se guarda.
+- **Y** a pie, cerca de un residente: conversa. Los habitantes del puerto usan el registro de la simulación; la partida recuerda a quién conoció Dan.
+- En pantallas táctiles: joystick izquierdo, deslizar a la derecha para mirar y botones de interacción, conducción y actividades. En escritorio se mantienen las teclas.
+- En el puerto puede aparecer neblina y llovizna; `?weather=wet` permite verla y `?weather=off` la desactiva.
+- En móviles se ajusta la calidad por defecto. Se puede abrir con `?quality=low`, `?quality=medium` o `?quality=high` desde la portada. El personaje principal conserva su modelo animado. El compilado arma los cinco GLB desde sus partes, reduciendo de 18 a 5 las peticiones de esos modelos sin cambiar sus bytes. El brillo ambiental HDR se reserva para calidad alta.
+- El juego incluye localmente sus mapas de materiales y la iluminación CC0, con un manifiesto de procedencia e integridad. No necesita descargar esos archivos desde los proveedores para compilar.
+
 ## Prueba local
 
-Desde `aventura-demo/leonida-engine`: aplica `node ../patch-leonida.mjs`, instala con `npm ci`, descarga los mapas opcionales con `node ../download-pbr-assets.mjs` y compila con `npm run build -- --base=./ --outDir=../leonida --emptyOutDir`. Sirve después el repositorio desde la raíz y abre la portada para comprobar el recorrido real.
+Desde `aventura-demo/leonida-engine`: aplica `node ../patch-leonida.mjs`, instala con `npm ci` y compila con `npm run build -- --base=./ --outDir=../leonida --emptyOutDir`. Sirve después el repositorio desde la raíz y abre la portada para comprobar el recorrido real.
 
 Con el servidor local activo, ejecuta `node aventura-demo/smoke-port.mjs` desde la raíz para verificar mapa, iluminación nocturna, descubrimientos y guardado. Usa `TIKK_TEST_URL` si cambias el puerto.
+
+Las pruebas opcionales de jugabilidad son `node aventura-demo/smoke-driving.mjs`, `node aventura-demo/smoke-residents.mjs` y `node aventura-demo/smoke-touch.mjs`. El test táctil emula un iPhone en Chromium; no sustituye una prueba con Safari en un equipo real.

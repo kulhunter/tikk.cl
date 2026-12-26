@@ -1,0 +1,168 @@
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, OctahedronGeometry, RingGeometry } from 'three';
+import type { V3 } from '../../core/entities';
+import type { Game } from '../../core/Game';
+import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
+
+const ID = 'tikk-driving-run';
+const COURIER = 'tikk-coast-run';
+const TIME_LIMIT = 160;
+const STOP_RADIUS = 7.5;
+const HOLD = 1.4;
+const PLACES = [
+  ['gas_station', 'Estación Marea'],
+  ['waffle_hut', 'Comedor El Faro'],
+  ['store_gellhorn', 'Almacén La Dársena'],
+] as const;
+
+type Stop = { position: V3; label: string };
+const distance = (a: V3, b: V3): number => Math.hypot(a.x - b.x, a.z - b.z);
+function timer(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+class PortDrive implements GameSystem {
+  private readonly stops: Stop[] = [];
+  private readonly panel = document.createElement('aside');
+  private readonly marker = new Group();
+  private readonly geometry = new RingGeometry(6.6, 7, 48);
+  private readonly gemGeometry = new OctahedronGeometry(.54);
+  private readonly paint = new MeshBasicMaterial({ color: 0xffbd66, side: DoubleSide, transparent: true, opacity: .84 });
+  private readonly gem = new Mesh(this.gemGeometry, this.paint);
+  private next = -1;
+  private elapsed = 0;
+  private stopped = 0;
+  private best: number | null = null;
+  private previousWaypoint: V3 | null = null;
+  private message = '';
+  private enabled = false;
+
+  constructor(private readonly game: Game) {}
+
+  init(): void {
+    const g = this.game;
+    if (!g.ui || !g.navigation || !g.vehicles || !g.systems.has('world') || !g.systems.has('player')) return;
+    const graph = g.world.roadGraph;
+    for (const [id, label] of PLACES) {
+      const landmark = g.world.landmarks.byId(id);
+      if (!landmark) return;
+      const lane = graph.nearestLanePoint(landmark.door);
+      if (!lane) return;
+      this.stops.push({ position: { x: lane.point.x, y: lane.point.y, z: lane.point.z }, label });
+    }
+    for (let i = 1; i < this.stops.length; i++) {
+      if (!graph.routeBetween(this.stops[i - 1].position, this.stops[i].position).length) return;
+    }
+    const ring = new Mesh(this.geometry, this.paint);
+    ring.rotation.x = -Math.PI / 2;
+    this.gem.position.y = 2.7;
+    this.marker.add(ring, this.gem);
+    this.marker.name = ID;
+    this.marker.visible = false;
+    g.worldRoot.add(this.marker);
+    this.panel.id = ID;
+    this.panel.hidden = true;
+    this.panel.setAttribute('aria-label', 'Prueba del Puerto');
+    this.panel.style.cssText = 'position:absolute;left:14px;top:98px;z-index:4;max-width:min(46vw,310px);padding:8px 12px;background:#191d26ed;border-left:3px solid #ffbd66;border-radius:5px;color:#fff4dd;font:600 12px/1.4 system-ui;pointer-events:none';
+    document.getElementById('ui')?.append(this.panel);
+    this.enabled = true;
+  }
+
+  update(): void {
+    if (!this.enabled) return;
+    const g = this.game;
+    const player = g.player;
+    const inVehicle = player.isMounted && Boolean(g.state.vehicle);
+    const busy = Boolean(g.missions?.active || g.state.blips.some((b) => b.id === COURIER));
+    if (this.next >= 0 && (busy || !player.isAlive || !inVehicle)) {
+      this.finish(false, busy ? 'Prueba interrumpida' : 'Prueba cancelada al salir del vehículo');
+    }
+    this.panel.hidden = Boolean(g.ui?.isModal || g.state.interior || busy || !inVehicle);
+    if (this.panel.hidden || g.input.isBlocked) return;
+    if (g.input.wasPressed('KeyB')) {
+      if (this.next < 0) {
+        const previous = g.navigation?.waypoint;
+        this.previousWaypoint = previous ? { ...previous } : null;
+        this.elapsed = 0;
+        this.go(0);
+      } else {
+        g.navigation?.setWaypoint(this.stops[this.next].position);
+      }
+    }
+    if (this.next >= 0) {
+      const stop = this.stops[this.next];
+      // The first ring arms the clock so the player can get there from anywhere.
+      if (this.next > 0) this.elapsed += g.time.realDt;
+      const near = distance(player.position, stop.position) < STOP_RADIUS && Math.abs(player.position.y - stop.position.y) < 3.5;
+      this.stopped = near && Math.abs(g.state.vehicle?.speedKmh ?? Infinity) <= 5 ? this.stopped + g.time.realDt : 0;
+      this.gem.rotation.y = g.time.realElapsed;
+      if (this.elapsed > TIME_LIMIT) { this.finish(false, 'Se acabó el tiempo'); return; }
+      if (this.stopped >= HOLD) {
+        if (this.next === this.stops.length - 1) { this.finish(true, '¡Prueba del Puerto completada!'); return; }
+        this.go(this.next + 1);
+      }
+      const clock = this.next === 0 ? 'Inicio sin tiempo' : timer(TIME_LIMIT - this.elapsed);
+      const task = this.stopped > 0 ? 'Mantén el auto detenido…' : 'Detente en el círculo';
+      this.setText(`Prueba del Puerto · ${this.next + 1}/${this.stops.length} · ${this.stops[this.next].label} · ${task} · ${clock} · B: GPS`);
+    } else {
+      const record = this.best === null ? '' : ` · Récord ${timer(this.best)}`;
+      this.setText(`${this.message ? this.message + ' · ' : ''}B: comenzar prueba de conducción${record}`);
+    }
+  }
+
+  serialize(): unknown { return this.best; }
+  deserialize(data: unknown): void {
+    if (this.next >= 0) this.clear();
+    this.best = typeof data === 'number' && Number.isFinite(data) && data >= 0 && data <= TIME_LIMIT ? data : null;
+  }
+
+  dispose(): void {
+    if (this.next >= 0) this.clear();
+    this.marker.removeFromParent();
+    this.panel.remove();
+    this.geometry.dispose();
+    this.gemGeometry.dispose();
+    this.paint.dispose();
+  }
+
+  private setText(text: string): void {
+    if (this.panel.textContent !== text) this.panel.textContent = text;
+  }
+
+  private go(index: number): void {
+    const { position, label } = this.stops[index];
+    this.next = index;
+    this.stopped = 0;
+    this.marker.position.set(position.x, position.y + .13, position.z);
+    this.marker.visible = true;
+    this.game.navigation?.addBlip({ id: ID, kind: 'objective', position, label: `Prueba del Puerto · ${label}` });
+    this.game.navigation?.setWaypoint(position);
+  }
+
+  private clear(): void {
+    const nav = this.game.navigation;
+    const point = this.stops[this.next].position;
+    const waypoint = nav?.waypoint;
+    if (!waypoint || distance(waypoint, point) < .001) nav?.setWaypoint(this.previousWaypoint);
+    nav?.removeBlip(ID);
+    this.previousWaypoint = null;
+    this.next = -1;
+    this.marker.visible = false;
+  }
+
+  private finish(success: boolean, message: string): void {
+    this.clear();
+    this.message = message;
+    if (success) {
+      const record = this.best === null || this.elapsed < this.best;
+      if (record) this.best = this.elapsed;
+      if (record) this.game.economy?.add(225, 'mission');
+      this.game.save.save();
+      this.game.ui?.notify(record ? `${message} Nuevo récord · +$225` : message, record ? 'money' : 'info');
+    } else {
+      this.game.ui?.notify(message, 'warning');
+    }
+  }
+}
+
+export default { id: 'tikk-driving', priority: PRIORITY.ui + 3, create: (game) => new PortDrive(game) } satisfies SystemModule;

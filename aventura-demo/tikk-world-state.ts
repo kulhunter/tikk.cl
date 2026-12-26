@@ -1,6 +1,8 @@
 import type { Game } from './core/Game';
 import type { IPed, PedBrain, PedContext, V3 } from './core/entities';
 import { Random } from './core/Random';
+import { PRIORITY, type SystemModule } from './core/System';
+import type { DialogueLine } from './core/peers';
 import { SidewalkNav } from './systems/peds/brains/SidewalkNav';
 
 const SNAPSHOT_URL = 'https://raw.githubusercontent.com/kulhunter/tikk.cl/main/world-server/state/world.json';
@@ -9,8 +11,10 @@ type Resident = {
  id:string;name:string;job?:string;personality?:string;activity?:string;goal?:string;
  x?:number;z?:number;homeX?:number;homeZ?:number;workX?:number;workZ?:number;
  llmDecision?:{action?:string;reason?:string;expiresAtMinute?:number};
- llmDialogue?:{text?:string;expiresAtMinute?:number};
+ llmDialogue?:{text?:string;decidedAtMinute?:number;expiresAtMinute?:number};
  lastDecision?:{reason?:string};
+ memory?:Array<{day?:number;minute?:number;kind?:string;text?:string}>;
+ relationshipDetails?:Record<string,{trust?:number;kind?:string;stage?:string}>;
 };
 type WorldState = { day:number;minute:number;npcs:Resident[];events?:Array<{text?:string}>;stats?:{llmDecisionsLastRun?:number;llmLastRunAt?:number} };
 type WorldMapping = {anchorX:number;anchorY:number;anchorZ:number;centerX:number;centerZ:number;scale:number};
@@ -18,8 +22,15 @@ type ResidentPedRecord = {ped:IPed;brain:ResidentBrain;resident:Resident};
 let activeGame:Game|null=null;
 let activeState:WorldState|null=null;
 let mapping:WorldMapping|null=null;
-let talkHeld=false;
+const TALK_KEY='KeyY';
+const PORT_POSTS=new Map<string,{landmark:string;venue:string;tip:string}>([
+ ['resident-6',{landmark:'waffle_hut',venue:'Comedor El Faro',tip:'Para recorrer el barrio a pie, fíjate en los marcadores del puerto.'}],
+ ['resident-3',{landmark:'store_gellhorn',venue:'Almacén La Dársena',tip:'El Faro y la estación Marea también tienen su propio punto en el mapa.'}],
+ ['resident-5',{landmark:'gas_station',venue:'Estación Marea',tip:'Si vienes en auto, baja antes de acercarte a los puntos del recorrido.'}],
+]);
 let promptedResident:string|null=null;
+let talkingTo:string|null=null;
+const metResidents=new Set<string>();
 const residentPeds=new Map<string,ResidentPedRecord>();
 
 function clock(minute:number):string { const m=((minute%1440)+1440)%1440; return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
@@ -59,16 +70,38 @@ function ensureMapping(game:Game,state:WorldState):void {
  const homes=residents.filter(n=>Number.isFinite(n.homeX)&&Number.isFinite(n.homeZ));
  const centerX=homes.length?homes.reduce((sum,n)=>sum+(n.homeX||0),0)/homes.length:0;
  const centerZ=homes.length?homes.reduce((sum,n)=>sum+(n.homeZ||0),0)/homes.length:0;
- mapping={anchorX:game.player.position.x,anchorY:game.player.position.y,anchorZ:game.player.position.z,centerX,centerZ,scale:.92};
+ // Tie the simulation to a stable neighbourhood, not wherever the player happened to spawn.
+ const anchor=game.world.landmarks.byId('waffle_hut')?.door ?? game.player.position;
+ mapping={anchorX:anchor.x,anchorY:anchor.y,anchorZ:anchor.z,centerX,centerZ,scale:.92};
 }
-function nearestResidentPed(id:string,ped:IPed):IPed|null {
- let best:IPed|null=null,bestD=20*20;
+function portWorkPoint(game:Game,id:string):V3|undefined {
+ const post=PORT_POSTS.get(id);
+ const l=post&&game.world.landmarks.byId(post.landmark);
+ if(!l)return undefined;
+ const nx=Math.sin(l.doorHeading),nz=Math.cos(l.doorHeading);
+ // Position on the facade-side of the sidewalk, away from the door trigger.
+ const lateral=Math.sign((l.position.x-l.door.x)*nz-(l.position.z-l.door.z)*nx)||1;
+ return {x:l.door.x+nx*.55+nz*lateral*5.2,y:l.door.y,z:l.door.z+nz*.55-nx*lateral*5.2};
+}
+function relatedResidentPed(resident:Resident,ped:IPed):IPed|null {
+ let best:IPed|null=null,bestScore=-Infinity;
  for(const [otherId,record] of residentPeds){
-  if(otherId===id||!record.ped.isAlive)continue;
+  if(otherId===resident.id||!record.ped.isAlive||record.ped.brain!==record.brain)continue;
   const d=ped.position.distanceToSquared(record.ped.position);
-  if(d<bestD){bestD=d;best=record.ped;}
+  if(d>20*20)continue;
+  const relation=resident.relationshipDetails?.[otherId];
+  const trust=typeof relation?.trust==='number'&&Number.isFinite(relation.trust)
+    ? Math.max(-1,Math.min(1,relation.trust)):0;
+  // Existing local bonds get priority without pulling NPCs across the map.
+  const score=trust*12+(relation?.kind==='family'?5:0)-Math.sqrt(d);
+  if(score>bestScore){bestScore=score;best=record.ped;}
  }
  return best;
+}
+function currentGoal(resident:Resident,minute:number):string{
+ const llm=resident.llmDecision;
+ return typeof llm?.expiresAtMinute==='number'&&llm.expiresAtMinute>=minute
+  ? llm.action||resident.goal||'wander':resident.goal||'wander';
 }
 class ResidentBrain implements PedBrain {
  private resident:Resident;
@@ -84,7 +117,7 @@ class ResidentBrain implements PedBrain {
   this.resident=resident;this.rng=rng;this.current=current;this.home=home;this.work=work;this.lastTarget=current;
  }
  updateResident(resident:Resident,current:V3,home:V3,work:V3):void {
-  const goal=resident.llmDecision?.action||resident.goal||'wander';
+  const goal=currentGoal(resident,activeState?.minute??0);
   const moved=Math.hypot(current.x-this.current.x,current.z-this.current.z)>3.2;
   const changed=goal!==this.lastGoal;
   this.resident=resident;this.current=current;this.home=home;this.work=work;
@@ -92,11 +125,13 @@ class ResidentBrain implements PedBrain {
  }
  update(ped:IPed,ctx:PedContext,_dt:number):void {
   const minute=activeState?.minute||0;
-  const llm=this.resident.llmDecision;
-  const goal=llm?.expiresAtMinute!==undefined&&llm.expiresAtMinute>=minute?llm.action||this.resident.goal||'wander':this.resident.goal||'wander';
+  if(talkingTo===this.resident.id&&ctx.game.ui?.dialogue.active){
+   ped.stop();ped.face(ctx.playerPosition);return;
+  }
+  const goal=currentGoal(this.resident,minute);
   let target:V3=goal==='work'?this.work:(goal==='return_home'||goal==='family_time'||goal==='rest')?this.home:this.current;
   if(goal==='socialize'){
-   const friend=nearestResidentPed(this.resident.id,ped);
+   const friend=relatedResidentPed(this.resident,ped);
    if(friend)target=friend.position;
   }
   const dx=target.x-ped.position.x,dz=target.z-ped.position.z,distance=Math.hypot(dx,dz);
@@ -122,13 +157,23 @@ function syncResidents(game:Game,state:WorldState):void {
  const peds=game.peds;if(!peds)return;
  ensureMapping(game,state);
  const graph=game.world.roadGraph;
+ const liveIds=new Set(state.npcs.map(resident=>resident.id));
+ for(const [id,record] of residentPeds){
+  if(liveIds.has(id))continue;
+  if(record.ped.brain===record.brain&&peds.all.includes(record.ped))peds.despawn(record.ped);
+  residentPeds.delete(id);
+ }
  for(const resident of state.npcs){
   const rng=Random.fromString('DAN-resident:'+resident.id);
-  const current=mapPoint(game,resident.x,resident.z,rng,true);
+  const portWork=portWorkPoint(game,resident.id);
+  const onShift=Boolean(portWork&&currentGoal(resident,state.minute)==='work');
+  const current=onShift&&portWork?portWork:mapPoint(game,resident.x,resident.z,rng,true);
   const home=mapPoint(game,resident.homeX,resident.homeZ,rng,false);
-  const work=mapPoint(game,resident.workX,resident.workZ,rng,false);
+  const work=portWork??mapPoint(game,resident.workX,resident.workZ,rng,false);
   let record=residentPeds.get(resident.id);
-  if(record&&!peds.all.includes(record.ped))record=undefined;
+  if(record&&(!peds.all.includes(record.ped)||record.ped.brain!==record.brain)){
+   residentPeds.delete(resident.id);record=undefined;
+  }
   if(record&&!record.ped.isAlive){
    peds.despawn(record.ped);residentPeds.delete(resident.id);record=undefined;
   }
@@ -147,34 +192,90 @@ function syncResidents(game:Game,state:WorldState):void {
   }
  }
 }
+function spoken(value:unknown):string|null{
+ return typeof value==='string'
+  ? value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim().slice(0,220)||null
+  :null;
+}
+export function residentLine(resident:Resident,state:Pick<WorldState,'day'|'minute'>):string{
+ const line=resident.llmDialogue;
+ if(typeof line?.decidedAtMinute==='number'&&Number.isFinite(line.decidedAtMinute)&&line.decidedAtMinute<=state.minute
+  &&typeof line.expiresAtMinute==='number'&&Number.isFinite(line.expiresAtMinute)&&line.expiresAtMinute>=state.minute){
+  const speech=spoken(line.text);if(speech)return speech;
+ }
+ const memory=Array.isArray(resident.memory)?resident.memory.slice(-24).reverse().find(item=>
+  item?.kind==='social'&&item.day===state.day&&typeof item.minute==='number'
+  &&item.minute<=state.minute&&state.minute-item.minute<=120&&spoken(item.text)):undefined;
+ if(memory){const text=spoken(memory.text);if(text)return text;}
+ const post=PORT_POSTS.get(resident.id);
+ if(post&&currentGoal(resident,state.minute)==='work')return 'Estoy de turno en '+post.venue+'.';
+ const activity=spoken(resident.activity);
+ return activity?'Por ahora ando '+activity.toLocaleLowerCase('es-CL')+'.':'Estoy siguiendo con mi día.';
+}
 function updateInteraction(game:Game):void {
  if(!game.systems.has('player')||!game.systems.has('peds')||!game.systems.has('ui'))return;
  const ui=game.ui;if(!ui)return;
- if(!game.input.isDown('KeyY'))talkHeld=false;
- if(ui.isModal||ui.dialogue.active){ui.clearPrompt('KeyY');promptedResident=null;return;}
+ if(!ui.dialogue.active)talkingTo=null;
+ if(ui.isModal||ui.dialogue.active||game.state.interior!==null||game.player.isMounted
+   ||!game.player.isAlive||game.input.isBlocked||game.missions?.active){
+  ui.clearPrompt(TALK_KEY);promptedResident=null;return;
+ }
  const player=game.player.position;
  let nearest:ResidentPedRecord|null=null,best=3.1*3.1;
  for(const record of residentPeds.values()){
-  if(!record.ped.isAlive)continue;
+  if(!record.ped.isAlive||record.ped.brain!==record.brain)continue;
   const d=record.ped.position.distanceToSquared(player);
   if(d<best){best=d;nearest=record;}
  }
  if(!nearest){
-  if(promptedResident){ui.clearPrompt('dan-resident');promptedResident=null;}
+  if(promptedResident){ui.clearPrompt(TALK_KEY);promptedResident=null;}
   return;
  }
  if(promptedResident!==nearest.resident.id){
   promptedResident=nearest.resident.id;
-  ui.prompt('KeyY','Y · HABLAR CON '+nearest.resident.name.toUpperCase());
+  ui.prompt(TALK_KEY,'Hablar con '+nearest.resident.name);
  }
- if(game.input.isDown('KeyE')&&!talkHeld){
-  talkHeld=true;
-  const resident=nearest.resident,minute=activeState?.minute||0;
-  const fresh=resident.llmDialogue?.expiresAtMinute!==undefined&&resident.llmDialogue.expiresAtMinute>=minute;
-  const line=fresh&&resident.llmDialogue?.text?resident.llmDialogue.text:resident.llmDecision?.reason||resident.lastDecision?.reason||'Estoy siguiendo con mi día. ¿Qué necesitas?';
-  void ui.dialogue.show([{speaker:resident.name,text:line,seconds:5}]);
+ if(!game.input.wasPressed(TALK_KEY))return;
+ game.input.consume(TALK_KEY);
+ ui.clearPrompt(TALK_KEY);
+ promptedResident=null;
+ const resident=nearest.resident,first=!metResidents.has(resident.id);
+ const post=PORT_POSTS.get(resident.id);
+ const lines:DialogueLine[]=[];
+ if(!first)lines.push({speaker:resident.name,text:'Qué bueno verte de nuevo, Dan.'});
+ lines.push({speaker:resident.name,text:residentLine(resident,activeState??{day:1,minute:0})});
+ if(first&&post)lines.push({speaker:resident.name,text:post.tip});
+ talkingTo=resident.id;
+ void ui.dialogue.show(lines);
+ if(first){
+  metResidents.add(resident.id);
+  game.save.save();
+  if(post){
+   const visited=[...PORT_POSTS.keys()].filter(id=>metResidents.has(id)).length;
+   ui.notify(visited===PORT_POSTS.size?'Ya conoces a los tres vecinos del puerto.'
+    :`Vecinos del puerto: ${visited}/${PORT_POSTS.size}`);
+  }
  }
 }
+export const residentInteractionModule = {
+ id:'tikk-residents',priority:PRIORITY.ui+3,
+ create:(game)=>({
+  init(){metResidents.clear();},
+  update(){updateInteraction(game);},
+  serialize(){return [...metResidents];},
+  deserialize(data:unknown){
+   metResidents.clear();
+   if(Array.isArray(data))for(const id of data){
+    if(typeof id==='string'&&/^resident-\d{1,4}$/.test(id))metResidents.add(id);
+   }
+  },
+  dispose(){
+   game.ui?.clearPrompt(TALK_KEY);
+   promptedResident=null;talkingTo=null;
+   metResidents.clear();
+  }
+ }),
+} satisfies SystemModule;
 function render(state:WorldState,source:string):void {
  const el=panel(); const meta=el.querySelector('[data-meta]'); const event=el.querySelector('[data-event]');
  const active=state.npcs.filter(n=>/trabaj|constru|recolect|cultiv/i.test(n.activity||'')).length;
@@ -187,12 +288,11 @@ function render(state:WorldState,source:string):void {
  if(activeGame)syncResidents(activeGame,state);
 }
 async function fetchState(url:string,source:string):Promise<boolean>{
- try{const response=await fetch(url+(url.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});if(!response.ok)return false;const state=await response.json() as WorldState;if(!Array.isArray(state.npcs)||typeof state.minute!=='number')return false;render(state,source);return true;}catch(error){console.warn('[DAN world] snapshot unavailable:',error);return false;}
+ try{const response=await fetch(url+(url.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});if(!response.ok)return false;const state=await response.json() as WorldState;if(!Array.isArray(state.npcs)||!Number.isFinite(state.minute))return false;state.npcs=state.npcs.filter(npc=>npc&&typeof npc.id==='string'&&typeof npc.name==='string');render(state,source);return true;}catch(error){console.warn('[DAN world] snapshot unavailable:',error);return false;}
 }
 export async function installTikkWorldState(game:Game):Promise<void>{
  activeGame=game;panel();
  const refresh=async()=>{if(await fetchState(SNAPSHOT_URL,'GITHUB'))return;await fetchState(WORKER_URL+'/api/world','WORKER');};
  await refresh(); window.setInterval(()=>{void refresh();},30000);
- window.setInterval(()=>updateInteraction(game),50);
  console.info('[DAN world] autonomous residents and local LLM dialogue bridge ready');
 }
