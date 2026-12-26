@@ -73,6 +73,8 @@ jobs:
           test -s aventura-demo/vehicle-physics.js
           test -s aventura-demo/world-client.js
           test -s world-server/src/index.js
+          test -s world-server/scripts/llm-decisions.mjs
+          test -s world-server/LLM-RUNTIME.md
           test -s world-server/wrangler.toml
           test -s WORLD-ARCHITECTURE.md
           grep -q 'name:"Tikk"' index.html || grep -q 'name":"Tikk' index.html
