@@ -62,7 +62,7 @@ function relationshipStage(value){
 }
 export function formRelationship(a,b,kind="conversation",minute=0){
   initializeSociety(a);initializeSociety(b);
-  const gain=kind==="help"?.018:kind==="trade"?.009:kind==="conflict"?-.035:kind==="betrayal"?-.12:.006;
+  const gain=kind==="help"?.018:kind==="family"?.012:kind==="trade"?.009:kind==="conflict"?-.035:kind==="betrayal"?-.12:.006;
   const oldA=a.relationships[b.id]??0,oldB=b.relationships[a.id]??0;
   const nextA=clamp(oldA+gain, -1, 1),nextB=clamp(oldB+gain, -1, 1);
   a.relationships[b.id]=nextA;b.relationships[a.id]=nextB;
