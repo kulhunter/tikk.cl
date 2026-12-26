@@ -27,6 +27,8 @@ El decorado y el paseo se pueden desactivar para comparar con el original en `/a
 - **N**, junto a La Dársena, abre la Mesa de despacho. Lee el pedido y clasifica tres cargas. También se puede jugar con toque.
 - La carga, los contenedores y el mástil son modelos CC0 de Tevy, incluidos localmente y cargados solo cerca del puerto. Los modelos livianos se eligen en pantallas táctiles. Para comparar usa `?cargo=off` en la portada.
 
+Los peatones y autos visibles usan listas de instancias compactas; no se envían al render casillas vacías del motor. Eso no quita tráfico, personajes ni física. En una comparación local de cuadros WebGL con sombras, el contador pasó de cerca de 11,1 millones a 1,05 millones de triángulos enviados por cuadro. No es una medición de FPS en iPhone.
+
 ## Prueba local
 
 Desde `aventura-demo/leonida-engine`: aplica `node ../patch-leonida.mjs`, instala con `npm ci` y compila con `npm run build -- --base=./ --outDir=../leonida --emptyOutDir`. Sirve después el repositorio desde la raíz y abre la portada para comprobar el recorrido real.

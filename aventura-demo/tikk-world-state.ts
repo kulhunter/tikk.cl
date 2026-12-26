@@ -294,10 +294,10 @@ function render(state:WorldState,source:string):void {
 }
 async function fetchState(url:string,source:string):Promise<boolean>{
  const controller=new AbortController();
- const timer=window.setTimeout(()=>controller.abort(),4500);
+ const local=source==='COPIA LOCAL';
+ const timer=window.setTimeout(()=>controller.abort(),local?22000:4500);
  try{
   // Same-origin archive is versioned with the build; remote state must not use stale cache.
-  const local=source==='COPIA LOCAL';
   const endpoint=local?url:url+(url.includes('?')?'&':'?')+'t='+Date.now();
   const response=await fetch(endpoint,{cache:local?'default':'no-store',signal:controller.signal});
   if(!response.ok)return false;

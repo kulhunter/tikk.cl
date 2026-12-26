@@ -31,12 +31,17 @@ try {
   const start = view.getByRole('button', { name: 'Jugar como Dan' });
   await start.waitFor({ timeout: 60000 });
   const frame = page.frames().find(f => f.url().includes('/aventura-demo/leonida/'));
+  const tapV=()=>frame.evaluate(()=>{
+    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyV',bubbles:true}));
+    window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyV',bubbles:true}));
+  });
   const mode = (value) => frame.waitForFunction(mode => window.__game?.camera.mode === mode, value, { timeout: 11000 });
   await mode('cinematic');
   await start.click();
   await mode('thirdPerson');
   // Feed the normal keyboard-derived edge (no direct mode override).
-  await frame.evaluate(() => window.__game.input.press('KeyV', 180));
+  await frame.waitForFunction(() => typeof window.__TIKK_PBR_READY__==='boolean', null, {timeout:45000});
+  await tapV();
   await mode('firstPerson');
   await frame.waitForFunction(() => window.__TIKK_CAMERA_RENDER_PROBE__?.fallbackVisible === false);
   await frame.waitForFunction(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true, null, { timeout: 25000 });
@@ -64,7 +69,7 @@ try {
   await mode('vehicle');
   await frame.evaluate(() => window.__game.vehicles.exitCurrent());
   await mode('firstPerson');
-  await frame.evaluate(() => window.__game.input.press('KeyV', 150));
+  await tapV();
   await mode('thirdPerson');
   await frame.waitForFunction(() => window.__TIKK_CAMERA_RENDER_PROBE__?.danVisible === true);
   assert.deepEqual(fatal, []);

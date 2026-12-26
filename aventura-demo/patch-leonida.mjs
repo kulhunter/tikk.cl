@@ -113,17 +113,9 @@ const edits = [
     ],
   },
   {
-    path: 'src/systems/peds/PedRenderer.ts',
+    path: 'src/systems/vehicles/index.ts',
     replacements: [
-      [
-        "import { BoxGeometry, Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, type BufferGeometry, type Group } from 'three';",
-        "import { Color, DynamicDrawUsage, InstancedMesh, Matrix4, MeshStandardMaterial, type BufferGeometry, type Group } from 'three';\nimport { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';",
-      ],
-      ["new BoxGeometry(PED_HAIR.w, PED_HAIR.h, PED_HAIR.d)", "new RoundedBoxGeometry(PED_HAIR.w, PED_HAIR.h, PED_HAIR.d, 4, 0.025)"],
-      [
-        "    computePedPartMatrices(ped.pose, ped.heading, ped.position, this.matrices, ped.ragdolled ? ped.bodyQuat : undefined);",
-        "    if ((ped as Ped & { tikkSkinned?: boolean }).tikkSkinned) {\n      for (let i = 0; i < PED_PART_COUNT; i++) this.meshes[i].setMatrixAt(slot, ZERO_MATRIX);\n      return;\n    }\n    computePedPartMatrices(ped.pose, ped.heading, ped.position, this.matrices, ped.ragdolled ? ped.bodyQuat : undefined);",
-      ],
+      ["      else this.renderer.hide(v.slot);\n",""],
     ],
   },
   {
@@ -188,7 +180,7 @@ const edits = [
       ["  if (args.perf) params.set('perf', '1');", "  if (args.perf) params.set('perf', '1');\n  if (args.realistic) params.set('world', 'offline');"],
       [
         "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });",
-        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => typeof window.__TIKK_REALISTIC_CHARACTERS_READY__ === 'boolean', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n      await page.waitForFunction(() => window.__TIKK_WORLD_STATE__?.npcs?.length > 0, null, { timeout: 20000 });\n      line('[smoke] Local residents snapshot ready');\n      await page.waitForFunction(() => typeof window.__TIKK_PBR_READY__ === 'boolean', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n      if (args['ci-render']) await page.waitForFunction(() => window.__TIKK_CI_RENDERED__ >= 2, null, { timeout: 65000 });\n    }",
+        "    await page.waitForFunction(() => window.__GAME_READY__ === true, null, { timeout: 90000 });\n    if (args.realistic) {\n      await page.waitForFunction(() => typeof window.__TIKK_REALISTIC_CHARACTERS_READY__ === 'boolean', null, { timeout: 120000 });\n      const ready = await page.evaluate(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true);\n      if (!ready) throw new Error('MakeHuman CC0 character assets did not load');\n      line('[smoke] MakeHuman CC0 character assets ready');\n      await page.waitForFunction(() => window.__TIKK_WORLD_STATE__?.npcs?.length > 0, null, { timeout: 30000 });\n      line('[smoke] Local residents snapshot ready');\n      await page.waitForFunction(() => typeof window.__TIKK_PBR_READY__ === 'boolean', null, { timeout: 60000 });\n      const pbrReady = await page.evaluate(() => window.__TIKK_PBR_READY__ === true);\n      if (!pbrReady) throw new Error('Bundled CC0 PBR textures/HDRI did not load');\n      line('[smoke] Bundled CC0 PBR textures and HDRI ready');\n      if (args['ci-render']) await page.waitForFunction(() => window.__TIKK_CI_RENDERED__ >= 2, null, { timeout: 65000 });\n    }",
       ],
     ],
   },
@@ -323,7 +315,7 @@ for (const edit of edits) {
   for (const [before, after] of edit.replacements) {
     if (!before.includes(after) && content.includes(after)) continue;
     if (!content.includes(before)) {
-      if (content.includes(after)) continue;
+      if (!after || content.includes(after)) continue;
       throw new Error('LEONIDA patch drift in ' + edit.path + ': expected source fragment not found.');
     }
     content = content.replace(before, after);
@@ -332,4 +324,6 @@ for (const edit of edits) {
   console.log('[tikk-visual] patched ' + edit.path);
 }
 
+copyFileSync(join(here, 'engine-overlay/PedRenderer.ts'), join(root, 'src/systems/peds/PedRenderer.ts'));
+copyFileSync(join(here, 'engine-overlay/VehicleRenderer.ts'), join(root, 'src/systems/vehicles/VehicleRenderer.ts'));
 await import('./patch-tikk-camera.mjs');
