@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: dan-autonomous-world
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   simulate:
