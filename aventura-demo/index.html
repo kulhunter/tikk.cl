@@ -160,7 +160,7 @@ function addLibraryProp(group,pack,name,x,z,scale=1,rotation=0,cx=0,cz=0){if(!gl
 function addTevyBuilding(group,cx,cz,x,z,name,version,targetWidth,rotation=0){loadTevyModel(name,version,touchDevice?'lod2':'lod0').then(model=>{if(!group.parent)return;const bounds=new THREE.Box3().setFromObject(model),width=Math.max(.01,bounds.max.x-bounds.min.x,bounds.max.z-bounds.min.z),scale=targetWidth/width;model.scale.setScalar(scale);model.position.set(x-cx*chunkSize,heightAt(cx*chunkSize+x,cz*chunkSize+z)-bounds.min.y*scale,z-cz*chunkSize);model.rotation.y=rotation;model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});model.userData.tikkHeroBuilding=true;group.add(model)}).catch(e=>console.warn('Edificio CC0 de alta geometría no disponible:',name,e))}
 function addParkedVehicle(group,cx,cz,x,z,i){loadVehicle(i%2?'hatchback':'estate-car').then(m=>{if(!group.parent)return;m.position.set(x,heightAt(cx*chunkSize+x,cz*chunkSize+z),z);m.rotation.y=Math.PI/2;m.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});group.add(m)}).catch(e=>console.warn('Vehículo no disponible',e))}
 function addAmbientTraffic(group,cx,cz,index,signal){
- const localX=12+seeded(cx*7+index,cz,711)*72,direction=index%2?1:-1,lane=direction>0?-2.25:2.25,modelName=index%3===0?'estate-car':'hatchback';
+ const localX=10+Math.floor(index/2)*40+seeded(cx*7+index,cz,711)*12,direction=index%2?1:-1,lane=direction>0?-2.25:2.25,modelName=index%3===0?'estate-car':'hatchback';
  loadVehicle(modelName).then(model=>{
   if(!group.parent)return;
   const bounds=new THREE.Box3().setFromObject(model),size=new THREE.Vector3();bounds.getSize(size);
@@ -174,12 +174,12 @@ function addAmbientTraffic(group,cx,cz,index,signal){
  }).catch(e=>console.warn('Tráfico: modelo CC0 no disponible',modelName,e));
 }
 function updateAmbientTraffic(dt,now){
- for(const signal of trafficSignals){const phase=(now+signal.phase)%20000,active=phase<8000?0:phase<10000?1:2;for(const lamps of signal.lights)lamps.forEach((lamp,index)=>{lamp.material.emissiveIntensity=index===active?2.8:.04;});}
+ for(const signal of trafficSignals){const phase=(now+signal.phase)%20000;for(const entry of signal.lights){const green=entry.side<0?phase<8000:phase>=10000&&phase<18000,yellow=entry.side<0?phase>=8000&&phase<10000:phase>=18000,active=green?2:yellow?1:0;entry.lamps.forEach((lamp,index)=>{lamp.material.emissiveIntensity=index===active?2.8:.04;});}}
  for(const car of ambientTraffic){
   if(!car.model.parent)continue;
   let stopped=false;
   if(car.signal){
-   const phase=(now+car.signal.phase)%20000,green=phase>=10000,untilCrossing=(chunkSize*.5-car.x)*car.direction;
+   const phase=(now+car.signal.phase)%20000,green=car.direction>0?phase<8000:phase>=10000&&phase<18000,untilCrossing=(chunkSize*.5-car.x)*car.direction;
    if(!green&&untilCrossing>=0&&untilCrossing<=8.5){car.x=chunkSize*.5-car.direction*8.5;stopped=true;}
   }
   if(!stopped)car.x+=car.direction*car.speed*dt;
@@ -316,7 +316,7 @@ function addTownTrafficSignal(group,cx,cz){
    const color=[0xff3029,0xffbd38,0x42d66b][i],lampMat=new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.04,roughness:.28});
    const lamp=addMesh(group,new THREE.SphereGeometry(.145,12,10),lampMat,x,y+4.62-i*.43,localZ+.225);lamp.userData.chunkOwnedGeometry=true;lamps.push(lamp);
   }
-  lights.push(lamps);
+  lights.push({side,lamps});
  }
  const signal={group,lights,phase};trafficSignals.push(signal);return signal;
 }
@@ -393,8 +393,8 @@ function makeChunk(cx,cz){
 if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,87)>.68){const ix=12+seeded(cx,cz,88)*38,iz=12+seeded(cx,cz,89)*38;addOpenInterior(group,cx,cz,ix,iz,Math.abs(cx+cz))}
  if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,90)>.48){const vx=8+Math.floor(seeded(cx,cz,91)*9)*8.5,side=seeded(cx,cz,93)>.5?1:-1,vz=chunkZRoad(cx*chunkSize+vx,cz)+side*3.35;addParkedVehicle(group,cx,cz,vx,vz,Math.abs(cx+cz))}
  if(biomeAt(cx*chunkSize+48,cz*chunkSize+48)==='PUEBLO'&&seeded(cx,cz,714)>.2){
-  addAmbientTraffic(group,cx,cz,0,townSignal);
-  if(!touchDevice&&seeded(cx,cz,715)>.38)addAmbientTraffic(group,cx,cz,1,townSignal);
+  const trafficCount=touchDevice?2:4;
+  for(let vehicleIndex=0;vehicleIndex<trafficCount;vehicleIndex++)addAmbientTraffic(group,cx,cz,vehicleIndex,townSignal);
  }
  chunkMap.set(key,group);if(window.__tikkApplyWorldState&&window.__tikkWorldState)window.__tikkApplyWorldState(window.__tikkWorldState);
 }
