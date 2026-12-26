@@ -5,6 +5,8 @@ import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System'
 
 const ID = 'tikk-coast-run';
 const LIMIT = 240;
+const GUIDE_RADIUS = 32;
+type Guide = 'new' | 'marked' | 'seen';
 const STOPS = [
   { id: 'waffle_hut', name: 'El comedor', task: 'Recoge las fotos en el comedor.' },
   { id: 'store_gellhorn', name: 'El almacén', task: 'Lleva el sobre al almacén del puerto.' },
@@ -18,6 +20,11 @@ class CoastRun implements GameSystem {
   private readonly material = new MeshBasicMaterial({ color: 0x7effdb, side: DoubleSide, transparent: true, opacity: .9 });
   private readonly gem = new Mesh(this.beacon, this.material);
   private readonly panel = document.createElement('aside');
+  private readonly label = document.createElement('div');
+  private readonly guideActions = document.createElement('div');
+  private readonly mapButton = document.createElement('button');
+  private readonly skipButton = document.createElement('button');
+  private guide: Guide = 'new';
   private target: V3 | null = null;
   private previousWaypoint: V3 | null = null;
   private stop = -1;
@@ -41,7 +48,21 @@ class CoastRun implements GameSystem {
     g.worldRoot.add(this.marker);
     this.panel.id = 'tikk-coast-run';
     this.panel.setAttribute('aria-label', 'Encargo de la Costa');
-    this.panel.style.cssText = 'position:absolute;right:12px;bottom:18px;z-index:4;max-width:min(42vw,295px);background:#091624eb;color:#f0fffc;border-left:3px solid #7effdb;padding:9px 13px;border-radius:5px;font:600 12px/1.45 system-ui;pointer-events:none;';
+    this.panel.append(this.label, this.guideActions);
+    this.guideActions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:9px';
+    this.guideActions.append(this.mapButton, this.skipButton);
+    for (const button of [this.mapButton, this.skipButton]) {
+      button.type = 'button';
+      button.style.cssText = 'min-height:44px;padding:7px 12px;border:1px solid #3c6d6f;border-radius:6px;background:#122f39;color:#e5fff7;font:700 12px system-ui;cursor:pointer;touch-action:manipulation;pointer-events:auto';
+    }
+    this.skipButton.textContent = 'Ahora no';
+    this.mapButton.addEventListener('click', () => this.useGuide());
+    this.skipButton.addEventListener('click', () => {
+      if (!this.canAct() || this.guide !== 'new') return;
+      this.guide = 'seen';
+      g.save.save();
+    });
+    this.draw('idle', this.message);
     this.panel.hidden = true;
     document.getElementById('ui')?.append(this.panel);
   }
@@ -50,8 +71,11 @@ class CoastRun implements GameSystem {
     if (!this.enabled) return;
     const g = this.game;
     const player = g.player;
-    this.panel.hidden = Boolean(g.ui?.isModal || g.missions?.active);
-    if (this.panel.hidden) {
+    const menu = document.getElementById('tikk-touch-actions');
+    const dispatch = document.getElementById('tikk-dispatch');
+    const paused = Boolean(g.ui?.isModal || g.missions?.active);
+    this.panel.hidden = paused || Boolean(menu && !menu.hidden) || Boolean(dispatch && !dispatch.hidden);
+    if (paused) {
       // Menus pause the clock. A campaign mission takes precedence over this side job.
       if (this.target && g.missions?.active) this.finish(false, 'Encargo interrumpido.');
       return;
@@ -60,14 +84,9 @@ class CoastRun implements GameSystem {
       if (this.target && !player.isAlive) this.finish(false, 'Encargo interrumpido.');
       return;
     }
-    if (g.input.wasPressed('KeyJ') && !g.state.interior && !g.state.blips.some((b) => b.id === 'tikk-driving-run')) {
-      if (this.target) {
-        g.navigation?.setWaypoint(this.target);
-      } else {
-        this.previousWaypoint = g.navigation?.waypoint ? { ...g.navigation.waypoint } : null;
-        this.time = 0;
-        this.goTo(0);
-      }
+    if (g.input.wasPressed('KeyJ') && this.canAct()) {
+      if (this.target) g.navigation?.setWaypoint(this.target);
+      else this.startRun();
     }
     const target = this.target;
     if (target) {
@@ -85,18 +104,90 @@ class CoastRun implements GameSystem {
     const text = this.target
       ? `${this.stop + 1}/${STOPS.length} · ${STOPS[this.stop].task} · ${format(LIMIT - this.time)} · J: mostrar ruta`
       : this.message + (this.record === null ? '' : ' · Récord ' + format(this.record));
-    if (this.panel.textContent !== text) this.panel.textContent = text;
+    if (!this.target && this.canAct() && this.guide === 'new') {
+      if (g.input.pointerLocked) this.draw('idle', 'Primer encargo: recoge las fotos en el Comedor El Faro. J para iniciar.');
+      else this.draw('new', '¿Por dónde empezar? Marca el Comedor El Faro. Todavía no corre el tiempo.');
+    } else if (!this.target && this.canAct() && this.nearFirstStop()) {
+      this.draw(g.input.pointerLocked ? 'idle' : 'near', 'Encargo de la Costa · Recoge las fotos en el comedor. J para iniciar.');
+    } else if (!this.target && this.guide === 'marked') {
+      this.draw('idle', 'Ve al Comedor El Faro. El tiempo empieza cuando aceptas el encargo.');
+    } else {
+      this.draw('idle', text);
+    }
+  }
+
+  /** The title can leave the pointer free for the first optional objective. */
+  get hasNewPlayerGuide(): boolean {
+    return this.enabled && this.guide === 'new';
+  }
+
+  private canAct(): boolean {
+    const g = this.game;
+    return this.enabled && g.player.isAlive && !g.state.interior && !g.input.isBlocked
+      && !g.ui?.isModal && !g.ui?.dialogue.active && !g.missions?.active
+      && !g.state.blips.some((b) => b.id === 'tikk-driving-run');
+  }
+
+  private spot(index: number): V3 {
+    const g = this.game;
+    const { door, doorHeading } = g.world.landmarks.byId(STOPS[index].id)!;
+    // Move off the door collider so reaching the point doesn't enter an interior.
+    const x = door.x + Math.sin(doorHeading) * 2.2;
+    const z = door.z + Math.cos(doorHeading) * 2.2;
+    return { x, y: g.physics.groundHeightAt(x, z) ?? door.y, z };
+  }
+
+  private nearFirstStop(): boolean {
+    const door = this.game.world.landmarks.byId(STOPS[0].id)!.door;
+    const p = this.game.player.position;
+    return Math.hypot(p.x - door.x, p.z - door.z) < GUIDE_RADIUS;
+  }
+
+  private useGuide(): void {
+    if (!this.canAct() || this.target) return;
+    if (this.guide === 'new') {
+      this.game.navigation?.setWaypoint(this.spot(0));
+      this.guide = 'marked';
+      this.game.save.save();
+    } else if (this.nearFirstStop()) {
+      this.startRun();
+    }
+  }
+
+  private startRun(): void {
+    const g = this.game;
+    const waypoint = g.navigation?.waypoint;
+    const first = this.spot(0);
+    const wasGuideMark = this.guide === 'marked' && waypoint && Math.hypot(waypoint.x - first.x, waypoint.z - first.z) < .01;
+    this.previousWaypoint = waypoint && !wasGuideMark ? { ...waypoint } : null;
+    if (this.guide !== 'seen') {
+      this.guide = 'seen';
+      g.save.save();
+    }
+    this.time = 0;
+    this.goTo(0);
+  }
+
+  private draw(mode: 'new' | 'near' | 'idle', text: string): void {
+    if (this.label.textContent !== text) this.label.textContent = text;
+    const show = mode !== 'idle';
+    if (this.panel.dataset.mode === mode) return;
+    this.panel.dataset.mode = mode;
+    this.guideActions.hidden = !show;
+    this.guideActions.style.display = show ? 'flex' : 'none';
+    this.skipButton.hidden = mode !== 'new';
+    this.mapButton.textContent = mode === 'new' ? 'Marcar el comedor' : 'Iniciar encargo';
+    this.panel.style.cssText = 'position:absolute;background:#091624eb;color:#f0fffc;border-left:3px solid #7effdb;padding:9px 13px;border-radius:5px;font:600 12px/1.45 system-ui;box-sizing:border-box;'
+      + (show
+        ? 'inset:clamp(70px,18vh,132px) auto auto 50% !important;transform:translateX(-50%);z-index:23;width:min(calc(100vw - 24px),clamp(266px,calc(30vh + 106px),322px));max-width:none !important;pointer-events:none;'
+        : 'right:12px;bottom:18px;z-index:4;max-width:min(42vw,295px);pointer-events:none;');
   }
 
   private goTo(index: number): void {
     const g = this.game;
     const stop = STOPS[index];
-    const { door, doorHeading } = g.world.landmarks.byId(stop.id)!;
-    // Move away from the door so finishing the checkpoint never opens an interior.
-    const x = door.x + Math.sin(doorHeading) * 2.2;
-    const z = door.z + Math.cos(doorHeading) * 2.2;
-    const y = g.physics.groundHeightAt(x, z) ?? door.y;
-    this.target = { x, y, z };
+    this.target = this.spot(index);
+    const { x, y, z } = this.target;
     this.stop = index;
     this.marker.position.set(x, y + .06, z);
     this.marker.visible = true;
@@ -124,9 +215,13 @@ class CoastRun implements GameSystem {
     g.ui?.notify(passed ? result + '  +$150' : result, passed ? 'money' : 'warning');
   }
 
-  serialize(): unknown { return this.record; }
+  serialize(): unknown { return { record: this.record, guide: this.guide }; }
   deserialize(data: unknown): void {
-    this.record = typeof data === 'number' && Number.isFinite(data) && data >= 0 && data <= LIMIT ? data : null;
+    const saved = typeof data === 'object' && data ? data as { record?: unknown; guide?: unknown } : null;
+    const value = saved ? saved.record : data;
+    this.record = typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= LIMIT ? value : null;
+    const guide = saved?.guide;
+    this.guide = guide === 'new' || guide === 'marked' || guide === 'seen' ? guide : this.record === null ? 'new' : 'seen';
   }
 
   dispose(): void {

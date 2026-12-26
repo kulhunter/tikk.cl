@@ -168,6 +168,13 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/ui/index.ts',
+    replacements: [
+      ["    game.events.emit(event, {});\n    this.lockPointer();",
+       "    game.events.emit(event, {});\n    const coast = game.systems.get<import('../../core/System').GameSystem & { hasNewPlayerGuide?: boolean }>('tikk-coast');\n    if (!coast?.hasNewPlayerGuide) this.lockPointer();"],
+    ],
+  },
+  {
     path: 'src/ui/styles.css',
     replacements: [
       ["#ui > * {\n  pointer-events: auto;\n}",

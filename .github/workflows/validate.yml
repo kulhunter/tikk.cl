@@ -24,7 +24,7 @@ jobs:
           npm ci
           npm run typecheck
           npm test
-          npm run build
+          npm run build -- --base=./ --outDir=../leonida --emptyOutDir
           npx playwright install --with-deps chromium
           npm run smoke -- --seconds=2 --width=640 --height=400 --name=tikk-leonida --realistic=1 --ci-render=1
         working-directory: aventura-demo/leonida-engine
@@ -35,6 +35,19 @@ jobs:
           name: tikk-leonida-smoke-${{ github.run_id }}
           path: aventura-demo/leonida-engine/docs/screenshots/tikk-leonida.png
           if-no-files-found: ignore
+      - name: Smoke test the first minute from the Pages route
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          port=48751
+          python3 -m http.server "$port" --bind 127.0.0.1 >"$RUNNER_TEMP/tikk-first-minute-http.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          site="http://127.0.0.1:$port"
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 \
+            --max-time 3 "$site/aventura-demo/leonida/" >/dev/null
+          TIKK_TEST_URL="$site/" node aventura-demo/smoke-first-minute.mjs
+          TIKK_TEST_URL="$site/" node aventura-demo/smoke-coast-guide.mjs
       - name: Check JavaScript syntax
         run: |
           node --check app.js
