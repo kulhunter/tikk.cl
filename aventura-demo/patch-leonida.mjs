@@ -106,6 +106,10 @@ const coastSystem = join(root, 'src/systems/tikk-coast');
 mkdirSync(coastSystem, { recursive: true });
 copyFileSync(join(here, 'tikk-coast.ts'), join(coastSystem, 'index.ts'));
 
+const portSystem = join(root, 'src/systems/tikk-port');
+mkdirSync(portSystem, { recursive: true });
+copyFileSync(join(here, 'tikk-port.ts'), join(portSystem, 'index.ts'));
+
 const modelSource = join(here, 'assets/characters/models');
 const modelTarget = join(root, 'public/tikk-assets');
 mkdirSync(modelTarget, { recursive: true });

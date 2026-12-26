@@ -1,0 +1,273 @@
+import {
+  BoxGeometry, CanvasTexture, Color, Group, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, PlaneGeometry, SRGBColorSpace,
+} from 'three';
+import type { V3 } from '../../core/entities';
+import type { Game } from '../../core/Game';
+import { Config } from '../../core/Config';
+import type { Blip } from '../../core/GameState';
+import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
+
+const PLACES = [
+  { id: 'waffle_hut', name: 'Comedor El Faro', line: 'CAFÉ · PAN CALIENTE', color: '#28716b', light: '#ffc988', finish: 'tile' },
+  { id: 'store_gellhorn', name: 'Almacén La Dársena', line: 'ABARROTES · HIELO', color: '#954d32', light: '#ffcf94', finish: 'brick' },
+  { id: 'gas_station', name: 'Estación Marea', line: 'SERVICIO · COSTA NORTE', color: '#344a6b', light: '#aeefff', finish: 'metal' },
+] as const;
+type Place = (typeof PLACES)[number];
+type Spot = {
+  data: Place; center: V3; door: V3; pin: Blip; root: Group; lamp: MeshStandardMaterial;
+  sign: MeshStandardMaterial; glass: MeshStandardMaterial; glow: MeshBasicMaterial;
+};
+
+class Port implements GameSystem {
+  private readonly root = new Group();
+  private readonly cube = new BoxGeometry(1, 1, 1);
+  private readonly quad = new PlaneGeometry(1, 1);
+  private readonly materials: (MeshStandardMaterial | MeshBasicMaterial)[] = [];
+  private readonly textures: CanvasTexture[] = [];
+  private readonly spots: Spot[] = [];
+  private readonly seen = new Set<string>();
+  private lastNight = -1;
+  private label: HTMLDivElement | null = null;
+  private visitText = '';
+  private visitLeft = 0;
+
+  constructor(private readonly game: Game) {}
+
+  init(): void {
+    const g = this.game;
+    if (g.params.get('port') === 'classic' || !g.systems.has('world') || !g.systems.has('player')) return;
+    this.root.name = 'tikk-port-fronts';
+    const shade = this.makeMat('#252d32', .67, .3);
+    const glowMap = this.makeTexture(96, 96, (c) => {
+      const gradient = c.createRadialGradient(48, 48, 0, 48, 48, 48);
+      gradient.addColorStop(0, 'rgba(255,255,255,.8)');
+      gradient.addColorStop(.42, 'rgba(255,255,255,.27)');
+      gradient.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = gradient;
+      c.fillRect(0, 0, 96, 96);
+    });
+    for (const place of PLACES) {
+      const l = g.world.landmarks.byId(place.id);
+      if (!l) continue;
+      const width = Math.abs(Math.sin(l.doorHeading)) > .5 ? l.footprint.d : l.footprint.w;
+      const depth = Math.abs(Math.sin(l.doorHeading)) > .5 ? l.footprint.w : l.footprint.d;
+      const nx = Math.sin(l.doorHeading), nz = Math.cos(l.doorHeading);
+      const x = l.position.x + nx * depth / 2;
+      const z = l.position.z + nz * depth / 2;
+      const ground = Config.world.lotSurfaceY;
+      const doorX = (l.door.x - x) * nz - (l.door.z - z) * nx;
+      const facade = new Group();
+      facade.name = `tikk-port-facade:${place.id}`;
+      facade.position.set(x, ground, z);
+      facade.rotation.y = l.doorHeading;
+      this.root.add(facade);
+
+      const frame = this.makeMat(place.color, .56, .2);
+      const metal = this.makeMat('#959196', .38, .63);
+      const lamp = this.makeMat('#d9ba93', .39, .12);
+      lamp.emissive.set(place.light);
+      const glass = this.makeMat('#536672', .23, .33);
+      glass.emissive.set(place.light);
+      const frontTexture = this.coating(place);
+      const front = this.makeMat('#ffffff', place.finish === 'metal' ? .58 : .91, place.finish === 'metal' ? .31 : 0);
+      front.map = frontTexture;
+      const signTex = this.signage(place);
+      const sign = this.makeMat('#ffffff', .67, .08);
+      sign.map = signTex;
+      sign.emissiveMap = signTex;
+      sign.emissive.set('#ffffff');
+
+      // Leave the real entrance unobstructed. These shells sit against the existing collision.
+      const left = -width / 2 + .13, right = width / 2 - .13;
+      for (const [lo, hi] of [[left, doorX - 1.37], [doorX + 1.37, right]]) {
+        if (hi - lo < .18) continue;
+        const face = new Mesh(this.quad, front);
+        face.position.set((lo + hi) / 2, l.footprint.h / 2, .112);
+        face.scale.set(hi - lo, l.footprint.h - .12, 1);
+        facade.add(face);
+        this.box(facade, shade, (lo + hi) / 2, .27, .132, hi - lo, .44, .10);
+        for (let cx = lo + 1.68; cx < hi - 1.28; cx += 3.22) {
+          const y = 1.28;
+          this.box(facade, frame, cx, y, .159, 2.67, 1.63, .10);
+          this.box(facade, shade, cx, y, .216, 2.48, 1.47, .10);
+          this.box(facade, glass, cx, y, .273, 2.34, 1.32, .045);
+          this.box(facade, metal, cx, y, .300, .027, 1.32, .026);
+          this.box(facade, metal, cx, y - .16, .300, 2.34, .024, .026);
+          this.box(facade, shade, cx, y - .79, .272, 2.75, .088, .32);
+        }
+      }
+      const signWidth = Math.min(14, width * .8) + .24;
+      const signH = signWidth / 4;
+      const signY = l.footprint.h - 1.6;
+      this.box(facade, shade, 0, signY, .26, signWidth + .17, signH + .15, .19);
+      const signFace = new Mesh(this.quad, sign);
+      signFace.position.set(0, signY, .362);
+      signFace.scale.set(signWidth, signH, 1);
+      facade.add(signFace);
+
+      const awningWidth = place.finish === 'tile' ? 5.3 : 3.9;
+      const awningX = Math.max(left + awningWidth / 2, Math.min(right - awningWidth / 2, doorX));
+      this.box(facade, shade, awningX, 2.78, .77, awningWidth + .12, .13, 1.47);
+      this.box(facade, frame, awningX, 2.83, 1.46, awningWidth, .27, .12);
+      for (const px of [-1.1, 1.1]) {
+        this.box(facade, shade, awningX + px, 2.65, .94, .46, .12, .31);
+        this.box(facade, lamp, awningX + px, 2.576, .94, .35, .035, .21);
+      }
+      const glow = new MeshBasicMaterial({
+        color: new Color(place.light), map: glowMap, transparent: true, opacity: 0,
+        depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1,
+      });
+      this.materials.push(glow);
+      const pool = new Mesh(this.quad, glow);
+      pool.position.set(doorX, 1.62, .46);
+      pool.scale.set(3.9, 2.55, 1);
+      facade.add(pool);
+
+      this.spots.push({
+        data: place, center: { x, y: ground, z }, door: l.door, root: facade, lamp, sign, glass, glow,
+        pin: { id: 'tikk-port:' + l.id, kind: 'contact', position: { x: l.door.x + nx * 5, y: l.door.y, z: l.door.z + nz * 5 } },
+      });
+    }
+    g.worldRoot.add(this.root);
+    this.refreshMap();
+    if (g.ui) {
+      const label = document.createElement('div');
+      label.id = 'tikk-port-discoveries';
+      label.hidden = true;
+      label.setAttribute('role', 'status');
+      label.style.cssText = 'position:absolute;left:50%;top:12%;transform:translateX(-50%);padding:10px 18px;color:#fff6e5;background:#122a34ed;border-top:2px solid #ffe1a5;border-radius:3px;text-align:center;font:600 13px/1.4 system-ui;max-width:min(80vw,380px);pointer-events:none';
+      document.getElementById('ui')?.append(label);
+      this.label = label;
+    }
+  }
+
+  update(): void {
+    if (!this.spots.length) return;
+    const g = this.game;
+    const p = g.player.position;
+    const night = g.world.night01;
+    const updateLight = Math.abs(this.lastNight - night) > .025;
+    if (updateLight) this.lastNight = night;
+    const playing = !g.ui?.isModal && !g.input.isBlocked && !g.state.interior && g.player.isAlive;
+    this.visitLeft = Math.max(0, this.visitLeft - g.time.realDt);
+    for (const spot of this.spots) {
+      // Skip exterior details out of sight instead of adding work for every city block.
+      spot.root.visible = Math.hypot(p.x - spot.center.x, p.z - spot.center.z) < 260;
+      if (updateLight) {
+        spot.lamp.emissiveIntensity = .08 + 2.45 * night;
+        spot.sign.emissiveIntensity = .02 + .50 * night;
+        spot.glass.emissiveIntensity = .02 + .29 * night;
+        spot.glow.opacity = .38 * night;
+      }
+      if (!playing || g.player.isMounted || this.seen.has(spot.data.id)) continue;
+      if (Math.hypot(p.x - spot.door.x, p.z - spot.door.z) > 7 || Math.abs(p.y - spot.door.y) > 2.5) continue;
+      this.seen.add(spot.data.id);
+      this.refreshMap();
+      this.visitText = `${spot.data.name} · ${this.seen.size}/${this.spots.length} lugares del puerto`;
+      if (this.seen.size === this.spots.length) this.visitText += ' · Recorrido completo';
+      this.visitLeft = 4.8;
+      g.save.save();
+    }
+    if (this.label) {
+      this.label.hidden = !playing || this.visitLeft <= 0;
+      if (this.label.textContent !== this.visitText) this.label.textContent = this.visitText;
+    }
+  }
+
+  serialize(): unknown { return [...this.seen]; }
+
+  deserialize(data: unknown): void {
+    this.seen.clear();
+    if (Array.isArray(data)) {
+      for (const id of data) if (typeof id === 'string' && PLACES.some((s) => s.id === id)) this.seen.add(id);
+    }
+    this.refreshMap();
+  }
+
+  dispose(): void {
+    for (const s of this.spots) this.game.navigation?.removeBlip(s.pin.id);
+    this.root.removeFromParent();
+    this.label?.remove();
+    for (const m of this.materials) m.dispose();
+    for (const t of this.textures) t.dispose();
+    this.cube.dispose();
+    this.quad.dispose();
+  }
+
+  private refreshMap(): void {
+    for (const s of this.spots) {
+      this.game.navigation?.addBlip({
+        ...s.pin,
+        label: s.data.name + (this.seen.has(s.data.id) ? ' ✓' : ' · Por descubrir'),
+      });
+    }
+  }
+
+  private makeMat(color: string, roughness: number, metalness: number): MeshStandardMaterial {
+    const mat = new MeshStandardMaterial({ color, roughness, metalness });
+    this.materials.push(mat);
+    return mat;
+  }
+
+  private makeTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    draw(canvas.getContext('2d')!);
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    this.textures.push(texture);
+    return texture;
+  }
+
+  private box(group: Group, mat: MeshStandardMaterial, x: number, y: number, z: number, w: number, h: number, d: number): void {
+    const mesh = new Mesh(this.cube, mat);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(w, h, d);
+    group.add(mesh);
+  }
+
+  private coating(place: Place): CanvasTexture {
+    return this.makeTexture(512, 128, (c) => {
+      const palette = place.finish === 'brick' ? ['#946953', '#b08064', '#825947']
+        : place.finish === 'tile' ? ['#bfba9e', '#afab93', '#ddd0ad']
+        : ['#a7aab2', '#bdc0c6', '#989ca5'];
+      c.fillStyle = place.finish === 'brick' ? '#706258' : '#817d73';
+      c.fillRect(0, 0, 512, 128);
+      const cells = place.finish === 'metal' ? 36 : 20;
+      const rows = place.finish === 'metal' ? 1 : 12;
+      const w = 512 / cells, h = 128 / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let k = -1; k < cells; k++) {
+          const x = k * w + (place.finish === 'brick' && r % 2 ? w / 2 : 0);
+          c.fillStyle = palette[Math.abs((k * 23 + r * 17) % palette.length)];
+          c.fillRect(x + 1, r * h + 1, w - 1.5, h - 1.5);
+          c.fillStyle = 'rgba(255,255,255,.19)';
+          c.fillRect(x + 1.5, r * h + 1.5, place.finish === 'metal' ? 2 : w - 3, place.finish === 'metal' ? h - 2 : 1);
+        }
+      }
+      const weather = c.createLinearGradient(0, 0, 0, 128);
+      weather.addColorStop(0, 'rgba(66,67,59,.29)');
+      weather.addColorStop(.3, 'rgba(48,59,52,0)');
+      weather.addColorStop(.76, 'rgba(48,59,52,.04)');
+      weather.addColorStop(1, 'rgba(35,29,24,.55)');
+      c.fillStyle = weather;
+      c.fillRect(0, 0, 512, 128);
+    });
+  }
+
+  private signage(place: Place): CanvasTexture {
+    return this.makeTexture(768, 192, (c) => {
+      c.fillStyle = '#15252d'; c.fillRect(0, 0, 768, 192);
+      c.fillStyle = place.color; c.fillRect(17, 17, 734, 158);
+      c.strokeStyle = '#edddbd'; c.lineWidth = 3; c.strokeRect(29, 29, 710, 134);
+      c.fillStyle = '#fff4d6'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = 'bold 64px Georgia, serif';
+      c.fillText(place.name, 384, 82, 652);
+      c.font = 'bold 21px system-ui, sans-serif';
+      c.fillText(place.line, 384, 133, 648);
+    });
+  }
+}
+
+export default { id: 'tikk-port', priority: PRIORITY.ui + 2, create: (game) => new Port(game) } satisfies SystemModule;

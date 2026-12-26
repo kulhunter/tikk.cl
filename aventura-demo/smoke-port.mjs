@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { chromium } from './leonida-engine/node_modules/playwright/index.mjs';
+
+// Serve the built repo root with python -m http.server. Override the origin or
+// Chromium binary when running in a container.
+const url = process.env.TIKK_TEST_URL || 'http://127.0.0.1:8000';
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.TIKK_CHROMIUM,
+  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-dev-shm-usage'],
+});
+const ids = ['waffle_hut', 'store_gellhorn', 'gas_station'];
+try {
+  const page = await browser.newPage({ viewport: { width: 800, height: 540 } });
+  // Keep simulation at full speed on headless CI without rasterizing the whole city on CPU.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, '__game', {
+      configurable: true,
+      set(g) {
+        Object.defineProperty(window, '__game', { value: g, configurable: true });
+        g.renderer.actualRender = g.renderer.render;
+        g.renderer.render = () => {};
+      },
+    });
+  });
+  const fatal = [];
+  page.on('pageerror', (error) => fatal.push(error.message));
+  page.on('console', (event) => {
+    if (/\[system:tikk-port\]/.test(event.text()) && event.type() === 'error') fatal.push(event.text());
+  });
+  const frameView = page.frameLocator('#world');
+  const frame = () => page.frames().find((f) => f.url().includes('/aventura-demo/leonida/'));
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await frameView.getByRole('button', { name: 'Jugar como Dan' }).click({ timeout: 60000 });
+  const gFrame = frame();
+  await gFrame.waitForFunction(() => window.__GAME_READY__ === true);
+  const state = await gFrame.evaluate((ids) => {
+    const g = window.__game;
+    const root = g.worldRoot.getObjectByName('tikk-port-fronts');
+    const nav = g.world.roadGraph;
+    const nodes = ids.map(id => nav.nearestNode(g.world.landmarks.byId(id).door).id);
+    return {
+      fronts: root?.children.length,
+      roads: nodes.slice(1).every((to, i) => nav.astar(nodes[i], to)?.length > 0),
+      labels: g.state.blips.filter((b) => ids.some((id) => b.id === 'tikk-port:' + id)).map((b) => b.label),
+    };
+  }, ids);
+  assert.equal(state.fronts, 3);
+  assert.ok(state.roads, 'all three places are linked by the road graph');
+  assert.ok(state.labels.every((l) => l.includes('Por descubrir')));
+  assert.equal(state.labels.length, 3, 'each location has exactly one map pin');
+  for (const [index, id] of ids.entries()) {
+    await gFrame.evaluate((id) => {
+      const g = window.__game;
+      const point = g.world.landmarks.byId(id).door;
+      const x = point.x + Math.sin(g.world.landmarks.byId(id).doorHeading) * 2;
+      const z = point.z + Math.cos(g.world.landmarks.byId(id).doorHeading) * 2;
+      g.player.teleport({ x, y: point.y, z });
+      g.time.setHour(id === 'waffle_hut' ? 13 : 22);
+    }, id);
+    await gFrame.waitForFunction((n) => (
+      document.querySelector('#tikk-port-discoveries')?.textContent.includes(n + '/3')
+    ), index + 1, { timeout: 10000 });
+  }
+  assert.match(await frameView.locator('#tikk-port-discoveries').textContent(), /Recorrido completo/);
+
+  const saved = await gFrame.evaluate(() => JSON.parse(localStorage.getItem('leonida.save.main')));
+  assert.deepEqual(saved.systems['tikk-port'], ids);
+  const repainted = await gFrame.evaluate(() => {
+    const root = window.__game.worldRoot.getObjectByName('tikk-port-fronts');
+    return Math.max(...root.children.flatMap((front) => front.children
+      .map((item) => item.material?.emissiveIntensity ?? 0)));
+  });
+  assert.ok(repainted > 2, 'facade lamps brighten after dark');
+
+  if (process.env.TIKK_PORT_SCREENSHOT) {
+    await gFrame.evaluate(() => {
+      const g = window.__game;
+      const place = g.world.landmarks.byId('waffle_hut');
+      const point = place.door;
+      g.player.teleport(point);
+      g.time.setHour(20.3);
+      g.viewCamera.position.set(place.position.x + 6, 2.2, point.z + 22);
+      g.viewCamera.lookAt(place.position.x, 2.0, point.z);
+      g.viewCamera.fov = 47;
+      g.viewCamera.updateProjectionMatrix();
+      g.renderer.shadowMap.enabled = false;
+      document.getElementById('ui').style.visibility = 'hidden';
+      document.getElementById('tikk-autonomous-world')?.remove();
+      // Decouple the render camera for the screenshot from the game camera simulation.
+      const cam = g.viewCamera.clone();
+      g.renderer.render = () => g.renderer.actualRender(g.scene, cam);
+    });
+    await page.screenshot({ path: process.env.TIKK_PORT_SCREENSHOT, timeout: 20000 });
+  }
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await frameView.getByRole('button', { name: 'Continuar' }).click({ timeout: 60000 });
+  await frame().waitForFunction((ids) => {
+    const g = window.__game;
+    return g?.state.blips.filter((b) => ids.some((id) => b.id === 'tikk-port:' + id) && b.label.endsWith('✓')).length === 3;
+  }, ids, { timeout: 10000 });
+
+  await page.goto(url + '/aventura-demo/leonida/?port=classic', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__GAME_READY__ === true);
+  assert.equal(await page.evaluate(() => Boolean(window.__game.worldRoot.getObjectByName('tikk-port-fronts'))), false);
+  assert.deepEqual(fatal, []);
+  console.log('Port smoke: three facades and map pins, roads, discoveries, night lighting, save reload and classic-mode toggle passed.');
+} finally {
+  await browser.close();
+}
