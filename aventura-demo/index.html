@@ -589,7 +589,7 @@ function createHuman(group,x,z,cx,cz,index,resident=null){
  const nameplate=new THREE.Mesh(new THREE.BoxGeometry(.09,.045,.015),mat(0xd5c18c,.4,{metalness:.3}));nameplate.position.set(-.13,1.25,.275);rig.add(nameplate);
  const names=['MATEO','VALENTINA','RODRIGO','CAMILA','TOMÁS','SOFÍA','MARTÍN','ISIDORA','BENJAMÍN','ANTONIA'];
  const jobs=['AGRICULTOR','MECÁNICA','VECINO','GUARDABOSQUES','COMERCIANTE'];
- const npc={root,rig,head,armPivots,legPivots,x,z,cx,cz,phase:seeded(seed,7,8)*6.28,name:resident?.name||names[Math.floor(seeded(seed,8,9)*names.length)],job:resident?.job||jobs[Math.floor(seeded(seed,9,10)*jobs.length)],state:'idle',timer:seeded(seed,10,11)*4,goalX:x,goalZ:z,alert:0,conversation:0,walk:0,homeX:resident?.homeX??x,homeZ:resident?.homeZ??z,trust:0,fear:0,socialCooldown:seeded(seed,15,16)*8,lookTimer:2+seeded(seed,17,18)*4,lookX:x,lookZ:z,workX:resident?.workX??x+(seeded(seed,19,20)-.5)*9,workZ:resident?.workZ??z+(seeded(seed,20,21)-.5)*9,dayMood:seeded(seed,22,23),persistent:!!resident,serverId:resident?.id||null,memories:resident?.memories||[],skills:resident?.skills||{},serverTargetX:x,serverTargetZ:z,serverActivity:resident?.activity||'Paseando'};
+ const npc={root,rig,head,armPivots,legPivots,x,z,cx,cz,phase:seeded(seed,7,8)*6.28,name:resident?.name||names[Math.floor(seeded(seed,8,9)*names.length)],job:resident?.job||jobs[Math.floor(seeded(seed,9,10)*jobs.length)],state:'idle',timer:seeded(seed,10,11)*4,goalX:x,goalZ:z,alert:0,conversation:0,walk:0,homeX:resident?.homeX??x,homeZ:resident?.homeZ??z,trust:0,fear:0,socialCooldown:seeded(seed,15,16)*8,lookTimer:2+seeded(seed,17,18)*4,lookX:x,lookZ:z,workX:resident?.workX??x+(seeded(seed,19,20)-.5)*9,workZ:resident?.workZ??z+(seeded(seed,20,21)-.5)*9,dayMood:seeded(seed,22,23),persistent:!!resident,serverId:resident?.id||null,memories:resident?.memories||[],skills:resident?.skills||{},serverTargetX:x,serverTargetZ:z,serverActivity:resident?.activity||'Paseando',serverSnapshotX:null,serverSnapshotZ:null,serverSnapshotActivity:null,serverGoalPending:false};
  root.userData.npc=npc;npcs.push(npc);
  loadAnimatedPerson(Math.abs(seed)%ANIMATED_PEOPLE.length).then(({model,animations})=>{if(!root.parent)return;const bounds=new THREE.Box3().setFromObject(model),h=Math.max(.01,bounds.max.y-bounds.min.y),scale=1.78/h;model.scale.setScalar(scale);model.position.y=-bounds.min.y*scale;model.traverse(o=>{if(o.isMesh){o.castShadow=!touchDevice;o.receiveShadow=!touchDevice}});const mixer=new THREE.AnimationMixer(model),actions={};for(const clip of animations){const k=clip.name.toLowerCase().replace(/[^a-z]/g,'');if(k.includes('walk'))actions.walk=mixer.clipAction(clip);else if(k.includes('wave'))actions.wave=mixer.clipAction(clip);else if(k.includes('idle'))actions.idle=mixer.clipAction(clip);else if(k.includes('look'))actions.look=mixer.clipAction(clip)}if(!actions.idle&&animations[0])actions.idle=mixer.clipAction(animations[0]);rig.children.forEach(o=>{o.visible=false});rig.add(model);npc.animatedModel=model;npc.animationMixer=mixer;npc.animationActions=actions;npc.activeAnimation='';if(actions.idle){actions.idle.play();npc.activeAnimation='idle'}}).catch(e=>console.warn('NPC animado no disponible; se mantiene el rig procedural:',e));
  return npc;
@@ -600,7 +600,8 @@ function applyPersistentWorld(state){
   const cx=Math.floor(resident.x/chunkSize),cz=Math.floor(resident.z/chunkSize),group=chunkMap.get(cx+','+cz);if(!group)return;
   let npc=persistentNPCs.get(resident.id);
   if(!npc||!npc.root.parent){npc=createHuman(group,resident.x,resident.z,cx,cz,9000+index,resident);persistentNPCs.set(resident.id,npc)}
-  npc.name=resident.name;npc.job=resident.job;npc.memories=resident.memories||[];npc.skills=resident.skills||{};npc.needs=resident.needs||{};npc.personality=resident.personality||'prudente';npc.longTermGoals=resident.longTermGoals||[];npc.cognition=resident.cognition||{};npc.lastDecision=resident.lastDecision||null;npc.relationships=resident.relationships||{};npc.relationshipDetails=resident.relationshipDetails||{};npc.lifeHistory=resident.lifeHistory||{};npc.inventory=resident.inventory||{};npc.homeX=resident.homeX??npc.homeX;npc.homeZ=resident.homeZ??npc.homeZ;npc.workX=resident.workX??npc.workX;npc.workZ=resident.workZ??npc.workZ;npc.serverTargetX=resident.x;npc.serverTargetZ=resident.z;npc.serverActivity=resident.activity||'Paseando';
+  npc.name=resident.name;npc.job=resident.job;npc.memories=resident.memories||[];npc.skills=resident.skills||{};npc.needs=resident.needs||{};npc.personality=resident.personality||'prudente';npc.longTermGoals=resident.longTermGoals||[];npc.cognition=resident.cognition||{};npc.lastDecision=resident.lastDecision||null;npc.relationships=resident.relationships||{};npc.relationshipDetails=resident.relationshipDetails||{};npc.lifeHistory=resident.lifeHistory||{};npc.inventory=resident.inventory||{};npc.homeX=resident.homeX??npc.homeX;npc.homeZ=resident.homeZ??npc.homeZ;npc.workX=resident.workX??npc.workX;npc.workZ=resident.workZ??npc.workZ;const activity=resident.activity||'Paseando',snapshotChanged=npc.serverSnapshotX===null||Math.hypot(resident.x-npc.serverSnapshotX,resident.z-npc.serverSnapshotZ)>1.2||activity!==npc.serverSnapshotActivity;
+  if(snapshotChanged){npc.serverTargetX=resident.x;npc.serverTargetZ=resident.z;npc.serverActivity=activity;npc.serverSnapshotX=resident.x;npc.serverSnapshotZ=resident.z;npc.serverSnapshotActivity=activity;npc.serverGoalPending=true;}
  });
 }
 window.addEventListener('tikk-world-state',event=>applyPersistentWorld(event.detail));
@@ -689,7 +690,11 @@ for(const n of npcs){
  if(!n.root.parent)continue;
  const dist=Math.hypot(player.x-n.x,player.z-n.z);
  n.timer-=dt;n.socialCooldown-=dt;n.lookTimer-=dt;
- if(n.persistent&&n.state!=='talk'&&n.alert<=0){n.goalX=n.serverTargetX;n.goalZ=n.serverTargetZ;n.state=n.serverActivity==='Durmiendo'?'rest':n.serverActivity==='Trabajando'?'work':n.serverActivity==='Socializando'?'social':n.serverActivity==='Comiendo'?'idle':'walk';n.timer=1;}
+ if(n.persistent&&n.serverGoalPending&&n.state!=='talk'&&n.alert<=0){
+  n.goalX=n.serverTargetX;n.goalZ=n.serverTargetZ;
+  n.state=n.serverActivity==='Durmiendo'||n.serverActivity==='Descansando'?'rest':n.serverActivity==='Trabajando'?'work':n.serverActivity==='Socializando'?'social':n.serverActivity==='Comiendo'||n.serverActivity==='Bebiendo'?'idle':'walk';
+  n.timer=4;n.serverGoalPending=false;
+ }
  if(n.alert>0)n.alert=Math.max(0,n.alert-dt);
  if(n.fear>0)n.fear=Math.max(0,n.fear-dt);
  // Ambient attention: residents notice the player, wildlife and nearby neighbours.
@@ -705,10 +710,23 @@ for(const n of npcs){
    }else if(n.state==='rest'&&n.timer<=0){
      n.state='idle';n.timer=2+Math.random()*4;
    }else if(n.timer<=0&&n.state==='idle'){
-     // Work/rest cycles differ by occupation and drift gently around each resident's home.
-     const night=daylight<.24;
-     n.state=night?'rest':(n.job==='AGRICULTOR'||n.job==='MECÁNICA'||n.job==='COMERCIANTE'?'work':'walk');
-     n.goalX=night?n.homeX:n.workX;n.goalZ=night?n.homeZ:n.workZ;n.timer=7+Math.random()*12;
+     // Local life continues between server snapshots; needs and personality shape each resident's next routine.
+     const needs=n.needs||{},fatigue=needs.rest??(100-(n.energy??70)),food=needs.food??n.hunger??0,thirst=needs.thirst??0,belonging=needs.belonging??0,night=daylight<.24;
+     if(night||fatigue>72){n.state='rest';n.goalX=n.homeX;n.goalZ=n.homeZ;n.timer=10+Math.random()*12}
+     else if((food>72||thirst>72)&&n.persistent){
+       const target=food>thirst?'food':'water',kind=target==='food'?['market','farm','bakery','restaurant']:['well','water'];
+       const place=(persistentWorldState?.locations||[]).filter(item=>kind.includes(String(item.kind||'').toLowerCase())||kind.includes(String(item.name||'').toLowerCase())).sort((a,b)=>Math.hypot(a.x-n.x,a.z-n.z)-Math.hypot(b.x-n.x,b.z-n.z))[0];
+       n.state='walk';n.goalX=place?.x??n.homeX;n.goalZ=place?.z??n.homeZ;n.timer=9+Math.random()*8;
+     }else if(belonging>68&&n.persistent){
+       const family=npcs.filter(other=>other!==n&&other.root.parent&&other.persistent&&(n.familyMembers||[]).includes(other.serverId));
+       const mate=family.sort((a,b)=>Math.hypot(a.x-n.x,a.z-n.z)-Math.hypot(b.x-n.x,b.z-n.z))[0];
+       if(mate){n.state='social';n.socialMate=mate;mate.socialMate=n;mate.state='social';n.goalX=mate.x;n.goalZ=mate.z;mate.goalX=n.x;mate.goalZ=n.z;n.timer=5+Math.random()*6;mate.timer=n.timer}
+       else {n.state='walk';const a=n.phase+Math.random()*6.28;n.goalX=n.homeX+Math.cos(a)*7;n.goalZ=n.homeZ+Math.sin(a)*7;n.timer=6+Math.random()*8}
+     }else{
+       const workHours=daylight>.32&&(n.job==='AGRICULTOR'||n.job==='MECÁNICA'||n.job==='COMERCIANTE');
+       n.state=workHours?'work':'walk';const a=n.phase+Math.random()*6.28,r=4+Math.random()*9;
+       n.goalX=workHours?n.workX:n.homeX+Math.cos(a)*r;n.goalZ=workHours?n.workZ:n.homeZ+Math.sin(a)*r;n.timer=8+Math.random()*14;
+     }
    }
  }
  if(n.state==='approach'){
