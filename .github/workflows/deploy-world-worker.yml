@@ -6,6 +6,10 @@ on:
       - 'world-server/**'
       - '.github/workflows/deploy-world-worker.yml'
   workflow_dispatch:
+concurrency:
+  group: world-worker-deploy
+  cancel-in-progress: true
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
