@@ -1,5 +1,6 @@
 import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
+import { VehicleConfig } from '../../systems/vehicles/config';
 import './touch.css';
 
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const;
@@ -376,6 +377,13 @@ class Touch implements GameSystem {
         : 'No puedes subir a un auto aquí.');
       return;
     }
+    // Bajar is the safe mobile action; keyboard bail-out stays unchanged.
+    if (this.exitWouldHurt()) {
+      this.clearExitPress();
+      this.showVehicleHint('Frena para bajar');
+      return;
+    }
+    this.clearVehicleHint();
     if (!this.exitPress) {
       // Respect the same engine exit checks as the keyboard path.
       this.exitPress = { armed: true, seenFixed: false, attempts: 1, gap: 0 };
@@ -393,6 +401,11 @@ class Touch implements GameSystem {
     window.clearTimeout(this.vehicleHintTimer);
     this.vehicleHintTimer = 0;
     if (this.vehicleHint.textContent) this.vehicleHint.textContent = '';
+  }
+
+  private exitWouldHurt(): boolean {
+    const speed = this.game.vehicles?.playerVehicle?.state.speedMs ?? 0;
+    return speed > VehicleConfig.interaction.exitDamageSpeed;
   }
 
   private finishExitFrame(): void {
@@ -413,6 +426,11 @@ class Touch implements GameSystem {
       press.armed = false;
       press.gap = press.attempts % 2 ? 2 : 1;
     } else if (--press.gap === 0) {
+      if (this.exitWouldHurt()) {
+        this.clearExitPress();
+        this.showVehicleHint('Frena para bajar');
+        return;
+      }
       press.attempts++;
       press.armed = true;
       this.game.input.hold('KeyF');
