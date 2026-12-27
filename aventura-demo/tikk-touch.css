@@ -84,6 +84,11 @@
 .tikk-touch-mode .fullmap canvas,
 .tikk-touch-mode #game { touch-action: none; }
 .tikk-touch-mode .fullmap-hints { display: none; }
+#tikk-touch .tikk-touch-map-center {
+  position: fixed;
+  right: var(--touch-safe-right);
+  bottom: var(--touch-safe-bottom);
+}
 .tikk-touch-mode #ui > .minimap { pointer-events: none; }
 .tikk-touch-mode .minimap {
   width: min(133px, 29vw);

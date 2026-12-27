@@ -48,7 +48,10 @@ const edits = [
   },
   {
     path: 'src/core/peers.ts',
-    replacements: [["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"]],
+    replacements: [
+      ["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"],
+      ["  readonly isPaused: boolean;", "  recenterMap?(): void;\n  readonly isPaused: boolean;"],
+    ],
   },
   {
     path: 'src/systems/vehicles/PlayerControl.ts',
@@ -86,7 +89,19 @@ const edits = [
   {
     path: 'src/systems/ui/index.ts',
     replacements: [
+      ["  pause(): void {", "  recenterMap(): void { this.fullMap?.centerOnPlayer(); }\n\n  pause(): void {"],
       ["    if (this.game.input.pointerLocked || this.isModal) return;", "    if (this.game.input.pointerLocked || this.isModal || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
+    ],
+  },
+  {
+    path: 'src/ui/FullMap.ts',
+    replacements: [
+      ["    const p = this.game.state.playerPos;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.view.zoom = F.startZoom * this.dpr;",
+       "    this.centerOnPlayer();\n    this.view.zoom = F.startZoom * this.dpr;"],
+      ["  private zoomAt(clientX: number, clientY: number, factor: number): void {",
+       "  centerOnPlayer(): void {\n    if (!this.visible) return;\n    const p = this.game.state.playerPos;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.showCoords(p);\n  }\n\n  private zoomAt(clientX: number, clientY: number, factor: number): void {"],
+      ["    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;",
+       "    this.showCoords(w);\n  }\n\n  private showCoords(w: { x: number; z: number }): void {\n    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;"],
     ],
   },
   {
