@@ -313,6 +313,9 @@ for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-drivi
   copyFileSync(join(here, id + '.ts'), join(system, 'index.ts'));
 }
 copyFileSync(join(here, 'tikk-touch.css'), join(root, 'src/systems/tikk-touch/touch.css'));
+const headlightsSystem = join(root, 'src/systems/tikk-player-headlights');
+mkdirSync(headlightsSystem, { recursive: true });
+copyFileSync(join(here, 'tikk-player-headlights.ts'), join(headlightsSystem, 'index.ts'));
 const residents = join(root, 'src/systems/tikk-residents');
 mkdirSync(residents, { recursive: true });
 writeFileSync(join(residents, 'index.ts'), "export { residentInteractionModule as default } from '../../tikk-world-state';\n");
