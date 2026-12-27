@@ -90,6 +90,11 @@ class CoastRun implements GameSystem {
 
   private goTo(index: number): void {
     const g = this.game;
+    const waypoint = g.navigation?.waypoint;
+    // On a later leg, keep a player-selected detour. A cleared route can
+    // mean the GPS already detected arrival at the previous stop.
+    const follow = !this.target || !waypoint ||
+      (waypoint.x === this.target.x && waypoint.z === this.target.z);
     const stop = STOPS[index];
     const { door, doorHeading } = g.world.landmarks.byId(stop.id)!;
     // Move away from the door so finishing the checkpoint never opens an interior.
@@ -101,7 +106,7 @@ class CoastRun implements GameSystem {
     this.marker.position.set(x, y + .06, z);
     this.marker.visible = true;
     g.navigation?.addBlip({ id: ID, kind: 'objective', position: this.target, label: stop.name });
-    g.navigation?.setWaypoint(this.target);
+    if (follow) g.navigation?.setWaypoint(this.target);
   }
 
   private finish(passed: boolean, result: string): void {
