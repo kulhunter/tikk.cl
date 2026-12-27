@@ -32,6 +32,25 @@ try {
     g.traffic?.setDensity(0);
     g.vehicles.spawn('sedan', { x: p.x + 2.4, y: p.y + .12, z: p.z }, g.player.heading);
   });
+  // Losing implicit capture outside the button can prevent the original pointerup
+  // from reaching it. A new tap must work without relying on a synthesized click.
+  const interrupted = button('Subir');
+  await interrupted.evaluate(el => el.addEventListener('gotpointercapture', e => {
+    window.__captureId = e.pointerId;
+  }, { once: true }));
+  const bounds = await interrupted.boundingBox();
+  const finger = { id: 10, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+  await touch('touchStart', [finger]);
+  await touch('touchMove', [{ ...finger, x: finger.x + 2 }]);
+  await frame.waitForFunction(() => window.__captureId !== undefined);
+  await interrupted.evaluate(el => {
+    if (!el.hasPointerCapture(window.__captureId)) throw new Error('The interruption did not exercise active capture');
+    el.releasePointerCapture(window.__captureId);
+  });
+  await touch('touchMove', [{ ...finger, y: finger.y - 140 }]);
+  await touch('touchEnd', []);
+  assert.equal(await frame.evaluate(() => window.__game.player.isMounted), false, 'interrupted tap must not enter');
+  await frame.evaluate(() => document.addEventListener('click', e => e.stopImmediatePropagation(), { capture: true, once: true }));
   await button('Subir').tap();
   await frame.waitForFunction(() => window.__game.player.isMounted && Boolean(window.__game.vehicles.playerVehicle));
   await button('Bajar').waitFor();

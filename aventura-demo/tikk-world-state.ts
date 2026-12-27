@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { Game } from './core/Game';
-import type { IPed, PedBrain, PedContext, V3 } from './core/entities';
+import type { IPed, IVehicle, PedBrain, PedContext, V3 } from './core/entities';
 import { Random } from './core/Random';
 import { PRIORITY, type SystemModule } from './core/System';
 import type { DialogueLine } from './core/peers';
@@ -119,6 +119,8 @@ class ResidentBrain implements PedBrain {
  get shiftPhase():string{return this.phase;}
  private lastTarget:V3;
  private replan=true;
+ private readonly nearbyTraffic:IVehicle[]=[];
+ private trafficHold=0;
  constructor(resident:Resident,rng:Random,current:V3,home:V3,work:V3){
   this.resident=resident;this.rng=rng;this.current=current;this.home=home;this.work=work;this.lastTarget=current;
  }
@@ -159,7 +161,7 @@ class ResidentBrain implements PedBrain {
   if(distance<8){
    const from=graph.nearestSidewalkPoint(ped.position),to=graph.nearestSidewalkPoint(target);
    if(distance<3.2||(from&&to&&from.sidewalk.id===to.sidewalk.id)){
-    this.lastGoal=goal;this.nav.reset();this.replan=false;ped.moveToward(target,speed);return;
+    this.lastGoal=goal;this.nav.reset();this.replan=false;this.moveUntilClear(ped,ctx,target,speed,_dt);return;
    }
   }
   // SidewalkNav maximizes distance from a supplied point. Mirror the destination
@@ -171,8 +173,39 @@ class ResidentBrain implements PedBrain {
    this.replan=false;this.lastGoal=goal;
   }
   if(this.nav.reached(ped.position))this.nav.advance(graph,this.rng,awayFrom);
-  if(this.nav.sidewalk)ped.moveToward(this.nav.target,speed);else ped.stop();
+  if(this.nav.sidewalk)this.moveUntilClear(ped,ctx,this.nav.target,speed,_dt);else ped.stop();
  }
+ // Only visible named residents check local traffic; stationary workers and
+ // dialogue keep the existing behaviour. No vehicle prediction changes the route.
+ private moveUntilClear(ped:IPed,ctx:PedContext,target:V3,speed:number,dt:number):void {
+  const pos=ped.position, dx=target.x-pos.x,dz=target.z-pos.z;
+  const distance=Math.hypot(dx,dz);
+  if(ctx.playerDistance>26||distance<.15||!ctx.game.vehicles){
+   this.trafficHold=0;ped.moveToward(target,speed);return;
+  }
+  const nx=dx/distance,nz=dz/distance;
+  const horizon=Math.min(1.35,distance/speed);
+  const cars=ctx.game.vehicles.query(pos,22,this.nearbyTraffic);
+  let closest:IVehicle|undefined,time=horizon;
+  for(const car of cars){
+   if(!car.isAlive||Math.abs(car.position.y-pos.y)>1.5)continue;
+   const vx=car.velocity.x,vz=car.velocity.z,vehicleSpeed=Math.hypot(vx,vz);
+   if(vehicleSpeed<1.8||Math.abs((nx*vx+nz*vz)/vehicleSpeed)>.83)continue;
+   const rx=car.position.x-pos.x,rz=car.position.z-pos.z;
+   if(rx*vx+rz*vz>=0)continue;
+   const relX=vx-nx*speed,relZ=vz-nz*speed;
+   const t=-(rx*relX+rz*relZ)/Math.max(.01,relX*relX+relZ*relZ);
+   if(t<=0||t>time)continue;
+   const clearance=Math.min(2.2,1.05+car.length*.12);
+   if((rx+relX*t)**2+(rz+relZ*t)**2<clearance**2){closest=car;time=t;}
+  }
+  // Avoid visible start/stop flicker between adjacent physics updates.
+  if(closest){this.trafficHold=.25;ped.stop();ped.face(closest.position);return;}
+  this.trafficHold=Math.max(0,this.trafficHold-dt);
+  if(this.trafficHold>0){ped.stop();return;}
+  ped.moveToward(target,speed);
+ }
+
 }
 export function getTikkResidentId(ped:{brain?:unknown}):string|null {
  return ped.brain instanceof ResidentBrain?ped.brain.residentId:null;

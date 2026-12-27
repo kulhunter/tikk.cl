@@ -26,8 +26,37 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/traffic/TrafficDriver.ts',
+    replacements: [
+      ["import { Vector3 } from 'three';", "import { Vector3 } from 'three';\nimport { Config } from '../../core/Config';"],
+      ["    if (node.hasLight && !this.committed && t < 1) {", `    const gateCrossing = node.hasLight && this.edge.kind === 'street' && this.edge.sidewalks.length > 0 &&
+      Math.abs(node.position.x - Config.player.spawn.x) < 1 &&
+      Math.abs(node.position.z - Config.player.spawn.z) < 38;
+    // Lane endpoints are at the junction; the zebra is on the approach.
+    // Stop the front of the car before the outer edge of the painted stripes.
+    const stopOffset = gateCrossing
+      ? Config.world.sidewalkWidth / 2 + 1.3 + v.length / 2 + .65
+      : D.stopLineOffset;
+    const signalDistance = gateCrossing ? distToEnd - stopOffset : distToEnd;
+    if (node.hasLight && !this.committed && t < 1) {`],
+      ["const yellowStop = signal.yellow && distToEnd >", "const yellowStop = signal.yellow && signalDistance >"],
+      ["if (distToEnd < D.commitDistance && speed > D.commitSpeed)", "if (signalDistance < (gateCrossing ? -.35 : D.commitDistance) && speed > D.commitSpeed)"],
+      ["const gap = distToEnd - D.stopLineOffset;", "const gap = distToEnd - stopOffset;"],
+      ["    c.handbrake = false;", `    // The legacy NPC pedal can engage reverse around zero speed. Hold still
+    // here without reversing or changing the player's brake/reverse controls.
+    c.handbrake = gateCrossing && this.stoppedForLight && speed < .65;
+    if (c.handbrake) c.brake = 0;`],
+    ],
+  },
+  {
     path: 'src/systems/audio/index.ts',
     replacements: [
+      ["const V = AudioConfig.voices;", "const V = AudioConfig.voices;\nconst PAUSE_BUSES: readonly AudioBus[] = ['engine', 'ambient'];"],
+      ["  private graphFailed = false;", "  private graphFailed = false;\n  private gameplayPaused = false;"],
+      ["    this.cues.attach();", "    this.offs.push(\n      this.game.events.on('ui:paused', () => this.setGameplayPaused(true)),\n      this.game.events.on('ui:resumed', () => this.setGameplayPaused(false)),\n    );\n    this.cues.attach();"],
+      ["    this.graph?.setBusVolume(bus, v);", "    this.graph?.setBusVolume(bus, this.effectiveVolume(bus));"],
+      ["  private ensureGraph(): AudioGraph | null {", "  private effectiveVolume(bus: AudioBus): number {\n    return this.gameplayPaused && PAUSE_BUSES.includes(bus) ? 0 : this.busVolumes[bus];\n  }\n\n  private setGameplayPaused(paused: boolean): void {\n    if (this.gameplayPaused === paused) return;\n    this.gameplayPaused = paused;\n    for (const bus of PAUSE_BUSES) this.graph?.setBusVolume(bus, this.effectiveVolume(bus));\n  }\n\n  private ensureGraph(): AudioGraph | null {"],
+      ["    this.graph = AudioGraph.tryCreate(this.busVolumes);", "    const volumes = this.gameplayPaused ? { ...this.busVolumes, engine: 0, ambient: 0 } : this.busVolumes;\n    this.graph = AudioGraph.tryCreate(volumes);"],
       ["    this.ambient.update(dt);", "    // DAN starts without a continuous synthetic sound bed.\n    if (this.game.params.get('ambient') === 'on') this.ambient.update(dt);"],
     ],
   },
@@ -48,7 +77,10 @@ const edits = [
   },
   {
     path: 'src/core/peers.ts',
-    replacements: [["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"]],
+    replacements: [
+      ["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"],
+      ["  readonly isPaused: boolean;", "  recenterMap?(): void;\n  readonly isPaused: boolean;"],
+    ],
   },
   {
     path: 'src/systems/vehicles/PlayerControl.ts',
@@ -86,7 +118,19 @@ const edits = [
   {
     path: 'src/systems/ui/index.ts',
     replacements: [
+      ["  pause(): void {", "  recenterMap(): void { this.fullMap?.centerOnPlayer(); }\n\n  pause(): void {"],
       ["    if (this.game.input.pointerLocked || this.isModal) return;", "    if (this.game.input.pointerLocked || this.isModal || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
+    ],
+  },
+  {
+    path: 'src/ui/FullMap.ts',
+    replacements: [
+      ["    const p = this.game.state.playerPos;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.view.zoom = F.startZoom * this.dpr;",
+       "    this.centerOnPlayer();\n    this.view.zoom = F.startZoom * this.dpr;"],
+      ["  private zoomAt(clientX: number, clientY: number, factor: number): void {",
+       "  centerOnPlayer(): void {\n    if (!this.visible) return;\n    const p = this.game.state.playerPos;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.showCoords(p);\n  }\n\n  private zoomAt(clientX: number, clientY: number, factor: number): void {"],
+      ["    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;",
+       "    this.showCoords(w);\n  }\n\n  private showCoords(w: { x: number; z: number }): void {\n    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;"],
     ],
   },
   {
@@ -165,6 +209,13 @@ const edits = [
     replacements: [
       ["    while (this.entries.length > N.max) this.retire(this.entries[0]);",
        "    while (this.entries.length > N.max) this.entries.shift()?.el.remove();"],
+    ],
+  },
+  {
+    path: 'src/systems/ui/index.ts',
+    replacements: [
+      ["    game.events.emit(event, {});\n    this.lockPointer();",
+       "    game.events.emit(event, {});\n    const coast = game.systems.get<import('../../core/System').GameSystem & { hasNewPlayerGuide?: boolean }>('tikk-coast');\n    if (!coast?.hasNewPlayerGuide) this.lockPointer();"],
     ],
   },
   {
@@ -307,7 +358,7 @@ const coastSystem = join(root, 'src/systems/tikk-coast');
 mkdirSync(coastSystem, { recursive: true });
 copyFileSync(join(here, 'tikk-coast.ts'), join(coastSystem, 'index.ts'));
 
-for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-dispatch', 'tikk-port-cargo', 'tikk-port-signage', 'tikk-port-yard']) {
+for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-dispatch', 'tikk-port-cargo', 'tikk-port-signage', 'tikk-port-yard', 'tikk-yard-inspection']) {
   const system = join(root, 'src/systems', id);
   mkdirSync(system, { recursive: true });
   copyFileSync(join(here, id + '.ts'), join(system, 'index.ts'));

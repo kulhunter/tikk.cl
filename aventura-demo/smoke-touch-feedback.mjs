@@ -27,11 +27,15 @@ try {
   const hint = view.locator('.tikk-touch-look-hint');
   const stick = view.locator('.tikk-touch-stick');
 
+  await frame.waitForFunction(() => window.__GAME_READY__ && !window.__game.input.isBlocked);
+  // This smoke exercises the basic touch layer; the guide has its own
+  // smoke covering swipes through the text and its two controls.
+  await view.getByRole('button', { name: 'Ahora no', exact: true }).tap();
   await hint.waitFor();
   async function swipeAndMeasure() {
     await look.waitFor();
     const box = await look.boundingBox();
-    const x = box.x + 42, y = box.y + 85;
+    const x = Math.round(box.x + 42), y = Math.round(box.y + 85);
     const yaw = await frame.evaluate(() => window.__game.camera.yaw);
     await touch('touchStart', [{ id: 1, x, y }]);
     await frame.waitForFunction(() => document.querySelector('.tikk-touch-look').classList.contains('is-active'));
@@ -75,7 +79,22 @@ try {
   await talk.tap();
   await frame.waitForFunction(() => window.__nearbyPresses.includes('KeyY'));
   assert.deepEqual(await frame.evaluate(() => window.__nearbyPresses), ['KeyY']);
-  // Exercise the real browser regression intentionally: pointerup may be delivered without a click.
+  await talk.evaluate(el => el.addEventListener('gotpointercapture', e => {
+    window.__nearbyCapture = e.pointerId;
+  }, { once: true }));
+  const bounds = await talk.boundingBox();
+  const finger = { id: 20, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+  await touch('touchStart', [finger]);
+  await touch('touchMove', [{ ...finger, x: finger.x + 2 }]);
+  await frame.waitForFunction(() => window.__nearbyCapture !== undefined);
+  await talk.evaluate(el => {
+    if (!el.hasPointerCapture(window.__nearbyCapture)) throw new Error('Expected implicit capture');
+    el.releasePointerCapture(window.__nearbyCapture);
+  });
+  await touch('touchMove', [{ ...finger, y: finger.y - 90 }]);
+  await touch('touchEnd', []);
+  assert.deepEqual(await frame.evaluate(() => window.__nearbyPresses), ['KeyY'], 'interrupted touch is not an action');
+  // The next pointerup must work even if the browser emits no click.
   await frame.evaluate(() => {
     window.__nearbyPresses = [];
     document.addEventListener('click', event => {

@@ -144,6 +144,39 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
     const npcActors = new Map<number, { actor: Actor; ped: PedLike }>();
     const peds = game.peds;
     const { skinnedPeds, pedRadius } = game.quality;
+    // Reuse only K slots, where K is the unchanged visual budget (3 on phones).
+    // Equal candidates keep engine iteration order, as with the prior stable sort.
+    const selected: PedLike[] = [];
+    const distance2: number[] = [];
+    const residents: boolean[] = [];
+    const wanted = new Set<number>();
+    const radius2 = pedRadius * pedRadius;
+
+    const selectCrowd = (nearby: readonly PedLike[], playerPos: Vector3): void => {
+      selected.length = 0;
+      if (!skinnedPeds || !tikkMakeHumanCrowdAllowed(game)) return;
+      for (const ped of nearby) {
+        if (!ped.active || !ped.isAlive || ped.vehicle || ped.ragdolled) continue;
+        const d2 = ped.position.distanceToSquared(playerPos);
+        if (!(d2 <= radius2)) continue;
+        const resident = Boolean(getTikkResidentId(ped));
+        let i = selected.length;
+        while (i > 0 && (
+          (resident && !residents[i - 1]) ||
+          (resident === residents[i - 1] && d2 < distance2[i - 1])
+        )) i--;
+        if (i >= skinnedPeds) continue;
+        for (let j = Math.min(selected.length, skinnedPeds - 1); j > i; j--) {
+          selected[j] = selected[j - 1];
+          distance2[j] = distance2[j - 1];
+          residents[j] = residents[j - 1];
+        }
+        selected[i] = ped;
+        distance2[i] = d2;
+        residents[i] = resident;
+      }
+    };
+
     let previous = performance.now();
 
     const update = (now: number): void => {
@@ -166,15 +199,10 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
       }
 
       const playerPos = game.player.position;
-      const nearby = (peds?.all ?? []) as unknown as readonly PedLike[];
-      const selected = skinnedPeds === 0 || !tikkMakeHumanCrowdAllowed(game) ? [] : nearby
-        .filter((ped) => ped.active && ped.isAlive && !ped.vehicle && !ped.ragdolled)
-        .map((ped) => ({ ped, d2: ped.position.distanceToSquared(playerPos), resident: Boolean(getTikkResidentId(ped)) }))
-        .filter((item) => item.d2 <= pedRadius * pedRadius)
-        .sort((a, b) => Number(b.resident) - Number(a.resident) || a.d2 - b.d2)
-        .slice(0, skinnedPeds);
-
-      const wanted = new Set(selected.map((item) => item.ped.id));
+      if (peds) selectCrowd(peds.all as unknown as readonly PedLike[], playerPos);
+      else selected.length = 0;
+      wanted.clear();
+      for (const ped of selected) wanted.add(ped.id);
       for (const [id, entry] of npcActors) {
         if (wanted.has(id)) continue;
         entry.ped.tikkSkinned = false;
@@ -185,7 +213,7 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
         npcActors.delete(id);
       }
 
-      for (const { ped } of selected) {
+      for (const ped of selected) {
         let entry = npcActors.get(ped.id);
         if (!entry) {
           const actor = actorFromTemplate(template, base.animations, game.actorsRoot, footOffset);
