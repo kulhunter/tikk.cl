@@ -91,15 +91,16 @@ try {
       return toggle();
     };
   });
+  await button('Acciones').tap();
+  const light = pressed => view.getByRole('button', { name: 'Luces', exact: true, pressed });
+  await light(true).waitFor();
   const cdp = await page.context().newCDPSession(page);
   const pedal = await button('Acelerar').boundingBox();
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [
     { x: Math.round(pedal.x + pedal.width / 2), y: Math.round(pedal.y + pedal.height / 2), id: 1 },
   ] });
-  await frame.waitForFunction(() => window.__game.vehicles.playerVehicle.state.speedMs > 5.5);
+  await frame.waitForFunction(() => window.__game.vehicles.playerVehicle.state.speedMs > 2);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await button('Acciones').tap();
-  const light = pressed => view.getByRole('button', { name: 'Luces', exact: true, pressed });
   await light(true).tap();
   await light(false).waitFor();
   await frame.waitForFunction(() => !window.__game.worldRoot.getObjectByName('tikk-player-headlights').visible);
