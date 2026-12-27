@@ -127,6 +127,46 @@ const edits = [
     ],
   },
   {
+    path: 'src/world/Water.ts',
+    replacements: [
+      ["UniformsUtils, Vector3 }", "UniformsUtils, Vector3, Vector4 }"],
+      ["  uniform float uOpacity;", `  uniform float uOpacity;
+  #ifdef TIKK_SHORE
+  uniform vec4 uMainShore;
+  uniform vec4 uIslandShore;
+  uniform float uShoreStrength;
+  uniform float uNight;
+  float tikkShoreDistance2(vec2 p, vec4 bounds) {
+    vec2 d = max(vec2(0.0), max(bounds.xy - p, p - bounds.zw));
+    return dot(d, d);
+  }
+  #endif`],
+      ["    gl_FragColor = vec4(color, uOpacity);", `    #ifdef TIKK_SHORE
+    float shore2 = min(tikkShoreDistance2(p, uMainShore), tikkShoreDistance2(p, uIslandShore));
+    if (shore2 < 484.0 && uShoreStrength > 0.0) {
+      float shore = sqrt(shore2);
+      float shallows = (1.0 - smoothstep(2.0, 22.0, shore)) * uShoreStrength;
+      vec3 tint = mix(uShallow * vec3(0.64, 0.98, 0.66), color, 0.38);
+      color = mix(color, tint, shallows * mix(0.77, 0.19, uNight));
+      float edge = wave(p, vec2(0.62, 0.78), 0.49, 1.0);
+      float foam = 1.0 - smoothstep(0.16, 0.92, abs(shore - (1.25 + 0.46 * edge)));
+      foam *= smoothstep(-0.66, 0.50, h + 0.27 * edge);
+      color = mix(color, uSky * 0.94 + uSunColor * 0.13, foam * shallows * mix(0.68, 0.17, uNight));
+    }
+    #endif
+    gl_FragColor = vec4(color, uOpacity);`],
+      ["    this.materials = [this.ocean, this.swamp];", `    this.materials = [this.ocean, this.swamp];
+    // Use the existing ocean plane and the real land rectangles, never the inland pools.
+    this.ocean.defines = { TIKK_SHORE: 1 };
+    const shore = this.ocean.uniforms;
+    shore.uMainShore = { value: new Vector4(W.swamp.x0, W.mainland.z0, W.mainland.x1, W.mainland.z1) };
+    shore.uIslandShore = { value: new Vector4(W.island.x0, W.island.z0, W.island.x1, W.island.z1) };
+    shore.uShoreStrength = { value: 1 };
+    shore.uNight = { value: 0 };`],
+      ["    for (const m of this.materials) {\n      const u = m.uniforms;", "    this.ocean.uniforms.uNight.value = night01;\n    for (const m of this.materials) {\n      const u = m.uniforms;"],
+    ],
+  },
+  {
     path: 'src/core/GameState.ts',
     replacements: [["  | 'vehicle'\n", "  | 'vehicle'\n  | 'lastRide'\n"]],
   },
