@@ -1,3 +1,4 @@
+import { tikkRoadWetness } from './tikk-weather-state';
 import { LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, PCFSoftShadowMap, PMREMGenerator, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, type WebGLRenderTarget } from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import type { Material, Texture } from 'three';
@@ -155,7 +156,7 @@ export async function installTikkCinematicVisuals(game: Game): Promise<void> {
           clone = kind === 'facade' ? material : material.clone();
           if (!applyMaps(clone, maps!, strength)) return material;
           if (streetAssets && (kind === 'asphalt' || kind === 'concrete')) {
-            applyStreetDetail(clone as MeshStandardMaterial, kind === 'asphalt' ? 'road' : 'concrete', streetAssets[kind === 'asphalt' ? 0 : 1]);
+            applyStreetDetail(clone as MeshStandardMaterial, kind === 'asphalt' ? 'road' : 'concrete', streetAssets[kind === 'asphalt' ? 0 : 1], kind === 'asphalt' ? tikkRoadWetness(game) : undefined);
           }
           if (cacheKind === 'turf') applyMainlandTurf(clone as MeshStandardMaterial);
           byKind.set(cacheKind, clone);

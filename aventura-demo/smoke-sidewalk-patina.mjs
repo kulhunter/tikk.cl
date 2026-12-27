@@ -90,7 +90,7 @@ try {
   await frame.waitForFunction(() => window.__TIKK_SLAB_PROOF__, null, { timeout: 60000 });
   const { imageBefore, imageAfter, ...proof } = await frame.evaluate(() => window.__TIKK_SLAB_PROOF__);
   assert.ok(proof.concreteBatches > 0);
-  assert.equal(proof.roadVariant, 'tikk-street-v1-road');
+  assert.match(proof.roadVariant, /^tikk-street-v[0-9]+-road$/);
   assert.ok(proof.height > proof.width && proof.changed > 1000, JSON.stringify(proof));
   assert.ok(proof.changed < proof.width * proof.height * .65, 'only local visible surfaces should change');
   assert.equal(proof.asphaltChanged, 0);

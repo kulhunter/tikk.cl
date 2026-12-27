@@ -478,6 +478,7 @@ copyFileSync(join(here, 'tikk-world-state.ts'), join(root, 'src/tikk-world-state
 console.log('[tikk-world] copied autonomous world state bridge');
 copyFileSync(join(here, 'tikk-cinematic-visuals.ts'), join(root, 'src/tikk-cinematic-visuals.ts'));
 copyFileSync(join(here, 'tikk-street-detail.ts'), join(root, 'src/tikk-street-detail.ts'));
+copyFileSync(join(here, 'tikk-weather-state.ts'), join(root, 'src/tikk-weather-state.ts'));
 console.log('[tikk-visual] copied CC0 cinematic PBR runtime');
 
 const mainPath = join(root, 'src/main.ts');

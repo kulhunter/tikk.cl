@@ -13,8 +13,8 @@ export async function loadStreetAlbedo(loader: TextureLoader, root: URL, anisotr
 
 // Existing lane-paint UVs and façade atlases stay intact. A second coordinate
 // expresses scaled ground relief in meters and is continuous across junctions.
-export function applyStreetDetail(material: MeshStandardMaterial, kind: 'road' | 'concrete' | 'facade' | 'glass', albedo?: Texture): void {
-  material.customProgramCacheKey = () => 'tikk-street-' + (kind === 'concrete' ? 'v2-' : 'v1-') + kind;
+export function applyStreetDetail(material: MeshStandardMaterial, kind: 'road' | 'concrete' | 'facade' | 'glass', albedo?: Texture, wetness?: { value: number }): void {
+  material.customProgramCacheKey = () => 'tikk-street-' + (kind === 'concrete' || wetness ? 'v2-' : 'v1-') + kind;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 tikkStreetPosition;\nvarying vec3 tikkSurfaceNormal;')
       .replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -30,12 +30,18 @@ export function applyStreetDetail(material: MeshStandardMaterial, kind: 'road' |
       varying vec3 tikkStreetPosition;
       varying vec3 tikkSurfaceNormal;
       ${albedo ? 'uniform sampler2D tikkSurfaceAlbedo;' : ''}
+      ${wetness ? 'uniform float tikkWetness;' : ''}
       float tikkStreetHash(vec2 p) {
         vec3 p3 = fract(vec3(p.xyx) * .1031);
         p3 += dot(p3, p3.yzx + 33.33);
         return fract((p3.x+p3.y)*p3.z);
       }`);
     if (albedo) shader.uniforms.tikkSurfaceAlbedo = { value: albedo };
+    if (wetness) {
+      shader.uniforms.tikkWetness = wetness;
+      shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, min(.36, roughnessFactor), tikkRoadMoisture * .72);`);
+    }
     const detail = kind === 'road' ? `
       vec2 d = tikkStreetPosition.xz;
       vec3 stone = texture2D(tikkSurfaceAlbedo, d * .34).rgb;
@@ -55,6 +61,14 @@ export function applyStreetDetail(material: MeshStandardMaterial, kind: 'road' |
       vec3 screed = clamp(aggregate * .23 + vec3(.034,.041,.050), 0., .36);
       diffuseColor.rgb = mix(screed * (1. - .19 * repairMask - .30 * seal),
         originalPaint * clamp(.60 + stone.r * 2.2 - .11 * repairMask, .52, .97), paint);
+      ${wetness ? `
+      // Fine darkening joins the existing puddles. Keep lane paint legible.
+      float tikkRoadMoisture = 0.;
+      if (tikkWetness > .001) {
+        float nearView = 1. - smoothstep(34., 130., length(vViewPosition));
+        tikkRoadMoisture = tikkWetness * nearView * (.61 + .39 * repairMask);
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.65,.72,.79), tikkRoadMoisture * (1. - .68 * paint));
+      }` : ''}
     ` : kind === 'concrete' ? `
       vec2 d = tikkStreetPosition.xz;
       vec3 stone = texture2D(tikkSurfaceAlbedo, d * .5).rgb;

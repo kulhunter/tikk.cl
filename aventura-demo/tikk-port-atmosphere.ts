@@ -3,6 +3,7 @@ import {
   LineBasicMaterial, LinearFilter, LineSegments, MathUtils, MeshBasicMaterial, Object3D, PlaneGeometry,
   RGBAFormat,
 } from 'three';
+import { tikkRoadWetness } from '../../tikk-weather-state';
 import { Config } from '../../core/Config';
 import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
@@ -119,6 +120,7 @@ class PortAtmosphere implements GameSystem {
     this.local = outside ? MathUtils.damp(this.local, target, 2.8, Math.min(dt, .1)) : 0;
     const { drizzle, damp } = g.params.get('weather') === 'wet' ? { drizzle: 1, damp: 1 } : coastalWeather(g.time.hour);
     const amount = this.local * damp;
+    tikkRoadWetness(g).value = amount;
     this.root.visible = amount > .015;
     if (!this.root.visible) {
       if (g.scene.fog === this.coastFog) g.scene.fog = day.fog;
@@ -202,6 +204,7 @@ class PortAtmosphere implements GameSystem {
 
   dispose(): void {
     const g = this.game;
+    tikkRoadWetness(g).value = 0;
     if (g.scene.fog === this.coastFog) g.scene.fog = g.systems.has('world') ? g.world.dayNight.fog : null;
     this.root.removeFromParent();
     this.puddles.dispose();
