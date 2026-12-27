@@ -55,6 +55,29 @@ jobs:
           node --test world-server/test/*.test.js
           node -e "const fs=require('fs');const h=fs.readFileSync('aventura-demo/index.html','utf8');const m=[...h.matchAll(/<script type=\"module\">([\\s\\S]*?)<\\/script>/g)];if(!m.length)throw Error('Adventure module missing');fs.writeFileSync('/tmp/adventure-inline.mjs',m[m.length-1][1]);"
           node --check /tmp/adventure-inline.mjs
+      - name: Smoke test resident traffic from the Pages route
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          site_dir=aventura-demo/leonida
+          linked=0
+          if [[ ! -f "$site_dir/index.html" ]]; then
+            test -f aventura-demo/leonida-engine/dist/index.html
+            ln -s leonida-engine/dist "$site_dir"
+            linked=1
+          fi
+          port=48763
+          python3 -m http.server "$port" --bind 127.0.0.1 >"$RUNNER_TEMP/tikk-resident-traffic-http.log" 2>&1 &
+          server_pid=$!
+          cleanup() {
+            kill "$server_pid" 2>/dev/null || true
+            if [[ "$linked" == 1 ]]; then rm "$site_dir"; fi
+          }
+          trap cleanup EXIT
+          site="http://127.0.0.1:$port"
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 \
+            --max-time 3 "$site/aventura-demo/leonida/" >/dev/null
+          TIKK_TEST_URL="$site/" node aventura-demo/smoke-resident-traffic.mjs
       - name: Validate Poly Haven CC0 model manifests
         run: node world-server/check-polyhaven-assets.mjs
       - name: Check required files
