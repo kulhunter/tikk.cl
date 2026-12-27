@@ -14,7 +14,7 @@ export async function loadStreetAlbedo(loader: TextureLoader, root: URL, anisotr
 // Existing lane-paint UVs and façade atlases stay intact. A second coordinate
 // expresses scaled ground relief in meters and is continuous across junctions.
 export function applyStreetDetail(material: MeshStandardMaterial, kind: 'road' | 'concrete' | 'facade' | 'glass', albedo?: Texture): void {
-  material.customProgramCacheKey = () => 'tikk-street-v1-' + kind;
+  material.customProgramCacheKey = () => 'tikk-street-' + (kind === 'concrete' ? 'v2-' : 'v1-') + kind;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 tikkStreetPosition;\nvarying vec3 tikkSurfaceNormal;')
       .replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -63,6 +63,21 @@ export function applyStreetDetail(material: MeshStandardMaterial, kind: 'road' |
       float seam = (1. - smoothstep(.008, .008 + width, min(joints.x, joints.y)))
                    * (1. - smoothstep(.10, .45, width)) * smoothstep(.8, .97, tikkSurfaceNormal.y);
       diffuseColor.rgb *= (.55 + stone * .95) * (1. - seam * .29);
+      // TIKK_SLAB_WEATHER_BEGIN
+      // Slightly different pours, with damp dirt retained just inside the joints.
+      // Fade the entire treatment before individual slabs become subpixel.
+      vec2 slab = floor(d * .5 + .5);
+      float pixelSize = max(fwidth(d.x), fwidth(d.y));
+      float visibleSlab = (1. - smoothstep(.10, .52, pixelSize))
+                         * smoothstep(.80, .96, tikkSurfaceNormal.y);
+      float tint = tikkStreetHash(slab);
+      float face = sin(dot(d, vec2(3.17, -1.92))) * sin(dot(d, vec2(1.31, 4.61)));
+      float jointDist = min(joints.x, joints.y) * 2.;
+      float dirt = (1. - smoothstep(.021, .15 + pixelSize * .25, jointDist))
+                 * (.42 + tint * .58) * (.81 + face * .19);
+      vec3 pour = mix(vec3(.84,.85,.83), vec3(1.08,1.065,1.035), tint);
+      diffuseColor.rgb *= mix(vec3(1.), pour * (1. - .23 * dirt), visibleSlab);
+      // TIKK_SLAB_WEATHER_END
     ` : `
       float wall = 1. - smoothstep(.1, .75, abs(tikkSurfaceNormal.y));
       float x = abs(tikkSurfaceNormal.x) > .5 ? tikkStreetPosition.z : tikkStreetPosition.x;

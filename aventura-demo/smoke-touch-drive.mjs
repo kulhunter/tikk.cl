@@ -24,9 +24,18 @@ try {
   const cdp = await phone.newCDPSession(page);
   const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
   const button = name => view.getByRole('button', { name, exact: true });
+  const speed = view.locator('.tikk-touch-speed');
+  const readoutMatches = (reverse) => frame.waitForFunction(reverse => {
+    const car = window.__game.vehicles.playerVehicle;
+    const el = document.querySelector('.tikk-touch-speed');
+    if (!car || !el || el.hidden) return false;
+    const kmh = Math.round(car.state.speedMs * 3.6);
+    return kmh >= 2 && el.textContent === (reverse ? 'R ' : '') + kmh + ' km/h';
+  }, reverse);
 
   await button('Subir').waitFor();
   assert.equal(await button('Acelerar').isVisible(), false);
+  assert.equal(await speed.isVisible(), false);
   await frame.evaluate(() => {
     const g = window.__game, p = g.player.position;
     g.traffic?.setDensity(0);
@@ -56,17 +65,26 @@ try {
   await button('Bajar').waitFor();
   await frame.evaluate(() => {
     const g = window.__game, v = g.vehicles.playerVehicle;
-    const lane = g.world.roadGraph.nearestLanePoint(g.player.position);
-    if (!lane) throw new Error('Spawn lacks a road lane');
-    const { x, z } = lane.point;
-    window.__touchDriveStart = {
-      p: { x, y: (g.physics.groundHeightAt(x, z) ?? lane.point.y) + .05, z },
-      heading: Math.atan2(lane.direction.x, lane.direction.z),
-    };
+    // Use the flat starter avenue away from the gate and its crossing.
+    const x = -198.25, z = -773;
+    const ground = g.physics.groundHeightAt(x, z);
+    if (ground === null) throw Error('starter avenue ground missing');
+    window.__touchDriveStart = { p: { x, y: ground + .05, z }, heading: 0 };
     v.teleport(window.__touchDriveStart.p, window.__touchDriveStart.heading);
+    g.camera.setOrbit(v.heading + Math.PI, .15);
+    g.camera.snap();
   });
 
   const layout = async () => {
+    await speed.waitFor();
+    const gauge = await speed.evaluate(el => {
+      const r = el.getBoundingClientRect(), stick = el.parentElement;
+      const holder = stick.getBoundingClientRect();
+      const thumb = stick.querySelector('.tikk-touch-thumb').getBoundingClientRect();
+      return r.left >= holder.left && r.right <= holder.right && r.top >= holder.top && r.bottom <= thumb.top &&
+        document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === stick;
+    });
+    assert.ok(gauge, 'speed stays inside the wheel, clear of its thumb, without intercepting touch');
     for (const name of ['Bajar', 'Freno de mano', 'Acelerar', 'Freno / Reversa']) {
       const c = button(name);
       await c.waitFor();
@@ -99,6 +117,21 @@ try {
   await frame.waitForFunction(() => window.__game.input.isDown('KeyS'));
   await frame.waitForFunction(displacement, { start, sign: -1 }, { timeout: 8000 });
   assert.ok((await sample()).time - start.time <= 4.2, 'reverse responds within 4.2 simulated seconds');
+  await readoutMatches(true);
+  const cameraBeforeRotation = await frame.evaluate(() => ({
+    began: window.__game.time.elapsed,
+  }));
+  await frame.waitForFunction(({ began }) => {
+    const g = window.__game;
+    return g.time.elapsed - began > 1.8 && g.vehicles.playerVehicle.state.forwardSpeed < -1.5;
+  }, cameraBeforeRotation, { timeout: 12000 });
+  const reverseCamera = await frame.evaluate(() => {
+    const g = window.__game, car = g.vehicles.playerVehicle;
+    const c = g.viewCamera.position, p = car.position;
+    const x = c.x - p.x, z = c.z - p.z;
+    return -(x * Math.sin(car.heading) + z * Math.cos(car.heading)) / Math.hypot(x, z);
+  });
+  assert.ok(reverseCamera > .8, 'chase camera stays behind the car while reversing; alignment ' + reverseCamera);
   await page.setViewportSize({ width: 568, height: 320 });
   await noPedal('KeyS'); // rotation must release the held reverse before touchcancel
   await touch('touchCancel', []);
@@ -113,6 +146,7 @@ try {
   await press('Freno / Reversa', 2);
   await frame.waitForFunction(displacement, { start, sign: -1 }, { timeout: 8000 });
   assert.ok((await sample()).time - start.time <= 4.2, 'reverse responds within 4.2 simulated seconds');
+  await readoutMatches(true);
   await touch('touchEnd', []);
   await noPedal('KeyS');
 
@@ -123,6 +157,7 @@ try {
   await press('Acelerar', 4);
   await frame.waitForFunction(() => window.__game.input.isDown('KeyW'));
   await frame.waitForFunction(displacement, { start, sign: 1 });
+  await readoutMatches(false);
   await touch('touchEnd', []);
   await noPedal('KeyW');
 
@@ -133,8 +168,9 @@ try {
   await button('Saltar').waitFor();
   assert.ok(await button('Acciones').isVisible());
   assert.equal(await button('Freno / Reversa').isVisible(), false);
+  assert.equal(await speed.isVisible(), false);
   assert.deepEqual(errors, []);
-  console.log('Mobile drive smoke: actual reverse displacement and signed speed in portrait and landscape, rotation releases held pedal, forward throttle, one-tap exit without synthetic click, walking and Acciones restored.');
+  console.log('Mobile drive smoke: actual reverse displacement and signed speed in portrait and landscape, rotation releases held pedal, forward throttle, one-tap exit without synthetic click, actual speed, R indicator and reverse camera checked, walking and Acciones restored.');
 } finally {
   await browser.close();
 }

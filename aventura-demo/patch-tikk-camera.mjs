@@ -53,6 +53,13 @@ const files = {
       case 'aim': {`],
     ['      const kLook = 1 - Math.exp(-C.thirdPerson.lookStiffness * dt);',
       "      const kLook = this.mode === 'firstPerson' ? 1 : 1 - Math.exp(-C.thirdPerson.lookStiffness * dt);"],
+    ['      const targetYaw = Math.atan2(-this.velDir.x, -this.velDir.z);',
+      `      const driven = this.game.vehicles?.playerVehicle;
+      // When backing up, do not orbit 180° to follow the travel vector.
+      // Keep the usual manual-look timeout and the chassis-facing chase view.
+      const targetYaw = driven && driven.state.forwardSpeed < -.35
+        ? driven.heading + Math.PI
+        : Math.atan2(-this.velDir.x, -this.velDir.z);`],
     ['  private computeThirdPerson(distance:',
       `  private computeFirstPerson(): void {
     const t = this.target;
