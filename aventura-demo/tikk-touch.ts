@@ -4,8 +4,8 @@ import './touch.css';
 
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const;
 const NONE = -1;
-const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyE', 'KeyB'] as const;
-const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyE: 'Interactuar', KeyB: 'Iniciar carrera' } as const;
+const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyK', 'KeyE', 'KeyB'] as const;
+const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyK: 'Revisar punto', KeyE: 'Interactuar', KeyB: 'Iniciar carrera' } as const;
 
 class Touch implements GameSystem {
   private readonly controller = new AbortController();

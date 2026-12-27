@@ -1,0 +1,116 @@
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
+import type { Game } from '../../core/Game';
+import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
+
+const ID = 'tikk-yard-inspection';
+const KEY = 'KeyK';
+const STATIONS = [
+  { name: 'Portón', verb: 'Revisar portón', x: -609.5, y: 0, z: -507.2 },
+  { name: 'Carril de carga', verb: 'Revisar carril', x: -616, y: 0, z: -507.2 },
+  { name: 'Salida interior', verb: 'Confirmar salida despejada', x: -624, y: 0, z: -507.2 },
+] as const;
+
+class YardInspection implements GameSystem {
+  private readonly group = new Group();
+  private readonly box = new BoxGeometry(1, 1, 1);
+  private readonly foot = new MeshStandardMaterial({ color: 0x122b34, roughness: .8 });
+  private readonly amber = new MeshStandardMaterial({ color: 0xffdb6e, emissive: 0xe68920, emissiveIntensity: .9 });
+  private readonly green = new MeshStandardMaterial({ color: 0x7beccb, emissive: 0x318467, emissiveIntensity: .6 });
+  private readonly markers: Group[] = [];
+  private next = 0;
+  private mounted = false;
+
+  constructor(private readonly game: Game) {}
+
+  init(): void {
+    const g = this.game;
+    if (g.params.get('port') === 'classic' || g.params.get('yard') === 'off' ||
+        !g.systems.has('world') || !g.systems.has('player') || !g.ui ||
+        !g.world.landmarks.byId('store_gellhorn')) return;
+    this.mounted = true;
+    this.group.name = ID;
+    for (const [i, station] of STATIONS.entries()) {
+      const marker = new Group();
+      marker.name = 'yard-checkpoint-' + (i + 1);
+      marker.position.set(station.x, .13, station.z);
+      const base = new Mesh(this.box, this.foot);
+      base.scale.set(.45, .15, .45);
+      const stem = new Mesh(this.box, this.foot);
+      stem.position.y = .43;
+      stem.scale.set(.10, .78, .10);
+      const lamp = new Mesh(this.box, this.amber);
+      lamp.position.y = .91;
+      lamp.scale.set(.30, .23, .30);
+      marker.add(base, stem, lamp);
+      this.markers.push(marker);
+      this.group.add(marker);
+    }
+    g.worldRoot.add(this.group);
+    this.sync();
+  }
+
+  update(): void {
+    if (!this.mounted) return;
+    const g = this.game;
+    const p = g.player.position;
+    const entry = STATIONS[0];
+    this.group.visible = !g.state.interior && Math.hypot(p.x - entry.x, p.z - entry.z) < 115;
+    const s = STATIONS[this.next];
+    const eligible = s && this.group.visible && Math.hypot(p.x - s.x, p.z - s.z) <= 2.05 &&
+      Math.abs(p.y - s.y) < 2.7 && g.player.isAlive && !g.player.isMounted &&
+      !g.input.isBlocked && !g.ui?.isModal && !g.ui?.dialogue.active &&
+      !g.missions?.active && !g.state.blips.some(b => b.id === 'tikk-driving-run' || b.id === 'tikk-coast-run');
+    if (!eligible || !s) {
+      g.ui?.clearPrompt(KEY);
+      return;
+    }
+    g.ui?.prompt(KEY, `${this.next + 1}/3 · ${s.verb}`);
+    if (!g.input.wasPressed(KEY)) return;
+    this.next++;
+    g.ui?.clearPrompt(KEY);
+    this.sync();
+    if (this.next === STATIONS.length) {
+      g.economy?.add(90, 'mission');
+      g.ui?.notify('Patio revisado · puesto listo para el turno', 'money');
+    } else {
+      g.ui?.notify(`${this.next}/3 · Sigue al punto: ${STATIONS[this.next].name}.`);
+    }
+    g.save.save();
+  }
+
+  serialize(): unknown { return { inspected: this.next }; }
+
+  deserialize(raw: unknown): void {
+    const n = (raw as { inspected?: unknown } | null)?.inspected;
+    this.next = typeof n === 'number' && Number.isInteger(n) ? Math.min(STATIONS.length, Math.max(0, n)) : 0;
+    this.sync();
+  }
+
+  private sync(): void {
+    if (!this.mounted) return;
+    this.markers.forEach((m, i) => {
+      m.visible = i <= this.next;
+      (m.children[2] as Mesh).material = i < this.next ? this.green : this.amber;
+    });
+    const g = this.game;
+    g.navigation?.removeBlip(ID);
+    const s = STATIONS[this.next];
+    if (s) g.navigation?.addBlip({
+      id: ID, kind: 'contact', position: s,
+      label: `Ronda del patio · ${this.next + 1}/3 · ${s.name}`,
+    });
+  }
+
+  dispose(): void {
+    if (!this.mounted) return;
+    this.game.navigation?.removeBlip(ID);
+    this.game.ui?.clearPrompt(KEY);
+    this.group.removeFromParent();
+    this.box.dispose();
+    this.foot.dispose();
+    this.amber.dispose();
+    this.green.dispose();
+  }
+}
+
+export default { id: ID, priority: PRIORITY.ui + 5, create: game => new YardInspection(game) } satisfies SystemModule;
