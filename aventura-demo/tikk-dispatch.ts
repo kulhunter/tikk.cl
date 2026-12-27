@@ -18,6 +18,7 @@ const OFFSETS = [-.54, 0, .54];
 class Dispatch implements GameSystem {
   private readonly board = document.createElement('aside');
   private readonly title = document.createElement('strong');
+  private readonly voice = document.createElement('p');
   private readonly clue = document.createElement('p');
   private readonly answer = document.createElement('div');
   private readonly status = document.createElement('p');
@@ -81,13 +82,15 @@ class Dispatch implements GameSystem {
       this.choices.push(btn);
       this.answer.append(btn);
     }
+    this.voice.dataset.dispatchVoice = '';
+    this.voice.style.cssText = 'margin:7px 0 0;color:#dbd4bd;font-weight:500';
     this.status.setAttribute('aria-live', 'polite');
     const exit = document.createElement('button');
     exit.type = 'button';
     exit.textContent = 'Cerrar mesa';
     exit.style.cssText = 'padding:8px 10px;border:1px solid #d7c299;border-radius:6px;background:#16252a;color:#f9f2dc;cursor:pointer';
     exit.addEventListener('click', () => this.close());
-    this.board.append(this.title, this.clue, this.answer, this.status, exit);
+    this.board.append(this.title, this.voice, this.clue, this.answer, this.status, exit);
     ui.append(this.board);
   }
 
@@ -115,6 +118,7 @@ class Dispatch implements GameSystem {
       return;
     }
     if (!this.open) return;
+    this.drawVoice();
     for (let i = 0; i < this.choices.length; i++) {
       if (g.input.wasPressed('Digit' + (i + 1))) this.choose(i);
     }
@@ -168,6 +172,7 @@ class Dispatch implements GameSystem {
 
   private draw(): void {
     this.title.textContent = 'Almacén La Dársena · Mesa de despacho';
+    this.drawVoice();
     for (const choice of this.choices) choice.disabled = this.completed;
     if (this.completed) {
       this.clue.textContent = 'Los tres pedidos están listos para salir del almacén.';
@@ -176,6 +181,17 @@ class Dispatch implements GameSystem {
     }
     const job = JOBS[this.sorted];
     this.clue.textContent = `Pedido ${this.sorted + 1} de ${JOBS.length} · ${job.recipient}. ${job.clue}`;
+  }
+
+  private drawVoice(): void {
+    const night = this.g.world.night01 >= .5;
+    const line = this.completed
+      ? (night ? 'Quedó todo listo, Dan. Dejo la luz prendida para el relevo.'
+               : 'Gracias, Dan. Los del turno siguiente ya tienen todo a mano.')
+      : (night ? 'Ya oscureció, Dan. Todavía falta separar los pedidos del relevo.'
+               : 'Buenas, Dan. Revisa a quién va cada caja antes de pasarla.');
+    const quote = 'Elena, encargada: «' + line + '»';
+    if (this.voice.textContent !== quote) this.voice.textContent = quote;
   }
 
   private choose(index: number): void {
