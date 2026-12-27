@@ -1,5 +1,6 @@
 import { BoxGeometry, CanvasTexture, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import type { Game } from '../../core/Game';
+import { portStaffAtPost } from '../../tikk-world-state';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 
 type Artwork = 'cerro' | 'darsena' | 'marea';
@@ -21,7 +22,7 @@ const INK = '#153b43';
 const PAINT = '#ece1bf';
 
 type Draw = CanvasRenderingContext2D;
-type Entry = { site: Site; panel: Group; material?: MeshStandardMaterial; texture?: CanvasTexture };
+type Entry = { site: Site; panel: Group; material?: MeshStandardMaterial; texture?: CanvasTexture; staffed?: boolean | null; stamp?: { x: number; y: number; background: ImageData } };
 
 function block(c: Draw, x: number, y: number, w: number, h: number, color: string): void {
   c.fillStyle = color;
@@ -144,7 +145,7 @@ function plaque(c: Draw, art: Exclude<Artwork, 'cerro'>): void {
 }
 
 function worn(c: Draw, art: Artwork): void {
-  // Grain is fine and deterministic; no Math.random or dynamic texture uploads.
+  // Grain is fine and deterministic across occasional staffing repaints.
   for (let i = 0; i < 2050; i++) {
     const v = ((i * 16127) ^ (i * i * 127)) >>> 0;
     const x = v % 768, y = (v >>> 9) % 288;
@@ -184,6 +185,7 @@ class PortSignage implements GameSystem {
   private readonly entries: Entry[] = [];
   private active = false;
   private mobile = false;
+  private nextStaffCheck = 0;
 
   constructor(private readonly game: Game) {}
 
@@ -220,11 +222,19 @@ class PortSignage implements GameSystem {
   update(): void {
     if (!this.active) return;
     const g = this.game, p = g.player.position;
+    const poll = g.time.realElapsed >= this.nextStaffCheck;
+    if (poll) this.nextStaffCheck = g.time.realElapsed + .5;
     for (const entry of this.entries) {
       const { panel } = entry, d = Math.hypot(p.x - panel.position.x, p.z - panel.position.z);
       if (!entry.material && d < REVEAL && !g.ui?.isModal && !g.state.interior) this.paint(entry);
       panel.visible = !!entry.material && d < CULL;
-      if (entry.material && panel.visible) entry.material.emissiveIntensity = .07 + .35 * g.world.night01;
+      if (entry.material && panel.visible) {
+        entry.material.emissiveIntensity = .07 + .35 * g.world.night01;
+        if (poll && d < REVEAL) {
+          const staffed = portStaffAtPost(g, entry.site.marker);
+          if (entry.staffed !== staffed && entry.texture) this.refreshStaff(entry, staffed);
+        }
+      }
     }
   }
 
@@ -235,9 +245,14 @@ class PortSignage implements GameSystem {
     canvas.height = this.mobile ? 192 : CANVAS_HEIGHT;
     const c = canvas.getContext('2d');
     if (!c) return;
-    c.scale(canvas.width / CANVAS_WIDTH, canvas.height / CANVAS_HEIGHT);
+    const sx = canvas.width / CANVAS_WIDTH, sy = canvas.height / CANVAS_HEIGHT;
+    c.scale(sx, sy);
     if (site.art === 'cerro') mural(c); else plaque(c, site.art);
     worn(c, site.art);
+    const [x, y] = this.staffPosition(entry);
+    const px = Math.floor(x * sx), py = Math.floor(y * sy);
+    entry.stamp = { x: px, y: py, background: c.getImageData(px, py, Math.ceil((x + 230) * sx) - px, Math.ceil((y + 30) * sy) - py) };
+    this.paintStaff(c, entry, portStaffAtPost(this.game, site.marker));
     const texture = entry.texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = Math.min(this.game.renderer.capabilities.getMaxAnisotropy(), this.mobile ? 2 : 4);
@@ -257,6 +272,32 @@ class PortSignage implements GameSystem {
     sign.position.z = site.art === 'cerro' ? .014 : .054;
     sign.scale.set(site.width, site.height, 1);
     panel.add(sign);
+  }
+
+  private staffPosition(entry: Entry): [number, number] {
+    return entry.site.art === 'cerro' ? [510, 24] : [342, 228];
+  }
+
+  private paintStaff(c: Draw, entry: Entry, staffed: boolean | null): void {
+    entry.staffed = staffed;
+    entry.panel.userData.staffed = staffed;
+    if (staffed === null) return;
+    const [x, y] = this.staffPosition(entry);
+    block(c, x, y, 230, 30, '#18333a');
+    arch(c, x + 14, y + 15, 4.5, staffed ? '#b9d69e' : '#d6ae77');
+    c.font = 'bold 20px system-ui, sans-serif';
+    c.fillStyle = PAINT;
+    c.fillText(staffed ? 'EN SU PUESTO' : 'FUERA DEL PUESTO', x + 26, y + 22, 193);
+  }
+
+  private refreshStaff(entry: Entry, staffed: boolean | null): void {
+    const texture = entry.texture;
+    const c = (texture?.image as HTMLCanvasElement | undefined)?.getContext('2d');
+    const stamp = entry.stamp;
+    if (!c || !texture || !stamp) return;
+    c.putImageData(stamp.background, stamp.x, stamp.y);
+    this.paintStaff(c, entry, staffed);
+    texture.needsUpdate = true;
   }
 
   dispose(): void {

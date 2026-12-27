@@ -36,6 +36,20 @@ let talkingTo:string|null=null;
 const metResidents=new Set<string>();
 const residentPeds=new Map<string,ResidentPedRecord>();
 
+/** Physical staffing, not opening hours; unknown until the resident is simulated. */
+export function portStaffAtPost(game: Game, landmark: string): boolean | null {
+ if (activeGame !== game || !activeState) return null;
+ for (const [id, post] of PORT_POSTS) {
+  if (post.landmark !== landmark) continue;
+  const record = residentPeds.get(id);
+  if (!record?.ped.isAlive || record.ped.brain !== record.brain) return null;
+  const work = portWorkPoint(game, id);
+  return Boolean(work && currentGoal(record.resident, activeState.minute) === 'work'
+   && record.brain.shiftPhase === 'working' && Math.hypot(record.ped.position.x - work.x, record.ped.position.z - work.z) <= 1.3);
+ }
+ return null;
+}
+
 function clock(minute:number):string { const m=((minute%1440)+1440)%1440; return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
 function panel():HTMLDivElement {
  let el=document.getElementById('tikk-autonomous-world') as HTMLDivElement|null;
