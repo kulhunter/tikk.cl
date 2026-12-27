@@ -28,6 +28,12 @@ const edits = [
   {
     path: 'src/systems/audio/index.ts',
     replacements: [
+      ["const V = AudioConfig.voices;", "const V = AudioConfig.voices;\nconst PAUSE_BUSES: readonly AudioBus[] = ['engine', 'ambient'];"],
+      ["  private graphFailed = false;", "  private graphFailed = false;\n  private gameplayPaused = false;"],
+      ["    this.cues.attach();", "    this.offs.push(\n      this.game.events.on('ui:paused', () => this.setGameplayPaused(true)),\n      this.game.events.on('ui:resumed', () => this.setGameplayPaused(false)),\n    );\n    this.cues.attach();"],
+      ["    this.graph?.setBusVolume(bus, v);", "    this.graph?.setBusVolume(bus, this.effectiveVolume(bus));"],
+      ["  private ensureGraph(): AudioGraph | null {", "  private effectiveVolume(bus: AudioBus): number {\n    return this.gameplayPaused && PAUSE_BUSES.includes(bus) ? 0 : this.busVolumes[bus];\n  }\n\n  private setGameplayPaused(paused: boolean): void {\n    if (this.gameplayPaused === paused) return;\n    this.gameplayPaused = paused;\n    for (const bus of PAUSE_BUSES) this.graph?.setBusVolume(bus, this.effectiveVolume(bus));\n  }\n\n  private ensureGraph(): AudioGraph | null {"],
+      ["    this.graph = AudioGraph.tryCreate(this.busVolumes);", "    const volumes = this.gameplayPaused ? { ...this.busVolumes, engine: 0, ambient: 0 } : this.busVolumes;\n    this.graph = AudioGraph.tryCreate(volumes);"],
       ["    this.ambient.update(dt);", "    // DAN starts without a continuous synthetic sound bed.\n    if (this.game.params.get('ambient') === 'on') this.ambient.update(dt);"],
     ],
   },
