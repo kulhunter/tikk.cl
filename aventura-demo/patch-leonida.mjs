@@ -299,6 +299,28 @@ const edits = [
       ],
     ],
   },
+  {
+    path: 'src/world/DayNight.ts',
+    replacements: [
+      ["    this.sky = new Sky();", `    this.sky = new Sky();
+    // The directional light follows the moon at night, but the sky must not
+    // treat that above-horizon light as the sun. Grade only the existing dome.
+    const skyMaterial = this.sky.material;
+    const output = 'gl_FragColor = vec4( texColor, 1.0 );';
+    if (!skyMaterial.fragmentShader.includes(output)) throw new Error('Unexpected Three.js Sky fragment output');
+    skyMaterial.uniforms.tikkSkyNight = { value: 0 };
+    skyMaterial.uniforms.tikkSkyHorizon = { value: this.horizonColor };
+    skyMaterial.fragmentShader = 'uniform float tikkSkyNight;\\n' +
+      'uniform vec3 tikkSkyHorizon;\\n' + skyMaterial.fragmentShader.replace(output, \`
+        if (tikkSkyNight > 0.0) {
+          float highSky = smoothstep(0.0, 0.65, direction.y);
+          vec3 nightSky = mix(tikkSkyHorizon, vec3(0.004, 0.009, 0.026), highSky);
+          texColor = mix(texColor, nightSky, tikkSkyNight);
+        }
+        gl_FragColor = vec4( texColor, 1.0 );\`);`],
+      ["    sampleKeys(HORIZON_KEYS, e, this.horizonColor);", "    sampleKeys(HORIZON_KEYS, e, this.horizonColor);\n    u.tikkSkyNight.value = 1 - MathUtils.smoothstep(e, -0.30, -0.025);"],
+    ],
+  },
 ];
 
 copyFileSync(join(here, 'tikk-dan-look.ts'), join(root, 'src/tikk-dan-look.ts'));
