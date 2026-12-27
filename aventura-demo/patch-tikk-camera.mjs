@@ -5,6 +5,18 @@ import { fileURLToPath } from 'node:url';
 const engine = join(dirname(fileURLToPath(import.meta.url)), 'leonida-engine');
 const files = {
   'src/systems/camera/index.ts': [
+    ['  private shakeStrength = 0;',
+      "  private readonly reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');\n  private shakeStrength = 0;"],
+    ['  shake(strength: number, seconds: number): void {', '  shake(strength: number, seconds: number): void {\n    if (this.reduceMotion?.matches) return;'],
+    ['    this.fovKickAmount += delta;', '    if (this.reduceMotion?.matches) return;\n    this.fovKickAmount += delta;'],
+    ['    // Decay kicks and shake.', `    // Respect live system changes without altering steering, view modes or normal FOV.
+    if (this.reduceMotion?.matches) {
+      this.shakeDuration = 0;
+      this.shakeStrength = 0;
+      this.shakeOffset.set(0, 0, 0);
+      this.fovKickAmount = 0;
+    }
+    // Decay kicks and shake.`],
     ["export type CameraMode = 'thirdPerson' | 'aim' | 'vehicle' | 'cinematic' | 'map';",
       "export type CameraMode = 'thirdPerson' | 'firstPerson' | 'aim' | 'vehicle' | 'cinematic' | 'map';"],
     ["  private prevMode: CameraMode = 'thirdPerson';",
