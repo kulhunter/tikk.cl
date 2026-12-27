@@ -59,6 +59,8 @@ class Touch implements GameSystem {
   private talkButton!: HTMLButtonElement;
   private lightsButton!: HTMLButtonElement;
   private driveButton!: HTMLButtonElement;
+  private leaveDriveButton!: HTMLButtonElement;
+  private driveInProgress = false;
   private raceControlShown = true;
   private talkControlShown = true;
   private mounted = false;
@@ -144,6 +146,8 @@ class Touch implements GameSystem {
     this.lightsButton.hidden = true;
     this.lightsButton.setAttribute('aria-pressed', 'false');
     this.driveButton = this.button(this.actions, 'Desafío de manejo', () => this.action('KeyB'));
+    this.leaveDriveButton = this.button(this.actions, 'Salir de la prueba', () => this.action('KeyX'));
+    this.leaveDriveButton.hidden = true;
     this.button(this.modalTools, 'Alejar', () => this.mapZoom(1));
     this.button(this.modalTools, 'Acercar', () => this.mapZoom(-1));
     this.button(this.modalTools, 'Cerrar mapa', () => this.tap('KeyM'));
@@ -238,7 +242,14 @@ class Touch implements GameSystem {
     }
     // Integrating a subset of features must not expose inert shortcuts.
     const talk = this.game.systems.has('tikk-residents');
-    const race = this.game.systems.has('tikk-driving') || this.game.systems.has('tikk-drive');
+    const hasPortDrive = this.game.systems.has('tikk-driving');
+    const race = this.mounted && (hasPortDrive || this.game.systems.has('tikk-drive'));
+    const active = race && hasPortDrive && this.game.state.blips.some(b => b.id === 'tikk-driving-run');
+    if (this.driveInProgress !== active) {
+      this.driveInProgress = active;
+      this.driveButton.textContent = active ? 'Retomar GPS de la prueba' : 'Desafío de manejo';
+      this.leaveDriveButton.hidden = !active;
+    }
     if (this.talkControlShown !== talk) this.talkButton.hidden = !(this.talkControlShown = talk);
     if (this.raceControlShown !== race) this.driveButton.hidden = !(this.raceControlShown = race);
     this.refreshNearby(ready);

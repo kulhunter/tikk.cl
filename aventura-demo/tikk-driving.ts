@@ -93,6 +93,12 @@ class PortDrive implements GameSystem {
     }
     this.panel.hidden = Boolean(g.ui?.isModal || g.state.interior || busy || !inVehicle);
     if (this.panel.hidden || g.input.isBlocked) return;
+    if (this.next >= 0 && g.input.wasPressed('KeyX')) {
+      this.clear();
+      this.message = 'Prueba del Puerto';
+      g.ui?.notify('Saliste de la prueba de conducción');
+      return;
+    }
     if (g.input.wasPressed('KeyB')) {
       if (this.next < 0) {
         const previous = g.navigation?.waypoint;
@@ -127,7 +133,7 @@ class PortDrive implements GameSystem {
       const goalDistance = Math.ceil(advanced ? distance(player.position, current.position) : metres);
       this.renderFeedback(advanced ? 'ahead' : phase, this.stopped);
       this.setText(`Prueba del Puerto · ${this.next + 1}/${this.stops.length} · ${current.label}`,
-        `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock} · B: GPS`);
+        `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock} · B: GPS · X: salir`);
     } else {
       const record = this.best === null ? '' : ` · Récord ${timer(this.best)}`;
       this.renderFeedback('ahead', 0, false);
