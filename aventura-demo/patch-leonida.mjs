@@ -26,8 +26,37 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/traffic/TrafficDriver.ts',
+    replacements: [
+      ["import { Vector3 } from 'three';", "import { Vector3 } from 'three';\nimport { Config } from '../../core/Config';"],
+      ["    if (node.hasLight && !this.committed && t < 1) {", `    const gateCrossing = node.hasLight && this.edge.kind === 'street' && this.edge.sidewalks.length > 0 &&
+      Math.abs(node.position.x - Config.player.spawn.x) < 1 &&
+      Math.abs(node.position.z - Config.player.spawn.z) < 38;
+    // Lane endpoints are at the junction; the zebra is on the approach.
+    // Stop the front of the car before the outer edge of the painted stripes.
+    const stopOffset = gateCrossing
+      ? Config.world.sidewalkWidth / 2 + 1.3 + v.length / 2 + .65
+      : D.stopLineOffset;
+    const signalDistance = gateCrossing ? distToEnd - stopOffset : distToEnd;
+    if (node.hasLight && !this.committed && t < 1) {`],
+      ["const yellowStop = signal.yellow && distToEnd >", "const yellowStop = signal.yellow && signalDistance >"],
+      ["if (distToEnd < D.commitDistance && speed > D.commitSpeed)", "if (signalDistance < (gateCrossing ? -.35 : D.commitDistance) && speed > D.commitSpeed)"],
+      ["const gap = distToEnd - D.stopLineOffset;", "const gap = distToEnd - stopOffset;"],
+      ["    c.handbrake = false;", `    // The legacy NPC pedal can engage reverse around zero speed. Hold still
+    // here without reversing or changing the player's brake/reverse controls.
+    c.handbrake = gateCrossing && this.stoppedForLight && speed < .65;
+    if (c.handbrake) c.brake = 0;`],
+    ],
+  },
+  {
     path: 'src/systems/audio/index.ts',
     replacements: [
+      ["const V = AudioConfig.voices;", "const V = AudioConfig.voices;\nconst PAUSE_BUSES: readonly AudioBus[] = ['engine', 'ambient'];"],
+      ["  private graphFailed = false;", "  private graphFailed = false;\n  private gameplayPaused = false;"],
+      ["    this.cues.attach();", "    this.offs.push(\n      this.game.events.on('ui:paused', () => this.setGameplayPaused(true)),\n      this.game.events.on('ui:resumed', () => this.setGameplayPaused(false)),\n    );\n    this.cues.attach();"],
+      ["    this.graph?.setBusVolume(bus, v);", "    this.graph?.setBusVolume(bus, this.effectiveVolume(bus));"],
+      ["  private ensureGraph(): AudioGraph | null {", "  private effectiveVolume(bus: AudioBus): number {\n    return this.gameplayPaused && PAUSE_BUSES.includes(bus) ? 0 : this.busVolumes[bus];\n  }\n\n  private setGameplayPaused(paused: boolean): void {\n    if (this.gameplayPaused === paused) return;\n    this.gameplayPaused = paused;\n    for (const bus of PAUSE_BUSES) this.graph?.setBusVolume(bus, this.effectiveVolume(bus));\n  }\n\n  private ensureGraph(): AudioGraph | null {"],
+      ["    this.graph = AudioGraph.tryCreate(this.busVolumes);", "    const volumes = this.gameplayPaused ? { ...this.busVolumes, engine: 0, ambient: 0 } : this.busVolumes;\n    this.graph = AudioGraph.tryCreate(volumes);"],
       ["    this.ambient.update(dt);", "    // DAN starts without a continuous synthetic sound bed.\n    if (this.game.params.get('ambient') === 'on') this.ambient.update(dt);"],
     ],
   },
@@ -48,7 +77,11 @@ const edits = [
   },
   {
     path: 'src/core/peers.ts',
-    replacements: [["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"]],
+    replacements: [
+      ["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"],
+      ["  readonly playerVehicle: IVehicle | null;", "  readonly playerVehicle: IVehicle | null;\n  togglePlayerLights(): void;"],
+      ["  readonly isPaused: boolean;", "  recenterMap?(): void;\n  readonly isPaused: boolean;"],
+    ],
   },
   {
     path: 'src/systems/vehicles/PlayerControl.ts',
@@ -56,7 +89,9 @@ const edits = [
       ["import { VehicleConfig } from './config';", "import { VehicleConfig } from './config';\nimport { safeVehicleExit } from './SafeVehicleExit';"],
       ["      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent();", "      if (c.throttle || c.brake) this.setPrompt(null);\n      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent(true);"],
       ["    this.setPrompt(`${carjack ? 'Steal' : 'Enter'} ${target.archetype.name}`);", "    this.setPrompt(`${carjack ? 'Tomar' : 'Subir a'} ${target.archetype.name}`);"],
+      ["      if (!blocked && input.wasPressed('KeyL')) v.lightsOverride = !v.state.lightsOn;", "      if (!blocked && input.wasPressed('KeyL')) this.toggleLights();"],
       ["  exitCurrent(): void {", "  exitCurrent(requireClear = false): void {"],
+      ["  private honk(v: Vehicle): void {", "  toggleLights(): void {\n    const v = this.vehicle;\n    const g = this.game;\n    if (!v || !v.isAlive || v.state.wrecked || !v.playerDriven || g.input.isBlocked ||\n        !g.systems.has('player') || !g.player.isAlive || !g.player.isMounted) return;\n    v.lightsOverride = !v.state.lightsOn;\n  }\n\n  private honk(v: Vehicle): void {"],
       ["    const door = v.seatDoorPosition(0, this.door);\n    v.exit(g.player.entity);", "    const door = v.seatDoorPosition(0, this.door);\n    const exit = requireClear ? safeVehicleExit(g, v, door) : door;\n    if (!exit) {\n      this.setPrompt('Sin espacio para bajar · mueve el auto');\n      return;\n    }\n    this.setPrompt(null);\n    v.exit(g.player.entity);\n    v.controls.brake = 0;"],
       ["    g.player.dismount(door);", "    g.player.dismount(exit);"],
     ],
@@ -86,7 +121,19 @@ const edits = [
   {
     path: 'src/systems/ui/index.ts',
     replacements: [
+      ["  pause(): void {", "  recenterMap(): void { this.fullMap?.centerOnPlayer(); }\n\n  pause(): void {"],
       ["    if (this.game.input.pointerLocked || this.isModal) return;", "    if (this.game.input.pointerLocked || this.isModal || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
+    ],
+  },
+  {
+    path: 'src/ui/FullMap.ts',
+    replacements: [
+      ["    const p = this.game.state.playerPos;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.view.zoom = F.startZoom * this.dpr;",
+       "    this.centerOnPlayer();\n    this.view.zoom = F.startZoom * this.dpr;"],
+      ["  private zoomAt(clientX: number, clientY: number, factor: number): void {",
+       "  centerOnPlayer(): void {\n    if (!this.visible) return;\n    const p = this.game.state.playerPos;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.showCoords(p);\n  }\n\n  private zoomAt(clientX: number, clientY: number, factor: number): void {"],
+      ["    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;",
+       "    this.showCoords(w);\n  }\n\n  private showCoords(w: { x: number; z: number }): void {\n    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;"],
     ],
   },
   {
@@ -168,6 +215,13 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/ui/index.ts',
+    replacements: [
+      ["    game.events.emit(event, {});\n    this.lockPointer();",
+       "    game.events.emit(event, {});\n    const coast = game.systems.get<import('../../core/System').GameSystem & { hasNewPlayerGuide?: boolean }>('tikk-coast');\n    if (!coast?.hasNewPlayerGuide) this.lockPointer();"],
+    ],
+  },
+  {
     path: 'src/ui/styles.css',
     replacements: [
       ["#ui > * {\n  pointer-events: auto;\n}",
@@ -208,6 +262,7 @@ const edits = [
   {
     path: 'src/systems/vehicles/index.ts',
     replacements: [
+      ["  get playerVehicle(): Vehicle | null {", "  togglePlayerLights(): void { this.control.toggleLights(); }\n\n  get playerVehicle(): Vehicle | null {"],
       ["  exitCurrent(): void {", "  requestExit(): void { this.control.exitCurrent(true); }\n\n  exitCurrent(): void {"],
 
       ["      else this.renderer.hide(v.slot);\n",""],
@@ -299,6 +354,28 @@ const edits = [
       ],
     ],
   },
+  {
+    path: 'src/world/DayNight.ts',
+    replacements: [
+      ["    this.sky = new Sky();", `    this.sky = new Sky();
+    // The directional light follows the moon at night, but the sky must not
+    // treat that above-horizon light as the sun. Grade only the existing dome.
+    const skyMaterial = this.sky.material;
+    const output = 'gl_FragColor = vec4( texColor, 1.0 );';
+    if (!skyMaterial.fragmentShader.includes(output)) throw new Error('Unexpected Three.js Sky fragment output');
+    skyMaterial.uniforms.tikkSkyNight = { value: 0 };
+    skyMaterial.uniforms.tikkSkyHorizon = { value: this.horizonColor };
+    skyMaterial.fragmentShader = 'uniform float tikkSkyNight;\\n' +
+      'uniform vec3 tikkSkyHorizon;\\n' + skyMaterial.fragmentShader.replace(output, \`
+        if (tikkSkyNight > 0.0) {
+          float highSky = smoothstep(0.0, 0.65, direction.y);
+          vec3 nightSky = mix(tikkSkyHorizon, vec3(0.004, 0.009, 0.026), highSky);
+          texColor = mix(texColor, nightSky, tikkSkyNight);
+        }
+        gl_FragColor = vec4( texColor, 1.0 );\`);`],
+      ["    sampleKeys(HORIZON_KEYS, e, this.horizonColor);", "    sampleKeys(HORIZON_KEYS, e, this.horizonColor);\n    u.tikkSkyNight.value = 1 - MathUtils.smoothstep(e, -0.30, -0.025);"],
+    ],
+  },
 ];
 
 copyFileSync(join(here, 'tikk-dan-look.ts'), join(root, 'src/tikk-dan-look.ts'));
@@ -307,12 +384,15 @@ const coastSystem = join(root, 'src/systems/tikk-coast');
 mkdirSync(coastSystem, { recursive: true });
 copyFileSync(join(here, 'tikk-coast.ts'), join(coastSystem, 'index.ts'));
 
-for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-dispatch', 'tikk-port-cargo', 'tikk-port-signage', 'tikk-port-yard']) {
+for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-dispatch', 'tikk-port-cargo', 'tikk-port-signage', 'tikk-port-yard', 'tikk-yard-inspection']) {
   const system = join(root, 'src/systems', id);
   mkdirSync(system, { recursive: true });
   copyFileSync(join(here, id + '.ts'), join(system, 'index.ts'));
 }
 copyFileSync(join(here, 'tikk-touch.css'), join(root, 'src/systems/tikk-touch/touch.css'));
+const headlightsSystem = join(root, 'src/systems/tikk-player-headlights');
+mkdirSync(headlightsSystem, { recursive: true });
+copyFileSync(join(here, 'tikk-player-headlights.ts'), join(headlightsSystem, 'index.ts'));
 const residents = join(root, 'src/systems/tikk-residents');
 mkdirSync(residents, { recursive: true });
 writeFileSync(join(residents, 'index.ts'), "export { residentInteractionModule as default } from '../../tikk-world-state';\n");
