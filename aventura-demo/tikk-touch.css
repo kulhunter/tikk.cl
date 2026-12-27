@@ -154,6 +154,23 @@
   box-shadow: 0 0 0 3px #f6d99e23, 0 4px 14px #0008;
 }
 .tikk-touch-stick.is-active .tikk-touch-thumb { background: #ead095c4; }
+.tikk-touch-speed {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 72%;
+  padding: 1px 4px;
+  border-radius: 5px;
+  color: #ffefd1;
+  background: #101821e9;
+  font-size: 10px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tikk-touch-speed.is-reversing { color: #ffdc95; background: #553b23; }
 .tikk-touch-look.is-active { background: radial-gradient(ellipse at right, #e6d09e14, transparent 66%); }
 .tikk-touch-nearby {
   position: absolute;
