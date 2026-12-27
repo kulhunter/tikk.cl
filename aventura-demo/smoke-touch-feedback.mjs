@@ -27,11 +27,15 @@ try {
   const hint = view.locator('.tikk-touch-look-hint');
   const stick = view.locator('.tikk-touch-stick');
 
+  await frame.waitForFunction(() => window.__GAME_READY__ && !window.__game.input.isBlocked);
+  // This smoke exercises the basic touch layer; the guide has its own
+  // smoke covering swipes through the text and its two controls.
+  await view.getByRole('button', { name: 'Ahora no', exact: true }).tap();
   await hint.waitFor();
   async function swipeAndMeasure() {
     await look.waitFor();
     const box = await look.boundingBox();
-    const x = box.x + 42, y = box.y + 85;
+    const x = Math.round(box.x + 42), y = Math.round(box.y + 85);
     const yaw = await frame.evaluate(() => window.__game.camera.yaw);
     await touch('touchStart', [{ id: 1, x, y }]);
     await frame.waitForFunction(() => document.querySelector('.tikk-touch-look').classList.contains('is-active'));
