@@ -271,9 +271,13 @@ class Touch implements GameSystem {
       if (!start.cancelled && inside && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 14 &&
           this.playing && this.contextCode === start.code) this.action(start.code);
     }, { signal });
-    btn.addEventListener('pointercancel', e => {
-      if (this.contextTouch?.id === e.pointerId) this.contextTouch = null;
-    }, { signal });
+    const cancel = (e: PointerEvent): void => {
+      if (this.contextTouch?.id !== e.pointerId) return;
+      // Capture can be lost before an outside release reaches this button.
+      this.contextTouch = null;
+      this.suppressContextClickUntil = performance.now() + 450;
+    };
+    for (const event of ['pointercancel', 'lostpointercapture'] as const) btn.addEventListener(event, cancel, { signal });
     btn.addEventListener('click', e => {
       const pointer = e instanceof PointerEvent ? e.pointerType : '';
       if (performance.now() < this.suppressContextClickUntil &&
@@ -337,9 +341,13 @@ class Touch implements GameSystem {
           e.clientY >= box.top && e.clientY <= box.bottom &&
           Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 14) this.useVehicle();
     }, { signal });
-    button.addEventListener('pointercancel', e => {
-      if (this.vehicleTap?.id === e.pointerId) this.vehicleTap = null;
-    }, { signal });
+    const cancel = (e: PointerEvent): void => {
+      if (this.vehicleTap?.id !== e.pointerId) return;
+      // Capture can be lost before an outside release reaches this button.
+      this.vehicleTap = null;
+      this.suppressVehicleClickUntil = performance.now() + 450;
+    };
+    for (const event of ['pointercancel', 'lostpointercapture'] as const) button.addEventListener(event, cancel, { signal });
     button.addEventListener('click', e => {
       const pointer = e instanceof PointerEvent ? e.pointerType : '';
       if (performance.now() < this.suppressVehicleClickUntil &&

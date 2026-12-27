@@ -75,7 +75,22 @@ try {
   await talk.tap();
   await frame.waitForFunction(() => window.__nearbyPresses.includes('KeyY'));
   assert.deepEqual(await frame.evaluate(() => window.__nearbyPresses), ['KeyY']);
-  // Exercise the real browser regression intentionally: pointerup may be delivered without a click.
+  await talk.evaluate(el => el.addEventListener('gotpointercapture', e => {
+    window.__nearbyCapture = e.pointerId;
+  }, { once: true }));
+  const bounds = await talk.boundingBox();
+  const finger = { id: 20, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+  await touch('touchStart', [finger]);
+  await touch('touchMove', [{ ...finger, x: finger.x + 2 }]);
+  await frame.waitForFunction(() => window.__nearbyCapture !== undefined);
+  await talk.evaluate(el => {
+    if (!el.hasPointerCapture(window.__nearbyCapture)) throw new Error('Expected implicit capture');
+    el.releasePointerCapture(window.__nearbyCapture);
+  });
+  await touch('touchMove', [{ ...finger, y: finger.y - 90 }]);
+  await touch('touchEnd', []);
+  assert.deepEqual(await frame.evaluate(() => window.__nearbyPresses), ['KeyY'], 'interrupted touch is not an action');
+  // The next pointerup must work even if the browser emits no click.
   await frame.evaluate(() => {
     window.__nearbyPresses = [];
     document.addEventListener('click', event => {
