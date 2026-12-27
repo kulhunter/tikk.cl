@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { chromium, devices } from './leonida-engine/node_modules/playwright/index.mjs';
+
+const home=new URL(process.env.TIKK_TEST_URL||'http://127.0.0.1:8000/');
+home.searchParams.set('world','offline');
+const browser=await chromium.launch({executablePath:process.env.TIKK_CHROMIUM,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
+try{
+ const page=await browser.newPage({...devices['iPhone SE'],defaultBrowserType:'chromium',deviceScaleFactor:1,viewport:{width:320,height:568}});
+ const faults=[];
+ page.setDefaultTimeout(18000);
+ page.on('pageerror',e=>faults.push(e.message));
+ await page.route('**/*',r=>new URL(r.request().url()).origin===home.origin?r.continue():r.abort());
+ await page.addInitScript(()=>Object.defineProperty(window,'__game',{configurable:true,set(g){
+  Object.defineProperty(window,'__game',{value:g,configurable:true});g.renderer.render=()=>{};
+ }}));
+ await page.goto(home.href,{waitUntil:'domcontentloaded'});
+ const ui=page.frameLocator('#world');
+ const b=name=>ui.getByRole('button',{name,exact:true});
+ const legend=ui.locator('.fullmap-legend-row').filter({hasText:'Último auto'});
+ await b('Jugar como Dan').tap({timeout:60000});
+ const f=page.frames().find(f=>f.url().includes('/aventura-demo/leonida/'));
+ await b('Subir').waitFor();
+ const marker=()=>f.evaluate(()=>window.__game.state.blips.find(b=>b.id==='tikk-last-ride')||null);
+ const noMarker=()=>f.waitForFunction(()=>!window.__game.state.blips.some(b=>b.id==='tikk-last-ride'));
+ const mapCanvas=ui.locator('.fullmap canvas');
+ const initial=await f.evaluate(()=>{
+  const g=window.__game,p=g.player.position;
+  g.traffic?.setDensity(0);
+  for(const v of [...g.vehicles.all])if(v.position.distanceToSquared(p)<90)g.vehicles.despawn(v);
+  window.parkedTest=g.vehicles.spawn('sedan',{x:p.x+2.3,y:p.y+.12,z:p.z},g.player.heading,{parked:true});
+  g.navigation.setWaypoint(g.world.landmarks.byId('waffle_hut').door);
+  return {...g.navigation.waypoint};
+ });
+ assert.equal(await marker(),null);
+ await b('Mapa').tap();
+ await mapCanvas.waitFor();
+ assert.equal(await legend.count(),0);
+ await b('Cerrar mapa').tap();
+ await b('Subir').tap();await b('Bajar').waitFor();
+ assert.equal(await marker(),null);
+ await b('Bajar').tap();await b('Subir').waitFor();
+ await f.waitForFunction(()=>window.__game.state.blips.some(b=>b.id==='tikk-last-ride'));
+ const mark=await marker();
+ assert.equal(mark.kind,'lastRide');
+ assert.deepEqual(await f.evaluate(()=>({...window.__game.navigation.waypoint})),initial);
+ const distance=await f.evaluate(()=>{
+   const p=window.parkedTest.position, q=window.__game.state.blips.find(b=>b.id==='tikk-last-ride').position;
+   return Math.hypot(p.x-q.x,p.z-q.z);
+ });
+ assert.ok(distance<.35);
+ await f.evaluate(()=>{const g=window.__game,p=g.player.position.clone();window.lastWalkBack=p;g.player.teleport({x:p.x,y:p.y,z:p.z+30});});
+ for(const viewport of [{width:320,height:568},{width:568,height:320}]){
+  await page.setViewportSize(viewport);
+  await b('Mapa').tap();
+  await mapCanvas.waitFor();
+  // Check actual map canvas paint, not just the model or a marker hidden under the overlay.
+  await f.waitForFunction(()=>{
+    const c=document.querySelector('.fullmap canvas'),ctx=c?.getContext('2d');
+    if(!ctx||!c.width||!c.height)return false;
+    const a=ctx.getImageData(0,0,c.width,c.height).data;let hits=0;
+    for(let i=0;i<a.length;i+=4)if(a[i]===130&&a[i+1]===223&&a[i+2]===234&&++hits>=10)return true;
+    return false;
+  });
+  assert.equal(await legend.count(),1);
+  await b('Cerrar mapa').tap();
+  await mapCanvas.waitFor({state:'hidden'});
+ }
+ await f.evaluate(()=>window.__game.player.teleport(window.lastWalkBack));
+ await b('Subir').tap();await b('Bajar').waitFor();await noMarker();
+ await b('Bajar').tap();await b('Subir').waitFor();
+ await f.waitForFunction(()=>window.__game.state.blips.some(b=>b.id==='tikk-last-ride'));
+ await f.evaluate(()=>{
+  const g=window.__game,p=window.parkedTest.position.clone();
+  g.vehicles.despawn(window.parkedTest);
+  g.vehicles.spawn('sedan',{x:p.x,y:p.y,z:p.z+6},0,{parked:true});
+ });
+ await noMarker();
+ await b('Mapa').tap();await mapCanvas.waitFor();
+ assert.equal(await legend.count(),0);
+ assert.deepEqual(await f.evaluate(()=>({...window.__game.navigation.waypoint})),initial);
+ assert.deepEqual(faults,[]);
+ console.log('Home iPhone SE: physical mount and exit, map glyph portrait/landscape, no GPS changes, no stale marker on pool reuse.');
+}finally{await browser.close();}

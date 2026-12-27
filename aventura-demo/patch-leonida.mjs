@@ -127,10 +127,22 @@ const edits = [
     ],
   },
   {
+    path: 'src/core/GameState.ts',
+    replacements: [["  | 'vehicle'\n", "  | 'vehicle'\n  | 'lastRide'\n"]],
+  },
+  {
+    path: 'src/ui/blipStyles.ts',
+    replacements: [
+      ["  cop: { color: '#3a7bff'", "  lastRide: { color: '#82dfea', glyph: 'A', glyphColor: DARK, shape: 'square', pinToRim: true, legend: 'Último auto' },\n  cop: { color: '#3a7bff'"],
+      ["  'waypoint',\n", "  'waypoint',\n  'lastRide',\n"],
+    ],
+  },
+  {
     path: 'src/ui/FullMap.ts',
     replacements: [
       ["    const p = this.game.state.playerPos;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.view.zoom = F.startZoom * this.dpr;",
        "    this.centerOnPlayer();\n    this.view.zoom = F.startZoom * this.dpr;"],
+      ["    for (const kind of LEGEND_KINDS) {", "    for (const kind of LEGEND_KINDS) {\n      if (kind === 'lastRide' && !present.has(kind)) continue;"],
       ["  private zoomAt(clientX: number, clientY: number, factor: number): void {",
        "  centerOnPlayer(): void {\n    if (!this.visible) return;\n    const p = this.game.state.playerPos;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.showCoords(p);\n  }\n\n  private zoomAt(clientX: number, clientY: number, factor: number): void {"],
       ["    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;",
@@ -387,7 +399,7 @@ const coastSystem = join(root, 'src/systems/tikk-coast');
 mkdirSync(coastSystem, { recursive: true });
 copyFileSync(join(here, 'tikk-coast.ts'), join(coastSystem, 'index.ts'));
 
-for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-dispatch', 'tikk-port-cargo', 'tikk-port-signage', 'tikk-port-yard', 'tikk-yard-inspection']) {
+for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-last-ride', 'tikk-dispatch', 'tikk-port-cargo', 'tikk-port-signage', 'tikk-port-yard', 'tikk-yard-inspection']) {
   const system = join(root, 'src/systems', id);
   mkdirSync(system, { recursive: true });
   copyFileSync(join(here, id + '.ts'), join(system, 'index.ts'));
