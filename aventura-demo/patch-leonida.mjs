@@ -26,6 +26,29 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/traffic/TrafficDriver.ts',
+    replacements: [
+      ["import { Vector3 } from 'three';", "import { Vector3 } from 'three';\nimport { Config } from '../../core/Config';"],
+      ["    if (node.hasLight && !this.committed && t < 1) {", `    const gateCrossing = node.hasLight && this.edge.kind === 'street' && this.edge.sidewalks.length > 0 &&
+      Math.abs(node.position.x - Config.player.spawn.x) < 1 &&
+      Math.abs(node.position.z - Config.player.spawn.z) < 38;
+    // Lane endpoints are at the junction; the zebra is on the approach.
+    // Stop the front of the car before the outer edge of the painted stripes.
+    const stopOffset = gateCrossing
+      ? Config.world.sidewalkWidth / 2 + 1.3 + v.length / 2 + .65
+      : D.stopLineOffset;
+    const signalDistance = gateCrossing ? distToEnd - stopOffset : distToEnd;
+    if (node.hasLight && !this.committed && t < 1) {`],
+      ["const yellowStop = signal.yellow && distToEnd >", "const yellowStop = signal.yellow && signalDistance >"],
+      ["if (distToEnd < D.commitDistance && speed > D.commitSpeed)", "if (signalDistance < (gateCrossing ? -.35 : D.commitDistance) && speed > D.commitSpeed)"],
+      ["const gap = distToEnd - D.stopLineOffset;", "const gap = distToEnd - stopOffset;"],
+      ["    c.handbrake = false;", `    // The legacy NPC pedal can engage reverse around zero speed. Hold still
+    // here without reversing or changing the player's brake/reverse controls.
+    c.handbrake = gateCrossing && this.stoppedForLight && speed < .65;
+    if (c.handbrake) c.brake = 0;`],
+    ],
+  },
+  {
     path: 'src/systems/audio/index.ts',
     replacements: [
       ["    this.ambient.update(dt);", "    // DAN starts without a continuous synthetic sound bed.\n    if (this.game.params.get('ambient') === 'on') this.ambient.update(dt);"],
