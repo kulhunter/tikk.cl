@@ -27,6 +27,7 @@ const HEAD_WRECK = new Color(0.12, 0.12, 0.1);
 const TAIL_OFF = new Color(0.32, 0.05, 0.05);
 const TAIL_ON = new Color(0.72, 0.08, 0.08);
 const TAIL_BRAKE = new Color(1.0, 0.14, 0.12);
+const REVERSE_ON = new Color(0.92, 0.96, 1.0);
 const TAIL_WRECK = new Color(0.08, 0.02, 0.02);
 const BAR_OFF = new Color(0x1a1a28);
 const BAR_RED = new Color(1.0, 0.1, 0.1);
@@ -50,13 +51,18 @@ export class VehicleRenderer {
   private readonly spinQuat = new Quaternion();
   private readonly color = new Color();
   private readonly base = new Color();
+  private readonly reverseLens: CarPart = {
+    kind: 'taillight', role: 'taillight', index: 0, wheel: -1, rotX: 0,
+    offset: new Vector3(), size: new Vector3(0.19, 0.066, 0.105),
+  };
   private readonly drawCount = new Map<CarPartKind, number>();
 
   constructor(parent: Group, readonly capacity: number) {
     this.materials = createCarMaterials();
     const geometries = carPartGeometries();
     for (const kind of CAR_PART_KINDS) {
-      const count = capacity * CAR_PART_INSTANCES[kind];
+      // Only the locally driven car can add white lenses; share the rear-light draw call.
+      const count = capacity * CAR_PART_INSTANCES[kind] + (kind === 'taillight' ? 2 : 0);
       const mesh = new InstancedMesh(geometries[kind], materialForPart(kind, this.materials), count);
       mesh.name = `vehicles:${kind}`;
       mesh.frustumCulled = false;
@@ -97,15 +103,29 @@ export class VehicleRenderer {
     this.base.set(v.color).multiplyScalar(VehicleConfig.damage.tierDarkening[tier]);
     const wrecked = v.state.wrecked;
     const lightsOn = v.state.lightsOn && !wrecked;
-    const braking = !wrecked && v.hasController && v.controls.brake > 0.1 && v.state.forwardSpeed > 0.3;
+    const speed = v.state.forwardSpeed;
+    const reversing = !wrecked && v.playerDriven && speed < -0.15;
+    const { brake, throttle, handbrake } = v.controls;
+    const braking = !wrecked && v.hasController && (v.playerDriven
+      ? handbrake || (brake > 0.1 && (!reversing || throttle > 0.1)) || (reversing && throttle > 0.1)
+      : brake > 0.1 && speed > 0.3);
     const sirenRed = v.state.sirenOn && (timeSec % VehicleConfig.lights.sirenFlashPeriod) * 2 < VehicleConfig.lights.sirenFlashPeriod;
 
     for (const part of parts) {
       this.writePart(v, part, night01, lightsOn, braking, sirenRed, wrecked);
+      // S (also the touch reverse pedal) brakes first. White only appears
+      // once the car is actually moving backwards, not on input alone.
+      if (reversing && part.kind === 'taillight') {
+        this.reverseLens.offset.set(
+          part.offset.x - Math.sign(part.offset.x) * (part.size.x * 0.5 + 0.115),
+          part.offset.y, part.offset.z - 0.052,
+        );
+        this.writePart(v, this.reverseLens, night01, lightsOn, braking, sirenRed, wrecked, REVERSE_ON);
+      }
     }
   }
 
-  private writePart(v: Vehicle, p: CarPart, night01: number, lightsOn: boolean, braking: boolean, sirenRed: boolean, wrecked: boolean): void {
+  private writePart(v: Vehicle, p: CarPart, night01: number, lightsOn: boolean, braking: boolean, sirenRed: boolean, wrecked: boolean, overrideColor?: Color): void {
     const mesh = this.meshes.get(p.kind) as InstancedMesh;
     const index = this.drawCount.get(p.kind) ?? 0;
     this.drawCount.set(p.kind, index + 1);
@@ -122,6 +142,10 @@ export class VehicleRenderer {
     mesh.setMatrixAt(index, this.mat);
 
     const c = this.color;
+    if (overrideColor) {
+      mesh.setColorAt(index, overrideColor);
+      return;
+    }
     switch (p.role) {
       case 'paint':
         c.copy(this.base);

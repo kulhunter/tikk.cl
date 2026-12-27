@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { chromium, devices } from './leonida-engine/node_modules/playwright/index.mjs';
 
-const base = process.env.TIKK_TEST_URL || 'http://127.0.0.1:8000';
+const base = new URL(process.env.TIKK_TEST_URL || 'http://127.0.0.1:8000');
+base.searchParams.set('world', 'offline');
 const browser = await chromium.launch({
   executablePath: process.env.TIKK_CHROMIUM, headless: true,
   args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-dev-shm-usage'],
@@ -21,7 +22,7 @@ try {
       },
     });
   });
-  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  await page.goto(base.href, { waitUntil: 'domcontentloaded' });
   const view = page.frameLocator('#world');
   await view.getByRole('button', { name: 'Jugar como Dan' }).tap({ timeout: 60000 });
   const frame = page.frames().find(f => f.url().includes('/aventura-demo/leonida/'));
@@ -56,9 +57,58 @@ try {
   await view.getByRole('button', { name: 'Acercar' }).tap();
   await view.getByRole('button', { name: 'Cerrar mapa' }).tap();
   await view.locator('.fullmap').waitFor({ state: 'hidden' });
+  const guide = view.locator('#tikk-coast-run');
+  await guide.getByRole('button', { name: 'Marcar el comedor' }).tap();
+  const marked = await frame.evaluate(() => {
+    const g = window.__game, coast = g.systems.get('tikk-coast');
+    return { waypoint: { ...g.navigation.waypoint }, elapsed: coast.time,
+      objective: g.state.blips.some(b => b.id === 'tikk-coast-run') };
+  });
+  assert.ok(Number.isFinite(marked.waypoint.x), 'guide marks the comedor');
+  assert.equal(marked.elapsed, 0, 'marking does not start the timer');
+  assert.equal(marked.objective, false, 'marking does not accept the job');
+  await frame.evaluate(() => {
+    const g = window.__game, pin = g.navigation.waypoint;
+    g.player.teleport({ x: pin.x + 6, y: pin.y + .15, z: pin.z });
+  });
+  await guide.getByRole('button', { name: 'Iniciar encargo' }).tap();
+  await frame.waitForFunction(() => document.querySelector('#tikk-coast-run')?.textContent.includes('1/3'));
+
+  // Place a distinct destination using the real touch map while the job is active.
+  await view.getByRole('button', { name: 'Mapa', exact: true }).tap();
+  await view.locator('.fullmap').waitFor();
+  const jobMap = await view.locator('.fullmap canvas').boundingBox();
+  await page.touchscreen.tap(jobMap.x + jobMap.width * .73, jobMap.y + jobMap.height * .70);
+  const detour = await frame.evaluate(() => {
+    const { state } = window.__game;
+    const stop = state.blips.find(b => b.id === 'tikk-coast-run').position;
+    const pin = state.waypoint;
+    if (!pin || Math.hypot(pin.x - stop.x, pin.z - stop.z) <= 12) throw Error('The detour must differ from the stop');
+    return { ...pin };
+  });
+  await view.getByRole('button', { name: 'Cerrar mapa' }).tap();
+  await view.locator('.fullmap').waitFor({ state: 'hidden' });
+  const visitStop = async leg => {
+    await frame.evaluate(() => {
+      const g = window.__game;
+      const stop = g.state.blips.find(b => b.id === 'tikk-coast-run').position;
+      g.player.teleport({ ...stop, y: stop.y + .15 });
+    });
+    await frame.waitForFunction(value => document.querySelector('#tikk-coast-run')?.textContent.includes(value), leg);
+  };
+  await visitStop('2/3');
+  assert.deepEqual(await frame.evaluate(() => ({ ...window.__game.state.waypoint })), detour,
+    'a deliberately selected map pin survives advancing the job');
   await view.getByRole('button', { name: 'Acciones' }).tap();
   await view.getByRole('button', { name: 'Encargo de la Costa' }).tap();
-  await frame.waitForFunction(() => document.querySelector('#tikk-coast-run')?.textContent.includes('1/3'));
+  const followsObjective = () => {
+    const { blips, waypoint } = window.__game.state;
+    const stop = blips.find(b => b.id === 'tikk-coast-run').position;
+    return waypoint?.x === stop.x && waypoint?.z === stop.z;
+  };
+  await frame.waitForFunction(followsObjective);
+  await visitStop('3/3');
+  await frame.waitForFunction(followsObjective);
 
   await frame.evaluate(() => {
     const g = window.__game;
@@ -88,10 +138,10 @@ try {
       game.renderer.render = () => {};
     } });
   });
-  await desktop.goto(base + '/aventura-demo/leonida/', { waitUntil: 'domcontentloaded' });
+  await desktop.goto(new URL('aventura-demo/leonida/?world=offline', base).href, { waitUntil: 'domcontentloaded' });
   await desktop.waitForFunction(ready);
   assert.equal(await desktop.locator('#tikk-touch').isVisible(), false);
-  console.log('Touch smoke (iPhone 11 emulation): walk/look multitouch, cancel, map/GPS, coastal job, enter/drive/exit vehicle, pause; desktop overlay stays hidden.');
+  console.log('Touch smoke (iPhone 11 emulation): walk/look multitouch, cancel, map/GPS detour retained across coastal checkpoint, enter/drive/exit vehicle, pause; desktop overlay stays hidden.');
 } finally {
   await browser.close();
 }

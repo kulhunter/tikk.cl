@@ -4,8 +4,8 @@ import './touch.css';
 
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const;
 const NONE = -1;
-const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyE', 'KeyB'] as const;
-const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyE: 'Interactuar', KeyB: 'Iniciar carrera' } as const;
+const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyK', 'KeyE', 'KeyB'] as const;
+const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyK: 'Revisar punto', KeyE: 'Interactuar', KeyB: 'Iniciar carrera' } as const;
 
 class Touch implements GameSystem {
   private readonly controller = new AbortController();
@@ -18,6 +18,8 @@ class Touch implements GameSystem {
   private readonly nearby = document.createElement('div');
   private readonly look = document.createElement('div');
   private readonly controls = document.createElement('div');
+  private readonly vehicleHint = document.createElement('div');
+  private vehicleHintTimer = 0;
   private readonly actions = document.createElement('div');
   private readonly tools = document.createElement('div');
   private readonly modalTools = document.createElement('div');
@@ -89,6 +91,9 @@ class Touch implements GameSystem {
     this.nearbyButton = this.button(this.nearby, 'Interactuar');
     this.bindNearbyTap();
     this.controls.className = 'tikk-touch-controls';
+    this.vehicleHint.className = 'tikk-touch-vehicle-hint';
+    this.vehicleHint.setAttribute('role', 'status');
+    this.play.append(this.vehicleHint);
     this.tools.className = 'tikk-touch-tools';
     this.actions.className = 'tikk-touch-actions';
     this.actions.id = 'tikk-touch-actions';
@@ -129,6 +134,10 @@ class Touch implements GameSystem {
     this.button(this.modalTools, 'Alejar', () => this.mapZoom(1));
     this.button(this.modalTools, 'Acercar', () => this.mapZoom(-1));
     this.button(this.modalTools, 'Cerrar mapa', () => this.tap('KeyM'));
+    if (this.game.ui?.recenterMap) {
+      this.button(this.modalTools, 'Volver a Dan', () => this.game.ui?.recenterMap?.())
+        .classList.add('tikk-touch-map-center');
+    }
     this.button(this.dialogueTools, 'Continuar diálogo', () => this.tap('Space'));
     this.button(this.dispatchTools, 'Cerrar despacho', () => this.tap('KeyN'));
 
@@ -271,9 +280,13 @@ class Touch implements GameSystem {
       if (!start.cancelled && inside && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 14 &&
           this.playing && this.contextCode === start.code) this.action(start.code);
     }, { signal });
-    btn.addEventListener('pointercancel', e => {
-      if (this.contextTouch?.id === e.pointerId) this.contextTouch = null;
-    }, { signal });
+    const cancel = (e: PointerEvent): void => {
+      if (this.contextTouch?.id !== e.pointerId) return;
+      // Capture can be lost before an outside release reaches this button.
+      this.contextTouch = null;
+      this.suppressContextClickUntil = performance.now() + 450;
+    };
+    for (const event of ['pointercancel', 'lostpointercapture'] as const) btn.addEventListener(event, cancel, { signal });
     btn.addEventListener('click', e => {
       const pointer = e instanceof PointerEvent ? e.pointerType : '';
       if (performance.now() < this.suppressContextClickUntil &&
@@ -337,9 +350,13 @@ class Touch implements GameSystem {
           e.clientY >= box.top && e.clientY <= box.bottom &&
           Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 14) this.useVehicle();
     }, { signal });
-    button.addEventListener('pointercancel', e => {
-      if (this.vehicleTap?.id === e.pointerId) this.vehicleTap = null;
-    }, { signal });
+    const cancel = (e: PointerEvent): void => {
+      if (this.vehicleTap?.id !== e.pointerId) return;
+      // Capture can be lost before an outside release reaches this button.
+      this.vehicleTap = null;
+      this.suppressVehicleClickUntil = performance.now() + 450;
+    };
+    for (const event of ['pointercancel', 'lostpointercapture'] as const) button.addEventListener(event, cancel, { signal });
     button.addEventListener('click', e => {
       const pointer = e instanceof PointerEvent ? e.pointerType : '';
       if (performance.now() < this.suppressVehicleClickUntil &&
@@ -351,7 +368,12 @@ class Touch implements GameSystem {
   private useVehicle(): void {
     if (!this.playing || !this.game.player.isAlive) return;
     if (!this.game.player.isMounted) {
-      this.game.vehicles?.enterNearest();
+      const vehicles = this.game.vehicles;
+      if (!vehicles) return;
+      if (vehicles.enterNearest()) this.clearVehicleHint();
+      else this.showVehicleHint(this.game.state.interior === null
+        ? 'Acércate a un auto para subir.'
+        : 'No puedes subir a un auto aquí.');
       return;
     }
     if (!this.exitPress) {
@@ -359,6 +381,18 @@ class Touch implements GameSystem {
       this.exitPress = { armed: true, seenFixed: false, attempts: 1, gap: 0 };
       this.game.input.hold('KeyF');
     }
+  }
+
+  private showVehicleHint(text: string): void {
+    window.clearTimeout(this.vehicleHintTimer);
+    this.vehicleHint.textContent = text;
+    this.vehicleHintTimer = window.setTimeout(() => this.clearVehicleHint(), 3200);
+  }
+
+  private clearVehicleHint(): void {
+    window.clearTimeout(this.vehicleHintTimer);
+    this.vehicleHintTimer = 0;
+    if (this.vehicleHint.textContent) this.vehicleHint.textContent = '';
   }
 
   private finishExitFrame(): void {
@@ -537,6 +571,7 @@ class Touch implements GameSystem {
 
   private reset(): void {
     this.clearExitPress();
+    this.clearVehicleHint();
     this.vehicleTap = null;
     this.contextTouch = null;
     this.clearMovement();

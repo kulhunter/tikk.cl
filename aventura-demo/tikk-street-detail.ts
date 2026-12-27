@@ -1,4 +1,4 @@
-import { Color, IcosahedronGeometry, InstancedMesh, Mesh, Object3D, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3, type Texture, type TextureLoader } from 'three';
+import { AdditiveBlending, CanvasTexture, Color, Matrix4, MeshBasicMaterial, PlaneGeometry, IcosahedronGeometry, InstancedMesh, Mesh, Object3D, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3, type Texture, type TextureLoader } from 'three';
 import { Config } from './core/Config';
 import type { Game } from './core/Game';
 import { GeometryBatch } from './gfx/GeometryBatch';
@@ -88,11 +88,95 @@ export function applyStreetDetail(material: MeshStandardMaterial, kind: 'road' |
   material.needsUpdate = true;
 }
 
+/** Small baked pools under the actual starter-street fixtures, not engine lights. */
+function addGateLampPools(game: Game): void {
+  const heads = game.worldRoot.getObjectByName('props:lampGlow') as InstancedMesh | undefined;
+  if (!heads?.isInstancedMesh) return;
+  heads.updateWorldMatrix(true, false);
+  const matrix = new Matrix4(), position = new Vector3(), facing = new Vector3();
+  const sites: { x: number; y: number; z: number; yaw: number; distance: number }[] = [];
+  for (let i = 0; i < heads.count; i++) {
+    heads.getMatrixAt(i, matrix);
+    matrix.premultiply(heads.matrixWorld);
+    position.setFromMatrixPosition(matrix);
+    const distance = Math.hypot(position.x + 200, position.z + 822);
+    if (distance > 118 || position.y < 6.6 || position.y > 7.4) continue;
+    // The head’s local +X is the direction of the arm, toward the road.
+    facing.setFromMatrixColumn(matrix, 0).normalize();
+    const x = position.x + facing.x * 1.1, z = position.z + facing.z * 1.1;
+    const y = game.physics.groundHeightAt(x, z, 1, 2);
+    if (y === null || y < -.1 || y > .24) continue;
+    const lane = game.world.roadGraph.nearestLanePoint({ x, y, z });
+    if (!lane || Math.hypot(lane.point.x - x, lane.point.z - z) > 5.3) continue;
+    sites.push({ x, y: Math.max(y, Config.world.roadSurfaceY) + .008, z, yaw: Math.atan2(-facing.z, facing.x), distance });
+  }
+  sites.sort((a, b) => a.distance - b.distance);
+  if (!sites.length) return;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const halo = ctx.createRadialGradient(32, 32, 0, 32, 32, 31);
+  halo.addColorStop(0, 'rgba(255,255,255,0.90)');
+  halo.addColorStop(.24, 'rgba(255,255,255,0.69)');
+  halo.addColorStop(.55, 'rgba(255,255,255,0.29)');
+  halo.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, 64, 64);
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+
+  const count = Math.min(6, sites.length);
+  const material = new MeshBasicMaterial({
+    color: 0xffca88, map, transparent: true, depthWrite: false,
+    blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -1, opacity: 0,
+  });
+  const ground = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const pools = new InstancedMesh(ground, material, count);
+  pools.name = 'tikk-gate-lamp-pools';
+  const transform = new Object3D();
+  transform.scale.set(9.4, 1, 8.2);
+  for (let i = 0; i < count; i++) {
+    const { x, y, z, yaw } = sites[i];
+    transform.position.set(x, y, z);
+    transform.rotation.y = yaw;
+    transform.updateMatrix();
+    pools.setMatrixAt(i, transform.matrix);
+  }
+  pools.instanceMatrix.needsUpdate = true;
+  pools.computeBoundingSphere();
+  pools.onBeforeRender = () => {
+    const dusk = Math.max(0, Math.min(1, (game.world.night01 - .12) / .74));
+    material.opacity = .26 * dusk * dusk * (3 - 2 * dusk);
+  };
+  game.worldRoot.add(pools);
+}
+
 /** Tiny street hardware: same batch, one draw; flush to ground and non-blocking. */
 export function addGateStreetHardware(game: Game): void {
   if (!game.systems.has('world')) return;
   const batch = new GeometryBatch();
   const surface = Config.world.roadSurfaceY + .003;
+  // Service fixtures sit beyond the four-meter sidewalks, not in circulation.
+  // Plinth, door seam, louvers and labels read as layered street hardware up close.
+  for (const [x, z, street] of [[-211.65, -769, 1], [-188.35, -754, -1]]) {
+    const y = game.physics.groundHeightAt(x, z);
+    if (y === null || Math.abs(y) > .3) continue;
+    batch.addBox(x, y + .055, z, .90, .11, 1.35, 0x77736c);
+    batch.addBox(x, y + .68, z, .58, 1.18, 1.02, 0x7d8c88, { topColor: 0x9da8a0 });
+    batch.addBox(x + street * .292, y + .66, z, .022, 1.00, .86, 0x435451);
+    batch.addBox(x + street * .306, y + .66, z, .018, .95, .80, 0x81918c);
+    batch.addBox(x + street * .318, y + .91, z - .19, .012, .13, .22, 0xd1b276);
+    for (let i = 0; i < 4; i++) {
+      batch.addBox(x + street * .317, y + .40 + i * .045, z + .17, .011, .019, .25, 0x3d4a48);
+    }
+    const binZ = z + 1.64;
+    batch.addBox(x, y + .41, binZ, .54, .81, .56, 0x355b57);
+    batch.addBox(x, y + .83, binZ, .62, .09, .64, 0x26393a);
+    batch.addBox(x + street * .272, y + .67, binZ, .013, .12, .24, 0x142829);
+    batch.addBox(x + street * .280, y + .46, binZ, .012, .10, .20, 0xb0baa5);
+  }
   for (const [x, z] of [[-201.5, -819], [-198, -772], [-202, -745]]) {
     const points = (r: number, i: number) => {
       const a = i * Math.PI / 8;
@@ -120,10 +204,36 @@ export function addGateStreetHardware(game: Game): void {
       }
     }
   }
+  // Three low-contrast approach strips lead into the existing zebra crossing.
+  // Use inbound lanes only. This is paint; it does not add a stop rule or a bump.
+  const graph = game.world.roadGraph;
+  const start = Config.player.spawn;
+  for (const crossing of graph.crosswalks) {
+    const node = graph.nodes[crossing.nodeId];
+    const edge = graph.edges[crossing.edgeId];
+    if (!node.hasLight || edge.kind !== 'street' ||
+        Math.hypot(node.position.x - start.x, node.position.z - start.z) > 38 ||
+        Math.abs(crossing.a.y - graph.nodes[edge.a === node.id ? edge.b : edge.a].position.y) > .02) continue;
+    const outward = edge.a === node.id ? 1 : -1;
+    const dx = edge.direction.x * outward, dz = edge.direction.z * outward;
+    const acrossX = edge.right.x * -outward, acrossZ = edge.right.z * -outward;
+    const laneFar = edge.lanesPerDirection * Config.world.laneWidth - .38;
+    const x = (crossing.a.x + crossing.b.x) / 2;
+    const z = (crossing.a.z + crossing.b.z) / 2;
+    for (const [distance, color] of [[3.5, 0xb1a894], [4.75, 0xa19987], [6, 0x908b7d]] as const) {
+      const xa = x + dx * (distance - .10) + acrossX * .38;
+      const za = z + dz * (distance - .10) + acrossZ * .38;
+      const xb = x + dx * (distance + .10) + acrossX * laneFar;
+      const zb = z + dz * (distance + .10) + acrossZ * laneFar;
+      batch.addQuad(Math.min(xa, xb), Math.min(za, zb), Math.max(xa, xb), Math.max(za, zb),
+        crossing.a.y + surface + .005, color);
+    }
+  }
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: .86, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
   const hardware = new Mesh(batch.build(), material);
   hardware.name = 'tikk-gate-street-hardware';
   game.worldRoot.add(hardware);
+  addGateLampPools(game);
 
   // A short avenue of salt-tolerant, wind-shaped trees on grass beyond the
   // existing four-meter footpaths. Seeded, three low-poly canopy lobes each.
