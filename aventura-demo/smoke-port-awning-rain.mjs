@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { chromium, devices } from './leonida-engine/node_modules/playwright/index.mjs';
+
+const home = new URL(process.env.TIKK_TEST_URL || 'http://127.0.0.1:8000/');
+home.searchParams.set('world', 'offline');
+const browser = await chromium.launch({
+  executablePath: process.env.TIKK_CHROMIUM,
+  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-dev-shm-usage'],
+});
+try {
+  const page = await browser.newPage({ ...devices['iPhone 11'], defaultBrowserType: 'chromium', deviceScaleFactor: 1 });
+  const faults = [];
+  page.on('pageerror', error => faults.push(error.message));
+  await page.route('**/*', r => new URL(r.request().url()).origin === home.origin ? r.continue() : r.abort());
+  await page.addInitScript(() => Object.defineProperty(window, '__game', { configurable: true, set(g) {
+    Object.defineProperty(window, '__game', { value:g, configurable:true });
+    g.renderer.testDraw = g.renderer.render.bind(g.renderer);
+    g.renderer.render = () => {};
+  } }));
+  await page.goto(home.href, { waitUntil: 'domcontentloaded' });
+  await page.frameLocator('#world').getByRole('button', { name: 'Jugar como Dan' }).tap({ timeout: 60000 });
+  const frame = page.frames().find(f => f.url().includes('/aventura-demo/leonida/'));
+  await frame.waitForFunction(() => window.__GAME_READY__);
+  await frame.evaluate(() => {
+    const g = window.__game;
+    g.player.teleport(g.world.landmarks.byId('waffle_hut').door);
+    g.time.setHour(7.8);
+  });
+  await frame.waitForFunction(() => {
+    const rain = window.__game.worldRoot.getObjectByName('tikk-port-drizzle');
+    return rain?.parent.visible && rain.visible && rain.geometry.drawRange.count > 0;
+  });
+  const result = await frame.evaluate(() => {
+    const g = window.__game, r = g.renderer;
+    const system = g.systems.get('tikk-port-atmosphere');
+    const rain = g.worldRoot.getObjectByName('tikk-port-drizzle');
+    const roofIds = ['waffle_hut','store_gellhorn','gas_station'];
+    const v = g.viewCamera.position.clone();
+    const camera = g.viewCamera.clone();
+    const spans = roofIds.map(id => {
+      const mesh = g.worldRoot.getObjectByName('tikk-port-awning:' + id);
+      const top = mesh.getWorldPosition(v.clone()).y + mesh.scale.y / 2;
+      const middle = mesh.getWorldPosition(v.clone());
+      const outside = mesh.localToWorld(v.clone().set(0, 0, 1));
+      const cameraPosition = mesh.localToWorld(v.clone().set(0, 0, .8));
+      cameraPosition.y = top - .85;
+      const originalCamera = g.viewCamera.position.clone();
+      g.viewCamera.position.copy(cameraPosition);
+      const requested = [
+        [middle.x, top - .65, middle.z], // completely sheltered
+        [outside.x, top - .65, outside.z], // same height, outside
+        [middle.x, top - .15, middle.z], // intersects roof: keep only above
+        [middle.x, top + .5, middle.z], // entirely above roof
+      ];
+      const sample = () => {
+        system.rainOriginX = cameraPosition.x;
+        system.rainOriginZ = cameraPosition.z;
+        for (const [i,[x,y,z]] of requested.entries()) {
+          system.dropData.set([(x-cameraPosition.x)/15+.5,(y-cameraPosition.y+1.1)/7,(z-cameraPosition.z)/15+.5],i*3);
+        }
+        system.moveRain(0, 4 / 160);
+        return Array.from(rain.geometry.attributes.position.array.slice(0, rain.geometry.drawRange.count * 3));
+      };
+      const actual = sample();
+      const roofs = system.roofs.splice(0);
+      const unshielded = sample();
+      system.roofs.push(...roofs);
+      g.viewCamera.position.copy(originalCamera);
+      return { id, actual, unshielded, top };
+    });
+    const shelter = g.worldRoot.getObjectByName('tikk-port-awning:waffle_hut');
+    camera.position.copy(shelter.localToWorld(v.clone().set(0, -6, .39)));
+    camera.lookAt(shelter.localToWorld(v.clone().set(0, -10, 12)));
+    camera.updateMatrixWorld(true);
+    function draws() { r.info.reset(); r.testDraw(g.scene,camera); return r.info.render.calls; }
+    system.update(0);
+    const shielded = draws();
+    const roofs = system.roofs.splice(0);
+    system.update(0);
+    const unshielded = draws();
+    system.roofs.push(...roofs);
+    return { spans, shielded, unshielded, gl: r.getContext().getError() };
+  });
+  for (const {id, actual, unshielded, top} of result.spans) {
+    assert.equal(unshielded.length, 24, id);
+    assert.equal(actual.length, 18, id);
+    assert.deepEqual(actual.slice(0, 6), unshielded.slice(6, 12), id + ': exposed rain unchanged');
+    assert.ok(Math.abs(actual[7] - top) < .00005, id + ': line clipped at roof height');
+    assert.deepEqual(actual.slice(9), unshielded.slice(15), id + ': precipitation above the roof remains');
+  }
+  assert.equal(result.shielded, result.unshielded);
+  assert.equal(result.gl, 0);
+  assert.deepEqual(faults, []);
+  console.log('Mobile home, all three awnings: outside unchanged, drops clipped at the roof and none below; draw calls:', result.shielded);
+} finally { await browser.close(); }

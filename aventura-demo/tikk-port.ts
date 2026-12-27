@@ -108,7 +108,7 @@ class Port implements GameSystem {
 
       const awningWidth = place.finish === 'tile' ? 5.3 : 3.9;
       const awningX = Math.max(left + awningWidth / 2, Math.min(right - awningWidth / 2, doorX));
-      this.box(facade, shade, awningX, 2.78, .77, awningWidth + .12, .13, 1.47);
+      this.box(facade, shade, awningX, 2.78, .77, awningWidth + .12, .13, 1.47).name = `tikk-port-awning:${place.id}`;
       this.box(facade, frame, awningX, 2.83, 1.46, awningWidth, .27, .12);
       for (const px of [-1.1, 1.1]) {
         this.box(facade, shade, awningX + px, 2.65, .94, .46, .12, .31);
@@ -220,11 +220,12 @@ class Port implements GameSystem {
     return texture;
   }
 
-  private box(group: Group, mat: MeshStandardMaterial, x: number, y: number, z: number, w: number, h: number, d: number): void {
+  private box(group: Group, mat: MeshStandardMaterial, x: number, y: number, z: number, w: number, h: number, d: number): Mesh {
     const mesh = new Mesh(this.cube, mat);
     mesh.position.set(x, y, z);
     mesh.scale.set(w, h, d);
     group.add(mesh);
+    return mesh;
   }
 
   private coating(place: Place): CanvasTexture {

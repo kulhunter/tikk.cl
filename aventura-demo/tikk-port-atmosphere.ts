@@ -18,6 +18,9 @@ const NIGHT_HAZE = new Color('#304a65');
 const SKY_SHEEN = new Color('#8aa2b1');
 const NIGHT_SHEEN = new Color('#304356');
 
+type Roof = { x: number; z: number; y: number; ux: number; uz: number; vx: number; vz: number };
+
+
 function random(i: number): number {
   const n = Math.sin(i * 77.351 + 94.223) * 43758.5453;
   return n - Math.floor(n);
@@ -60,6 +63,8 @@ class PortAtmosphere implements GameSystem {
   private readonly root = new Group();
   private readonly coastFog = new Fog('#aebbc2', 45, 410);
   private readonly tint = new Color();
+  private readonly roofs: Roof[] = [];
+  private readonly nearbyRoofs: Roof[] = [];
   private readonly centers: { x: number; z: number }[] = [];
   private readonly puddleGeometry = new PlaneGeometry(1, 1);
   private mask?: DataTexture;
@@ -89,6 +94,15 @@ class PortAtmosphere implements GameSystem {
     for (const id of PORT) {
       const place = g.world.landmarks.byId(id);
       if (place) this.centers.push(place.door);
+      const mesh = g.worldRoot.getObjectByName(`tikk-port-awning:${id}`);
+      if (mesh) {
+        // Existing flat, horizontal roof. Use its real rendered dimensions and rotation.
+        mesh.updateWorldMatrix(true, false);
+        const e = mesh.matrixWorld.elements;
+        const w2 = e[0] * e[0] + e[2] * e[2], d2 = e[8] * e[8] + e[10] * e[10];
+        this.roofs.push({ x: e[12], z: e[14], y: e[13] + Math.abs(e[5]) * .5,
+          ux: e[0] / w2, uz: e[2] / w2, vx: e[8] / d2, vz: e[10] / d2 });
+      }
     }
     if (!this.centers.length) return;
     this.root.name = 'tikk-port-atmosphere';
@@ -182,23 +196,46 @@ class PortAtmosphere implements GameSystem {
     this.rainOriginX = c.x;
     this.rainOriginZ = c.z;
     const spanHeight = 7;
+    const roofs = this.nearbyRoofs;
+    roofs.length = 0;
+    for (const roof of this.roofs) {
+      if (Math.abs(roof.x - c.x) < RAIN_SIZE / 2 + 5 && Math.abs(roof.z - c.z) < RAIN_SIZE / 2 + 5) roofs.push(roof);
+    }
+    const target = Math.round(intensity * DROP_COUNT);
+    let count = 0;
     for (let i = 0; i < DROP_COUNT; i++) {
-      const d = i * 3, j = i * 6;
+      const d = i * 3;
       const rx = this.dropData[d] + dt * .13 - dx;
       const ry = this.dropData[d + 1] - dt * (1 + .26 * (i % 3));
       const rz = this.dropData[d + 2] - dt * .048 - dz;
       this.dropData[d] = rx - Math.floor(rx);
       this.dropData[d + 1] = ry - Math.floor(ry);
       this.dropData[d + 2] = rz - Math.floor(rz);
-      this.segments[j] = c.x + (this.dropData[d] - .5) * RAIN_SIZE;
-      this.segments[j + 1] = c.y - 1.1 + this.dropData[d + 1] * spanHeight;
-      this.segments[j + 2] = c.z + (this.dropData[d + 2] - .5) * RAIN_SIZE;
-      this.segments[j + 3] = this.segments[j] - .055;
-      this.segments[j + 4] = this.segments[j + 1] + .20 + (i % 5) * .042;
-      this.segments[j + 5] = this.segments[j + 2] + .021;
+      if (i >= target) continue;
+      const x = c.x + (this.dropData[d] - .5) * RAIN_SIZE;
+      const y = c.y - 1.1 + this.dropData[d + 1] * spanHeight;
+      const z = c.z + (this.dropData[d + 2] - .5) * RAIN_SIZE;
+      const length = .20 + (i % 5) * .042;
+      let clip = 0;
+      for (const roof of roofs) {
+        if (y >= roof.y) continue;
+        const t = (roof.y - y) / length;
+        const ax = x - .055 * t - roof.x, az = z + .021 * t - roof.z;
+        if (Math.abs(ax * roof.ux + az * roof.uz) < .5 && Math.abs(ax * roof.vx + az * roof.vz) < .5) {
+          clip = Math.max(clip, t);
+        }
+      }
+      if (clip >= 1) continue;
+      const j = count++ * 6;
+      this.segments[j] = x - .055 * clip;
+      this.segments[j + 1] = y + length * clip;
+      this.segments[j + 2] = z + .021 * clip;
+      this.segments[j + 3] = x - .055;
+      this.segments[j + 4] = y + length;
+      this.segments[j + 5] = z + .021;
     }
     this.rainMaterial.opacity = .48 * intensity;
-    this.rainGeometry.setDrawRange(0, Math.round(intensity * DROP_COUNT) * 2);
+    this.rainGeometry.setDrawRange(0, count * 2);
     this.rainGeometry.getAttribute('position').needsUpdate = true;
   }
 
