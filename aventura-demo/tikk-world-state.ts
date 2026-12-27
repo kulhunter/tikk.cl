@@ -5,7 +5,7 @@ import { Random } from './core/Random';
 import { PRIORITY, type SystemModule } from './core/System';
 import type { DialogueLine } from './core/peers';
 import { SidewalkNav } from './systems/peds/brains/SidewalkNav';
-import { Groups } from './physics/Physics';
+import { Groups, type RaycastHit } from './physics/Physics';
 
 const SNAPSHOT_URL = 'https://raw.githubusercontent.com/kulhunter/tikk.cl/main/world-server/state/world.json';
 const WORKER_URL = 'https://tikk-world.dan-tagle.workers.dev';
@@ -372,7 +372,21 @@ class PortNames{
  }
  dispose():void{this.layer?.remove();this.layer=null;this.records.clear();}
 }
-function updateInteraction(game:Game):void {
+const TALK_WALLS = { groups:Groups.STATIC };
+class TalkAccess {
+ private readonly origin=new Vector3();
+ private readonly direction=new Vector3();
+ private readonly hit:RaycastHit={entity:null,point:new Vector3(),normal:new Vector3(),toi:0,collider:null as unknown as RaycastHit['collider']};
+ allows(game:Game,from:V3,to:V3):boolean {
+  // Talk across a curb, but not through a wall or to a different level.
+  if(Math.abs(from.y-to.y)>1.25)return false;
+  this.origin.set(from.x,from.y+1.15,from.z);
+  this.direction.set(to.x-from.x,to.y-from.y,to.z-from.z);
+  const length=this.direction.length();
+  return length<.02 || !game.physics.raycastInto(this.hit,this.origin,this.direction.multiplyScalar(1/length),length-.01,TALK_WALLS);
+ }
+}
+function updateInteraction(game:Game,access:TalkAccess):void {
  if(!game.systems.has('player')||!game.systems.has('peds')||!game.systems.has('ui'))return;
  const ui=game.ui;if(!ui)return;
  if(!ui.dialogue.active)talkingTo=null;
@@ -385,7 +399,7 @@ function updateInteraction(game:Game):void {
  for(const record of residentPeds.values()){
   if(!record.ped.isAlive||record.ped.brain!==record.brain)continue;
   const d=record.ped.position.distanceToSquared(player);
-  if(d<best){best=d;nearest=record;}
+  if(d<best&&access.allows(game,player,record.ped.position)){best=d;nearest=record;}
  }
  if(!nearest){
   if(promptedResident){ui.clearPrompt(TALK_KEY);promptedResident=null;}
@@ -428,6 +442,7 @@ export const residentInteractionModule = {
  id:'tikk-residents',priority:PRIORITY.ui+3,
  create:(game)=>{
   const names=new PortNames(game);
+  const access=new TalkAccess();
   return {
   init(){
    metResidents.clear();visits.clear();
@@ -445,7 +460,7 @@ export const residentInteractionModule = {
     },
    });
   },
-  update(){updateInteraction(game);names.update();},
+  update(){updateInteraction(game,access);names.update();},
   serialize(){return [...metResidents];},
   deserialize(data:unknown){
    metResidents.clear();
