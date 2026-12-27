@@ -93,6 +93,25 @@ export function addGateStreetHardware(game: Game): void {
   if (!game.systems.has('world')) return;
   const batch = new GeometryBatch();
   const surface = Config.world.roadSurfaceY + .003;
+  // Service fixtures sit beyond the four-meter sidewalks, not in circulation.
+  // Plinth, door seam, louvers and labels read as layered street hardware up close.
+  for (const [x, z, street] of [[-211.65, -769, 1], [-188.35, -754, -1]]) {
+    const y = game.physics.groundHeightAt(x, z);
+    if (y === null || Math.abs(y) > .3) continue;
+    batch.addBox(x, y + .055, z, .90, .11, 1.35, 0x77736c);
+    batch.addBox(x, y + .68, z, .58, 1.18, 1.02, 0x7d8c88, { topColor: 0x9da8a0 });
+    batch.addBox(x + street * .292, y + .66, z, .022, 1.00, .86, 0x435451);
+    batch.addBox(x + street * .306, y + .66, z, .018, .95, .80, 0x81918c);
+    batch.addBox(x + street * .318, y + .91, z - .19, .012, .13, .22, 0xd1b276);
+    for (let i = 0; i < 4; i++) {
+      batch.addBox(x + street * .317, y + .40 + i * .045, z + .17, .011, .019, .25, 0x3d4a48);
+    }
+    const binZ = z + 1.64;
+    batch.addBox(x, y + .41, binZ, .54, .81, .56, 0x355b57);
+    batch.addBox(x, y + .83, binZ, .62, .09, .64, 0x26393a);
+    batch.addBox(x + street * .272, y + .67, binZ, .013, .12, .24, 0x142829);
+    batch.addBox(x + street * .280, y + .46, binZ, .012, .10, .20, 0xb0baa5);
+  }
   for (const [x, z] of [[-201.5, -819], [-198, -772], [-202, -745]]) {
     const points = (r: number, i: number) => {
       const a = i * Math.PI / 8;
