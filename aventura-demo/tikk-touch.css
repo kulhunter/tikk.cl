@@ -321,3 +321,17 @@
 .tikk-touch-nearby-mode:has(.tikk-touch-vehicle-hint:not(:empty)) .bottom-stack {
   bottom: calc(max(14px, env(safe-area-inset-bottom)) + 150px);
 }
+
+.tikk-pause-back { display: none !important; }
+@media (max-width: 900px) {
+  .tikk-touch-mode .pause-left { width: min(100%, 360px); padding: 14px; overflow-y: auto; }
+  .tikk-touch-mode .pause[data-detail="true"] .pause-left { display: none; }
+  .tikk-touch-mode .pause[data-detail="false"] .pause-right { display: none; }
+  .tikk-touch-mode .pause-right {
+    max-width: none; min-width: 0; padding: 12px max(14px, env(safe-area-inset-right)) 22px max(14px, env(safe-area-inset-left));
+    overscroll-behavior: contain; touch-action: pan-y;
+  }
+  .tikk-touch-mode .tikk-pause-back { display: block !important; min-height: 44px; margin-bottom: 12px; }
+  .tikk-touch-mode .pause-right .settings-row { grid-template-columns: minmax(84px, 1fr) minmax(50px, 1fr) 36px; gap: 8px; }
+  .tikk-touch-mode .pause-right .settings-toggle { min-height: 44px; }
+}

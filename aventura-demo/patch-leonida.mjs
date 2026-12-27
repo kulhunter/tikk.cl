@@ -23,6 +23,20 @@ const edits = [
       ["antialias: true, powerPreference:", "antialias: this.quality.antialias, powerPreference:"],
       ["Math.min(window.devicePixelRatio, Config.render.maxPixelRatio)", "Math.min(window.devicePixelRatio || 1, Config.render.maxPixelRatio, this.quality.maxDpr)"],
       ["this.renderer.shadowMap.enabled = Config.render.shadows;", "this.renderer.shadowMap.enabled = Config.render.shadows && this.quality.shadows;"],
+      ["  private running = false;", "  private tikkRenderEconomy = false;\n  private running = false;"],
+      ["  private onResize(): void {", `  setTikkRenderEconomy(enabled: boolean): void {
+    if (this.tikkRenderEconomy === enabled) return;
+    this.tikkRenderEconomy = enabled;
+    this.onResize();
+  }
+
+  private onResize(): void {`],
+      ["    const w = window.innerWidth;\n    const h = window.innerHeight;\n    this.renderer.setSize(w, h, false);", `    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const natural = Math.min(window.devicePixelRatio || 1, Config.render.maxPixelRatio, this.quality.maxDpr);
+    const ratio = this.tikkRenderEconomy ? Math.round(natural * 720) / 1000 : natural;
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h, false);`],
     ],
   },
   {
@@ -198,8 +212,23 @@ const edits = [
   {
     path: 'src/systems/ui/settings.ts',
     replacements: [
+      ["  shadows: boolean;", "  shadows: boolean;\n  lowRenderResolution: boolean;"],
+      ["  shadows: Config.render.shadows,", "  shadows: Config.render.shadows,\n  lowRenderResolution: false,"],
+      ["      shadows: typeof parsed.shadows", "      lowRenderResolution: parsed.lowRenderResolution === true,\n      shadows: typeof parsed.shadows"],
+      ["  const { sensitivityMin, sensitivityMax } = UiConfig.settings;", "  game.setTikkRenderEconomy(s.lowRenderResolution);\n  const { sensitivityMin, sensitivityMax } = UiConfig.settings;"],
       ["  if (game.renderer.shadowMap.enabled !== s.shadows) {\n    game.renderer.shadowMap.enabled = s.shadows;",
        "  const shadows = s.shadows && game.quality.shadows;\n  if (game.renderer.shadowMap.enabled !== shadows) {\n    game.renderer.shadowMap.enabled = shadows;"],
+    ],
+  },
+  {
+    path: 'src/ui/Settings.ts',
+    replacements: [
+      ["type BoolKey = 'aimAssist' | 'shadows';", "type BoolKey = 'aimAssist' | 'shadows' | 'lowRenderResolution';"],
+      ["      this.slider('Mouse sensitivity'", `      this.toggle('Resolución 3D reducida', 'lowRenderResolution'),
+      el('div', 'settings-note', 'Reduce el trabajo gráfico y la nitidez 3D. Los controles y el mapa no cambian.'),
+      this.slider('Mouse sensitivity'`],
+      ["    const button = el('button', 'settings-toggle');", "    const button = el('button', 'settings-toggle');\n    button.setAttribute('aria-label', label);"],
+      ["      button.classList.toggle('on', this.data[key]);", "      button.classList.toggle('on', this.data[key]);\n      button.setAttribute('aria-pressed', String(this.data[key]));"],
     ],
   },
   {
@@ -286,6 +315,19 @@ const edits = [
     replacements: [
       ["left.append(el('h1', 'menu-heading', 'Leonida'), el('div', 'menu-subheading', 'Paused'));",
        "left.append(el('h1', 'menu-heading', 'DAN'), el('div', 'menu-subheading', 'HISTORIAS DE LA COSTA'));"],
+      ["this.button(buttons, 'Settings', () => this.showPanel('settings'))", "this.button(buttons, 'Ajustes', () => this.showPanel('settings'))"],
+      ["settings: this.panelShell('Settings', this.settings.el)", "settings: this.panelShell('Ajustes', this.settings.el)"],
+      ["    right.append(this.panels.stats, this.panels.settings, this.panels.controls);", `    const back = this.button(right, 'Volver a la pausa', () => {
+      this.showPanel(null);
+      items[0].focus();
+    });
+    back.classList.add('tikk-pause-back');
+    right.append(this.panels.stats, this.panels.settings, this.panels.controls);`],
+      ["    this.panel = panel;", "    this.panel = panel;\n    this.el.dataset.detail = String(panel !== null);"],
+      ["    this.showPanel('stats');\n    this.nav.select(0, false);", `    const compactTouch = document.documentElement.classList.contains('tikk-touch-mode')
+      && window.matchMedia('(max-width: 900px)').matches;
+    this.showPanel(compactTouch ? null : 'stats');
+    this.nav.select(0, false);`],
     ],
   },
   {
