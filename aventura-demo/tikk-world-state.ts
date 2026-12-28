@@ -135,6 +135,13 @@ class ResidentBrain implements PedBrain {
  private replan=true;
  private readonly nearbyTraffic:IVehicle[]=[];
  private trafficHold=0;
+ private noticeRemaining=0;
+ private noticeReadyAt=0;
+ noticePlayer(now:number):void {
+  if(now<this.noticeReadyAt)return;
+  this.noticeRemaining=.85;
+  this.noticeReadyAt=now+10;
+ }
  constructor(resident:Resident,rng:Random,current:V3,home:V3,work:V3){
   this.resident=resident;this.rng=rng;this.current=current;this.home=home;this.work=work;this.lastTarget=current;
  }
@@ -148,6 +155,8 @@ class ResidentBrain implements PedBrain {
  }
  update(ped:IPed,ctx:PedContext,_dt:number):void {
   const minute=activeState?.minute||0;
+  const noticing=this.noticeRemaining>0;
+  this.noticeRemaining=Math.max(0,this.noticeRemaining-_dt);
   if(talkingTo===this.resident.id&&ctx.game.ui?.dialogue.active){
    ped.stop();ped.face(ctx.playerPosition);return;
   }
@@ -162,6 +171,16 @@ class ResidentBrain implements PedBrain {
   this.phase=goal==='work'?(distance<=stopDistance?'working':'walking-to-work')
    :goal==='return_home'&&distance>stopDistance?'going-home':'standby';
   if(Math.hypot(target.x-this.lastTarget.x,target.z-this.lastTarget.z)>4){this.replan=true;this.lastTarget={x:target.x,y:target.y,z:target.z};}
+  // A nearby Dan gets a brief turn of the shoulders before the resident
+  // resumes the same path. A confirmed prompt already checks walls/height.
+  if(noticing&&promptedResident===this.resident.id&&!ctx.game.player.isMounted
+    &&ctx.playerDistance<3.1&&!ctx.game.ui?.isModal&&!ctx.game.ui?.dialogue.active
+    &&this.trafficHold<=0&&distance>stopDistance){
+   const sidewalk=ctx.game.world.roadGraph.nearestSidewalkPoint(ped.position);
+   if(sidewalk&&Math.hypot(sidewalk.point.x-ped.position.x,sidewalk.point.z-ped.position.z)<1.1){
+    ped.stop();ped.face(ctx.playerPosition);return;
+   }
+  }
   if(distance<=stopDistance){
    ped.stop();
    if((goal==='work'||goal==='socialize')&&ctx.playerDistance<4)ped.face(ctx.playerPosition);
@@ -416,6 +435,7 @@ function updateInteraction(game:Game,access:TalkAccess):void {
  if(promptedResident!==nearest.resident.id){
   promptedResident=nearest.resident.id;
   ui.prompt(TALK_KEY,'Hablar con '+nearest.resident.name);
+  if(PORT_POSTS.has(nearest.resident.id))nearest.brain.noticePlayer(game.time.realElapsed);
  }
  if(!game.input.wasPressed(TALK_KEY))return;
  game.input.consume(TALK_KEY);
