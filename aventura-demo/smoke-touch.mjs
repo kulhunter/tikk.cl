@@ -118,15 +118,63 @@ try {
   });
   await view.getByRole('button', { name: 'Subir', exact: true }).tap();
   await frame.waitForFunction(() => window.__game.player.isMounted);
-  const mounted = await frame.evaluate(() => [window.__game.player.position.x, window.__game.player.position.z]);
-  const pedal = await view.getByRole('button', { name: 'Acelerar', exact: true }).boundingBox();
+  await frame.evaluate(() => {
+    const g = window.__game;
+    const car = g.vehicles.playerVehicle;
+    // The Coast objective is beside a landmark and Dan's heading there is incidental.
+    // Keep the real mount at that stop, but test the pedal on the same open avenue
+    // used by smoke-touch-drive, where both forward and reverse have room.
+    const x = -198.25, z = -773;
+    const ground = g.physics.groundHeightAt(x, z);
+    if (ground === null || !car) throw Error('starter avenue driving fixture unavailable');
+    g.traffic?.setDensity(0);
+    car.teleport({ x, y: ground + .05, z }, 0);
+    window.__pedalEvents = [];
+    for (const type of ['pointerdown', 'pointercancel', 'pointerup', 'lostpointercapture']) {
+      addEventListener(type, event => {
+        const target = event.target;
+        if (window.__pedalEvents.length < 20) window.__pedalEvents.push([type,
+          target instanceof Element ? target.getAttribute('class') : null,
+          event.pointerType, event.pointerId]);
+      }, { capture: true });
+    }
+  });
+  const mounted = await frame.evaluate(() => {
+    const p = window.__game.vehicles.playerVehicle.position;
+    return [p.x, p.z];
+  });
+  const gasControl = view.getByRole('button', { name: 'Acelerar', exact: true });
+  const pedal = await gasControl.boundingBox();
   assert.ok(pedal);
   const brake = await view.getByRole('button', { name: 'Freno / Reversa', exact: true }).boundingBox();
   assert.ok(brake);
   const center = (box, id) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2, id });
   const gasFinger = center(pedal, 1);
+  const hitGas = await gasControl.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  });
+  assert.equal(hitGas, true, 'accelerator center receives pointer events');
   await touch('touchStart', [gasFinger]);
-  await frame.waitForFunction(([x, z]) => Math.hypot(window.__game.player.position.x - x, window.__game.player.position.z - z) > .35, mounted);
+  try {
+    await frame.waitForFunction(() => window.__game.input.isDown('KeyW'), null, { timeout: 3500 });
+    await frame.waitForFunction(([x, z]) => {
+      const p = window.__game.vehicles.playerVehicle?.position;
+      return p && Math.hypot(p.x - x, p.z - z) > .35;
+    }, mounted);
+  } catch (err) {
+    const snapshot = await frame.evaluate(() => {
+      const g = window.__game, car = g.vehicles.playerVehicle;
+      const p = car?.position;
+      return {
+        events: window.__pedalEvents, blocked: g.input.isBlocked, accelerator: g.input.isDown('KeyW'),
+        brake: g.input.isDown('KeyS'), mounted: g.player.isMounted, throttle: car?.controls.throttle,
+        vehicleBrake: car?.controls.brake, forwardSpeed: car?.state.forwardSpeed,
+        position: p && [p.x, p.y, p.z], heading: car?.heading,
+      };
+    });
+    throw new Error(`Held accelerator failed from ${JSON.stringify(mounted)}: ${JSON.stringify(snapshot)}`, { cause: err });
+  }
   // The brake must take over even while the accelerator finger remains down.
   await touch('touchStart', [gasFinger, center(brake, 2)]);
   await frame.waitForFunction(() => {
