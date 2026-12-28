@@ -26,6 +26,7 @@ try {
     const game = window.__game, p = game.player.position;
     game.traffic.setDensity(0);
     game.vehicles.spawn('sedan', { x: p.x + 2.4, y: p.y + .12, z: p.z }, game.player.heading);
+    game.audio.setBusVolume('master', .72);
     game.audio.setBusVolume('engine', .61);
     game.audio.setBusVolume('ambient', .37);
     game.audio.setBusVolume('ui', .43);
@@ -35,7 +36,7 @@ try {
     const { audio, ui } = window.__game;
     const gain = bus => audio.graph.buses[bus].gain.value;
     const loops = [...audio.loopVoices.values()].filter(v => v.handle.sound === 'vehicle.engine.loop');
-    return { engine: gain('engine'), ambient: gain('ambient'), ui: gain('ui'),
+    return { master: gain('master'), engine: gain('engine'), ambient: gain('ambient'), ui: gain('ui'),
       context: audio.graph.ctx.state, handles: loops.map(v => v.handle.id), paused: ui.isPaused,
       preference: audio.getBusVolume('engine') };
   });
@@ -59,6 +60,22 @@ try {
   const adjusted = await sound();
   assert.equal(adjusted.preference, .28);
   assert.ok(adjusted.engine < .005 && adjusted.ui > .41, 'volume edits cannot unmute the paused engine');
+  // Exercise both lifecycle signals against actual Web Audio without relying on headless tab focus.
+  const visibility = hidden => frame.evaluate(hidden => {
+    if (hidden) Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    else delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await visibility(true);
+  await frame.waitForFunction(() => window.__game.audio.graph.master.gain.value < .005);
+  await frame.evaluate(() => window.__game.audio.setBusVolume('master', .49));
+  await frame.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+  await visibility(false);
+  assert.ok((await sound()).master < .005, 'still silent until the page returns');
+  await frame.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow')));
+  await frame.waitForFunction(() => Math.abs(window.__game.audio.graph.master.gain.value - .49) < .01);
+  const foreground = await sound();
+  assert.ok(foreground.engine < .005 && foreground.ambient < .005 && foreground.ui > .41 && foreground.paused);
   await button('Resume').tap();
   await frame.waitForFunction(() => !window.__game.ui.isPaused);
   await page.waitForTimeout(350);
@@ -66,7 +83,7 @@ try {
   assert.ok(Math.abs(resumed.engine - .28) < .015 && Math.abs(resumed.ambient - .37) < .015);
   assert.deepEqual(resumed.handles, before.handles);
   assert.deepEqual(errors, []);
-  console.log('Real Web Audio: driving loop, pause gain zero, UI untouched, edited volume restored without restarting loop.', { before, paused, adjusted, resumed });
+  console.log('Real Web Audio: driving loop, pause gain zero, UI untouched while paused, hidden master muted, edited volumes restored without restarting loop.', { before, paused, adjusted, resumed });
 } finally {
   await browser.close();
 }
