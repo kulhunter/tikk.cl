@@ -150,7 +150,11 @@ class PortDrive implements GameSystem {
       // A completed non-final stop resets the HUD rather than displaying the previous stop's speed/colour.
       const advanced = current !== stop;
       const cue = advanced || phase === 'ahead' ? 'Acércate al círculo'
-        : phase === 'brake' ? 'Frena dentro del círculo' : 'Mantén el auto detenido';
+        : phase === 'brake' ? 'Frena dentro del círculo'
+          : metres >= PRECISION_RADIUS ? 'Precisión: centra el auto en el círculo azul'
+            : kmh > PRECISION_SPEED ? 'Precisión: frena un poco más'
+              : this.precisionHold >= PRECISION_SETTLE ? 'Precisión lista: mantén la parada'
+                : 'Mantén el auto detenido para precisión';
       const goalDistance = Math.ceil(advanced ? distance(player.position, current.position) : metres);
       this.renderFeedback(advanced ? 'ahead' : phase, this.stopped);
       const way = g.navigation?.waypoint;

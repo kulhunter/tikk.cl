@@ -81,6 +81,7 @@ try {
     const panel = document.getElementById(id);
     const progress = panel.querySelector('progress');
     const marker = g.worldRoot.getObjectByName(id);
+    const cue = () => panel.querySelector('div').textContent.split(' · ')[0];
     const originalPosition = Object.getOwnPropertyDescriptor(g.player, 'position');
     const speed = g.state.vehicle.speedKmh;
     const dt = g.time.realDt;
@@ -93,9 +94,24 @@ try {
       g.state.vehicle.speedKmh = 0;
       drive.update();
       const hold = { phase: panel.dataset.phase, visible: !progress.hidden, value: progress.value, color: marker.children[0].material.color.getHex() };
+      const acquiring = cue();
+      g.state.vehicle.speedKmh = 2.4;
+      drive.update();
+      const slow = cue();
+      Object.defineProperty(g.player, 'position', { configurable: true, value: { ...point, x: point.x + 4 } });
+      g.state.vehicle.speedKmh = 0;
+      drive.update();
+      const outside = cue();
       g.state.vehicle.speedKmh = 22;
       drive.update();
-      return { brake, hold, reset: progress.value };
+      const reset = progress.value;
+      Object.defineProperty(g.player, 'position', { configurable: true, value: point });
+      g.state.vehicle.speedKmh = 0;
+      for (let i = 0; i < 4; i++) drive.update();
+      const ready = cue();
+      g.state.vehicle.speedKmh = 22;
+      drive.update();
+      return { brake, hold, reset, acquiring, slow, outside, ready };
     } finally {
       if (originalPosition) Object.defineProperty(g.player, 'position', originalPosition);
       else delete g.player.position;
@@ -107,6 +123,10 @@ try {
     brake: { phase: 'brake', visible: false, color: 0xff8555 },
     hold: { phase: 'holding', visible: true, value: .25, color: 0x75f7c5 },
     reset: 0,
+    acquiring: 'Mantén el auto detenido para precisión',
+    slow: 'Precisión: frena un poco más',
+    outside: 'Precisión: centra el auto en el círculo azul',
+    ready: 'Precisión lista: mantén la parada',
   });
   const completeStop = async () => game.evaluate((id) => {
     const g = window.__game;
