@@ -52,6 +52,7 @@ jobs:
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-drive-quit.mjs
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-last-ride.mjs
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-render-resolution.mjs
+          TIKK_TEST_URL="$site/" node aventura-demo/smoke-remote-route.mjs
       - name: Check JavaScript syntax
         run: |
           node --check app.js

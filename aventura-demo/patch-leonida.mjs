@@ -141,6 +141,27 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/navigation/index.ts',
+    replacements: [
+      ["  private distanceAlong = 0;", "  private distanceAlong = 0;\n  private tikkPlanX = 0;\n  private tikkPlanZ = 0;"],
+      ["    const from = this.game.player.position;\n    const target = this.waypointPos;", `    const from = this.game.player.position;
+    this.tikkPlanX = from.x;
+    this.tikkPlanZ = from.z;
+    const target = this.waypointPos;`],
+      ["    this.measureRoute(from);", "    this.measureRoute(from, false);"],
+      ["  private measureRoute(p: V3): void {\n    const route = this.game.state.route;\n    if (route.length === 0) {\n      this.replan();", `  private measureRoute(p: V3, allowReplan = true): void {
+    const route = this.game.state.route;
+    // A fresh route can still begin far from someone standing in a field or on a beach.
+    // Never immediately plan the same route again, or every half-second while stationary.
+    const movedX = p.x - this.tikkPlanX, movedZ = p.z - this.tikkPlanZ;
+    const mayReplan = allowReplan && movedX * movedX + movedZ * movedZ >= 10 * 10;
+    if (route.length === 0) {
+      if (mayReplan) this.replan();
+      else this.distanceAlong = Math.hypot(this.waypointPos.x - p.x, this.waypointPos.z - p.z);`],
+      ["    if (bestD > N.strayDistance * N.strayDistance) {", "    if (mayReplan && bestD > N.strayDistance * N.strayDistance) {"],
+    ],
+  },
+  {
     path: 'src/world/Water.ts',
     replacements: [
       ["UniformsUtils, Vector3 }", "UniformsUtils, Vector3, Vector4 }"],
