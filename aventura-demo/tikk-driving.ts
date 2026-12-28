@@ -106,9 +106,13 @@ class PortDrive implements GameSystem {
         this.elapsed = 0;
         this.go(0);
       } else {
-        g.navigation?.setWaypoint(this.stops[this.next].position);
+        const stop = this.stops[this.next].position;
+        const current = g.navigation?.waypoint;
+        if (current && distance(current, stop) >= .001) this.previousWaypoint = { ...current };
+        g.navigation?.setWaypoint(stop);
       }
     }
+    const touch = document.documentElement.classList.contains('tikk-touch-mode');
     if (this.next >= 0) {
       const stop = this.stops[this.next];
       // The first ring arms the clock so the player can get there from anywhere.
@@ -132,12 +136,15 @@ class PortDrive implements GameSystem {
         : phase === 'brake' ? 'Frena dentro del círculo' : 'Mantén el auto detenido';
       const goalDistance = Math.ceil(advanced ? distance(player.position, current.position) : metres);
       this.renderFeedback(advanced ? 'ahead' : phase, this.stopped);
+      const way = g.navigation?.waypoint;
+      const manual = way && distance(way, current.position) >= .001 ? ' · GPS manual' : '';
+      const shortcuts = touch ? 'Acciones: GPS o salir' : 'B: GPS · X: salir';
       this.setText(`Prueba del Puerto · ${this.next + 1}/${this.stops.length} · ${current.label}`,
-        `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock} · B: GPS · X: salir`);
+        `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock}${manual} · ${shortcuts}`);
     } else {
       const record = this.best === null ? '' : ` · Récord ${timer(this.best)}`;
       this.renderFeedback('ahead', 0, false);
-      this.setText(this.message || 'Prueba del Puerto', `B: comenzar prueba de conducción${record}`);
+      this.setText(this.message || 'Prueba del Puerto', `${touch ? 'Acciones: Desafío de manejo' : 'B: comenzar prueba de conducción'}${record}`);
     }
   }
 
@@ -173,13 +180,18 @@ class PortDrive implements GameSystem {
   }
 
   private go(index: number): void {
+    const prior = this.stops[this.next]?.position;
+    const waypoint = this.game.navigation?.waypoint;
+    // Keep an explicit player pin. Navigation clears a guided pin on arrival.
+    const follow = !prior || !waypoint || distance(waypoint, prior) < .001;
+    if (!follow && waypoint) this.previousWaypoint = { ...waypoint };
     const { position, label } = this.stops[index];
     this.next = index;
     this.stopped = 0;
     this.marker.position.set(position.x, position.y + .13, position.z);
     this.marker.visible = true;
     this.game.navigation?.addBlip({ id: ID, kind: 'objective', position, label: `Prueba del Puerto · ${label}` });
-    this.game.navigation?.setWaypoint(position);
+    if (follow) this.game.navigation?.setWaypoint(position);
   }
 
   private clear(): void {

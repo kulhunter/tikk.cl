@@ -74,7 +74,38 @@ try {
   await done();
   await frame.evaluate(() => window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyX',bubbles:true})));
   assert.deepEqual(await read(), {...baseline, pin:alternate, mounted:true, visible:false});
+  // A player-set pin survives an actual checkpoint, but the touch action can retarget.
+  await start();
+  await button('Mapa').tap();
+  await button('Lugares del puerto').tap();
+  await button('Almacén La Dársena').tap();
+  const playerPin = (await read()).pin;
+  const namedPlace = await frame.evaluate(() => window.__game.state.blips.find(b => b.id === 'tikk-port:store_gellhorn').position);
+  assert.deepEqual(playerPin, namedPlace);
+  await button('Cerrar mapa').tap();
+  const board=ui.locator('#tikk-driving-run');
+  assert.match(await board.innerText(), /GPS manual · Acciones: GPS o salir/);
+  assert.doesNotMatch(await board.innerText(), /B: GPS/);
+  await frame.evaluate(() => {
+    const g = window.__game;
+    const p = g.state.blips.find(b => b.id === 'tikk-driving-run').position;
+    const v = g.vehicles.playerVehicle;
+    v.body.setTranslation({ x:p.x, y:(g.physics.groundHeightAt(p.x,p.z) ?? p.y)+.6, z:p.z },true);
+    v.body.setLinvel({x:0,y:0,z:0},true);
+  });
+  await frame.waitForFunction(() => window.__game.state.blips.some(b => b.id === 'tikk-driving-run' && b.label.includes('Comedor')));
+  assert.deepEqual((await read()).pin,playerPin);
+  await button('Acciones').tap();
+  await button('Retomar GPS de la prueba').tap();
+  const objective = await frame.evaluate(() => window.__game.state.blips.find(b => b.id === 'tikk-driving-run').position);
+  // Navigation immediately clears a guided pin if Dan is already there; the next stop is distant.
+  await frame.waitForFunction(p => { const w=window.__game.navigation.waypoint; return w?.x===p.x && w?.z===p.z; },objective);
+  assert.deepEqual((await read()).pin,objective);
+  await button('Acciones').tap();
+  await button('Salir de la prueba').tap();
+  await done();
+  assert.deepEqual(await read(), {...baseline,pin:playerPin,mounted:true,visible:false});
   await button('Acelerar').waitFor();
   assert.deepEqual(faults,[]);
-  console.log('Home: cancel on foot hidden; portrait/landscape tap and X leave the driver mounted, preserve map pins, clear the objective and award nothing.');
+  console.log('Home: cancel on foot hidden; portrait/landscape tap and X leave the driver mounted, preserve map pins through checkpoint, retarget on tap, clear the objective and award nothing.');
 } finally { await browser.close(); }
