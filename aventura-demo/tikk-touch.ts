@@ -64,6 +64,7 @@ class Touch implements GameSystem {
   private raceControlShown = true;
   private talkControlShown = true;
   private mounted = false;
+  private clearRouteButton: HTMLButtonElement | null = null;
   private map: HTMLCanvasElement | null = null;
   private dispatchBoard: HTMLElement | null = null;
   private coastPanel: HTMLElement | null = null;
@@ -155,6 +156,17 @@ class Touch implements GameSystem {
       this.button(this.modalTools, 'Volver a Dan', () => this.game.ui?.recenterMap?.())
         .classList.add('tikk-touch-map-center');
     }
+    if (this.game.navigation) {
+      const clearRoute = this.button(this.modalTools, 'Quitar ruta GPS', () => {
+        const nav = this.game.navigation;
+        if (this.map?.closest<HTMLElement>('.fullmap')?.hidden !== false || !nav?.waypoint) return;
+        nav.setWaypoint(null);
+        this.game.audio.play('ui.back');
+      });
+      clearRoute.classList.add('tikk-touch-map-clear');
+      clearRoute.hidden = true;
+      this.clearRouteButton = clearRoute;
+    }
     this.button(this.dialogueTools, 'Continuar diálogo', () => this.tap('Space'));
     this.button(this.dispatchTools, 'Cerrar despacho', () => this.tap('KeyN'));
 
@@ -213,6 +225,10 @@ class Touch implements GameSystem {
     this.playing = ready;
     this.play.hidden = !ready;
     this.modalTools.hidden = !inMap;
+    const hideClearRoute = !inMap || !this.game.navigation?.waypoint;
+    if (this.clearRouteButton && this.clearRouteButton.hidden !== hideClearRoute) {
+      this.clearRouteButton.hidden = hideClearRoute;
+    }
     this.dialogueTools.hidden = !dialogue;
     this.dispatchTools.hidden = !inDispatch;
     if (this.mounted !== this.game.player.isMounted) {

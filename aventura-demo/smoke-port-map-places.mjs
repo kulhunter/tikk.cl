@@ -54,6 +54,30 @@ try {
   }
   await checkOrientation({ width: 320, height: 568 }, 'Comedor El Faro', 'waffle_hut');
   await checkOrientation({ width: 568, height: 320 }, 'Estación Marea', 'gas_station');
+  const clearRoute = ui.getByRole('button', { name: 'Quitar ruta GPS', exact: true });
+  for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+    await page.setViewportSize(viewport);
+    await ui.getByRole('button', { name: 'Mapa', exact: true }).tap();
+    const close = ui.getByRole('button', { name: 'Cerrar mapa', exact: true });
+    await clearRoute.waitFor();
+    const box = await clearRoute.boundingBox();
+    const closeBox = await close.boundingBox();
+    assert.ok(box && closeBox && box.height >= 44 && box.x >= 0 && box.x + box.width <= viewport.width);
+    assert.ok(box.y >= closeBox.y + closeBox.height && box.y + box.height <= viewport.height);
+    await clearRoute.tap();
+    await clearRoute.waitFor({ state: 'hidden' });
+    assert.equal(await waypoint(), null);
+    assert.equal(await frame.evaluate(() => window.__game.state.route.length), 0);
+    assert.equal(await close.isVisible(), true);
+    const canvas = ui.locator('.fullmap canvas');
+    await canvas.tap({ position: { x: 80, y: 125 } });
+    await clearRoute.waitFor();
+    assert.ok(await waypoint(), 'a new manual destination remains available after clearing');
+    await close.tap();
+    await clearRoute.waitFor({ state: 'hidden' });
+    assert.ok(await waypoint());
+    console.log('PASS ' + viewport.width + '×' + viewport.height + ' clear GPS without closing map');
+  }
   assert.deepEqual(errors, []);
   await page.close();
   const desktop = await launch({ viewport: { width: 1100, height: 700 } });
