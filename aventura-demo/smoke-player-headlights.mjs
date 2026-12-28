@@ -83,6 +83,29 @@ try {
     for (const [i, state] of ['before', 'after'].entries())
       writeFileSync(process.env.TIKK_HEADLIGHT_SHOT + '-' + state + '.png', Buffer.from(proof.pngs[i], 'base64'));
   }
+  // A low fence across the two beam paths must stop the wash on this side,
+  // then moving/removing it must restore the unobstructed reach.
+  const wallDistance = await frame.evaluate(() => {
+    const g = window.__game, car = g.vehicles.playerVehicle;
+    const front = car.position.z + car.length / 2 + .15;
+    const fence = front + 4.5;
+    window.__headlightFence = g.physics.addStaticCuboid(
+      { x: car.position.x, y: car.position.y + .48, z: fence },
+      { x: 3, y: .46, z: .12 },
+    );
+    return fence - .12;
+  });
+  const wallProof = await frame.waitForFunction(wall => {
+    const beam = window.__game.worldRoot.getObjectByName('tikk-player-headlights');
+    const end = beam.position.z + 7.5 * beam.scale.z;
+    return beam.visible && beam.scale.z > .20 && beam.scale.z < .34 && end <= wall;
+  }, wallDistance, { timeout: 3500 });
+  await wallProof.dispose();
+  await frame.evaluate(() => window.__game.physics.removeCollider(window.__headlightFence));
+  await frame.waitForFunction(() => {
+    const beam = window.__game.worldRoot.getObjectByName('tikk-player-headlights');
+    return beam.visible && beam.scale.z === 1;
+  });
   await frame.evaluate(() => {
     const vehicles = window.__game.vehicles, toggle = vehicles.togglePlayerLights.bind(vehicles);
     window.__lightTapSpeeds = [];
@@ -122,7 +145,7 @@ try {
   assert.equal(await button('Luces').isVisible(), false);
   assert.deepEqual(faults, []);
   delete proof.pngs;
-  console.log('Mobile homepage headlight wash: pavement pixels brighten in one draw, off/day/exit hide it.', proof);
+  console.log('Mobile homepage headlight wash: one draw; a static fence caps the wash, open road restores it; off/day/exit hide it.', proof);
 } finally {
   await browser.close();
 }

@@ -1,13 +1,16 @@
 import {
-  AdditiveBlending, DataTexture, LinearFilter, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, RGBAFormat,
+  AdditiveBlending, DataTexture, LinearFilter, MathUtils, Mesh, MeshBasicMaterial, PlaneGeometry, RGBAFormat, Vector3,
 } from 'three';
 import { Config } from '../../core/Config';
 import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import { Vehicle } from '../../entities/Vehicle';
+import { Groups, type RaycastHit } from '../../physics/Physics';
 
 const REACH = 15;
 const WIDTH = 9;
+const LIGHT_PATHS = [-.65, 0, .65] as const;
+const SOLID_SCENERY = { groups: Groups.STATIC };
 
 /** One softly tapered, two-lobed wash, generated once without loading a texture. */
 function beamMask(): DataTexture {
@@ -43,6 +46,12 @@ class PlayerHeadlights implements GameSystem {
   private mask?: DataTexture;
   private car: Vehicle | null = null;
   private height: number | null = null;
+  private reach = REACH;
+  private readonly rayOrigin = new Vector3();
+  private readonly rayDirection = new Vector3();
+  private readonly rayHit: RaycastHit = {
+    entity: null, point: new Vector3(), normal: new Vector3(), toi: 0, collider: null!,
+  };
   private nextSample = 0;
 
   constructor(private readonly game: Game) {}
@@ -69,20 +78,31 @@ class PlayerHeadlights implements GameSystem {
     if (this.car !== car || g.time.realElapsed >= this.nextSample) {
       this.car = car;
       this.nextSample = g.time.realElapsed + .10;
+      // A ground decal does not cast shadows. Conservatively end the wash at the
+      // first static obstruction in either lamp path, without adding a draw call.
+      this.reach = REACH;
+      this.rayDirection.set(dx, 0, dz);
+      for (const offset of LIGHT_PATHS) {
+        this.rayOrigin.set(p.x + dx * nose + dz * offset, p.y + .42, p.z + dz * nose - dx * offset);
+        const hit = g.physics.raycastInto(this.rayHit, this.rayOrigin, this.rayDirection, REACH, SOLID_SCENERY);
+        if (hit) this.reach = Math.max(0, Math.min(this.reach, hit.toi - .12));
+      }
       const y0 = g.physics.groundHeightAt(p.x + dx * nose, p.z + dz * nose, p.y + .9, 2.4);
-      const y1 = g.physics.groundHeightAt(p.x + dx * (nose + REACH / 2), p.z + dz * (nose + REACH / 2), p.y + .9, 2.4);
-      const y2 = g.physics.groundHeightAt(p.x + dx * (nose + REACH), p.z + dz * (nose + REACH), p.y + .9, 2.4);
+      const middle = nose + this.reach / 2, end = nose + this.reach;
+      const y1 = g.physics.groundHeightAt(p.x + dx * middle, p.z + dz * middle, p.y + .9, 2.4);
+      const y2 = g.physics.groundHeightAt(p.x + dx * end, p.z + dz * end, p.y + .9, 2.4);
       // If the footprint crosses a grade change, drop the cosmetic wash rather than float it.
       this.height = y0 === null || y1 === null || y2 === null || Math.max(y0, y1, y2) - Math.min(y0, y1, y2) > .12
         ? null : Math.min(y0, y1, y2);
     }
-    if (this.height === null) { this.wash.visible = false; return; }
+    if (this.height === null || this.reach < .8) { this.wash.visible = false; return; }
     if (!this.mask) {
       this.material.alphaMap = this.mask = beamMask();
       this.material.needsUpdate = true;
     }
-    this.wash.position.set(p.x + dx * (nose + REACH / 2), this.height + Config.world.roadSurfaceY + .028,
-      p.z + dz * (nose + REACH / 2));
+    this.wash.scale.z = this.reach / REACH;
+    this.wash.position.set(p.x + dx * (nose + this.reach / 2), this.height + Config.world.roadSurfaceY + .028,
+      p.z + dz * (nose + this.reach / 2));
     this.wash.rotation.y = heading;
     this.wash.visible = true;
   }
