@@ -389,6 +389,14 @@ class TalkAccess {
 function updateInteraction(game:Game,access:TalkAccess):void {
  if(!game.systems.has('player')||!game.systems.has('peds')||!game.systems.has('ui'))return;
  const ui=game.ui;if(!ui)return;
+ if(ui.dialogue.active && talkingTo){
+  const record=residentPeds.get(talkingTo);
+  // A manually advanced conversation cannot outlive a departed resident or Dan.
+  if(!record?.ped.isAlive || record.ped.brain!==record.brain || !game.player.isAlive
+   || game.player.isMounted || game.state.interior!==null
+   || record.ped.position.distanceToSquared(game.player.position)>4.5*4.5
+   || !access.allows(game,game.player.position,record.ped.position))ui.dialogue.hide();
+ }
  if(!ui.dialogue.active)talkingTo=null;
  if(ui.isModal||ui.dialogue.active||game.state.interior!==null||game.player.isMounted
    ||!game.player.isAlive||game.input.isBlocked||game.missions?.active){
@@ -425,7 +433,7 @@ function updateInteraction(game:Game,access:TalkAccess):void {
  else lines.push({speaker:resident.name,text:residentLine(resident,activeState??{day:1,minute:0})});
  if(first&&post)lines.push({speaker:resident.name,text:post.tip});
  talkingTo=resident.id;
- void ui.dialogue.show(lines);
+ void ui.dialogue.show(lines.map(line=>({...line,seconds:Infinity})));
  window.dispatchEvent(new CustomEvent('tikk-resident-talk',{detail:{id:resident.id}}));
  if(first)metResidents.add(resident.id);
  if(first || (post&&previous?.day!==day)){

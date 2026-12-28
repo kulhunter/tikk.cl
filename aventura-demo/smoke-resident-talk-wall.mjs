@@ -17,10 +17,12 @@ try {
   await ui.getByRole('button',{name:'Jugar como Dan'}).tap({timeout:60000});
   const inner=page.frames().find(f=>f.url().includes('/aventura-demo/leonida/'));
   const talk=ui.locator('.tikk-touch-nearby').getByRole('button',{name:'Hablar',exact:true});
-  await inner.waitForFunction(()=>window.__GAME_READY__&&window.__game.peds?.all.filter(p=>p.brain?.residentId).length>=2);
+  await inner.waitForFunction(()=>window.__GAME_READY__&&window.__game.peds?.all.some(p=>['resident-3','resident-5','resident-6'].includes(p.brain?.residentId))&&window.__game.peds.all.filter(p=>p.brain?.residentId).length>=2);
   const ids=await inner.evaluate(()=>{
     const g=window.__game;
-    const [near,other]=g.peds.all.filter(p=>p.brain?.residentId);
+    const residents=g.peds.all.filter(p=>p.brain?.residentId);
+    const other=residents.find(p=>['resident-3','resident-5','resident-6'].includes(p.brain.residentId));
+    const near=residents.find(p=>p!==other);
     g.traffic?.setDensity(0);
     const x=-198.25,z=-773,y=g.physics.groundHeightAt(x,z);
     if(y===null)throw Error('Flat avenue fixture missing');
@@ -61,6 +63,36 @@ try {
   assert.deepEqual(await inner.evaluate(()=>window.fixture.events),[ids[1]],'the farther resident over the low curb remains reachable');
   const save=await inner.evaluate(()=>JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-residents']);
   assert.ok(save.includes(ids[1])&&!save.includes(ids[0]));
+  const dialogue=ui.locator('.dialogue.tikk-resident-dialogue');
+  const advance=ui.getByRole('button',{name:'Continuar diálogo',exact:true});
+  const line=dialogue.locator('.dialogue-text');
+  const original=await line.textContent();
+  async function checkLayout(){
+    const bubble=await dialogue.boundingBox(),button=await advance.boundingBox();
+    assert.ok(bubble&&button&&bubble.x>=0&&bubble.y>=0&&bubble.x+bubble.width<=page.viewportSize().width);
+    assert.ok(bubble.y+bubble.height<=button.y,'dialogue remains above the touch button');
+    assert.equal(await dialogue.locator('.dialogue-hint').isVisible(),false,'no keyboard hint on touch');
+  }
+  await checkLayout();
+  await inner.evaluate(()=>{for(let i=0;i<120;i++)window.__game.ui.dialogueBox.update(null,.25);});
+  assert.equal(await line.textContent(),original,'thirty simulated reading seconds must not skip a local conversation');
+  await page.setViewportSize({width:568,height:320});
+  await checkLayout();
+  await advance.tap();
+  await inner.waitForFunction(t=>document.querySelector('.dialogue-text')?.textContent!==t,original);
+  await advance.tap();
+  await dialogue.waitFor({state:'hidden'});
+  await talk.waitFor({state:'visible'});
+  await talk.tap();
+  await dialogue.waitFor({state:'visible'});
+  await inner.evaluate(()=>window.__game.player.teleport(window.fixture.pt(12)));
+  await dialogue.waitFor({state:'hidden'});
+  await inner.evaluate(()=>{
+    const ui=window.__game.ui;
+    void ui.dialogue.show([{speaker:'Prueba',text:'Una línea de misión.',seconds:.1}]);
+    ui.dialogueBox.update(null,.2);
+  });
+  assert.equal(await inner.evaluate(()=>window.__game.ui.dialogue.active),false,'mission dialogue still auto-advances');
   assert.deepEqual(errors,[]);
-  console.log('PASS from homepage: prompt/key not offered through wall or across floor; real touch works over curb, opens dialogue with farther resident and saves first visit.');
+  console.log('PASS from homepage: walk-up dialogue, wall/floor rejection, touch rotation and manual advance, durable visit, distance exit and unchanged timed mission lines.');
 } finally {await browser.close();}

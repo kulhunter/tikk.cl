@@ -333,6 +333,23 @@ const edits = [
     ],
   },
   {
+    path: 'src/ui/Dialogue.ts',
+    replacements: [
+      ["  private readonly text: HTMLElement;", "  private readonly text: HTMLElement;\n  private readonly hint: HTMLElement;"],
+      ["    this.el.append(this.speaker, this.text, el('span', 'dialogue-hint', 'Space'));", `    this.hint = el('span', 'dialogue-hint', 'Espacio');
+    this.el.setAttribute('role', 'status');
+    this.el.setAttribute('aria-atomic', 'true');
+    this.el.append(this.speaker, this.text, this.hint);`],
+      ["    this.el.classList.remove('show');", "    this.el.classList.remove('show', 'tikk-resident-dialogue');"],
+      ["    setText(this.speaker, line.speaker);", `    const atOwnPace = line.seconds === Infinity;
+    this.el.classList.toggle('tikk-resident-dialogue', atOwnPace);
+    setText(this.hint, atOwnPace
+      ? \`\${run.index + 1}/\${run.lines.length} · Espacio: \${run.index === run.lines.length - 1 ? 'cerrar' : 'seguir'}\`
+      : 'Espacio');
+    setText(this.speaker, line.speaker);`],
+    ],
+  },
+  {
     path: 'src/ui/Notifications.ts',
     replacements: [
       ["    while (this.entries.length > N.max) this.retire(this.entries[0]);",

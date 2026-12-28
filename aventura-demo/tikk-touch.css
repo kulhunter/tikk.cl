@@ -335,3 +335,24 @@
   .tikk-touch-mode .pause-right .settings-row { grid-template-columns: minmax(84px, 1fr) minmax(50px, 1fr) 36px; gap: 8px; }
   .tikk-touch-mode .pause-right .settings-toggle { min-height: 44px; }
 }
+
+/* Keep coastal conversations readable without a desktop keyboard hint. */
+#ui > .dialogue.tikk-resident-dialogue {
+  box-sizing: border-box;
+  border: 1px solid #eee6ca65;
+  border-radius: 14px;
+  background: #111a24f5;
+  padding-bottom: 28px;
+  pointer-events: none;
+}
+.dialogue.tikk-resident-dialogue .dialogue-speaker {
+  color: #ffe4a5 !important;
+}
+.tikk-touch-mode #ui > .dialogue.tikk-resident-dialogue {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 54px);
+  width: min(580px, calc(100% - 28px));
+  padding: 12px 14px;
+  font: 16px/1.45 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.tikk-touch-mode .dialogue.tikk-resident-dialogue .dialogue-hint { display: none; }
