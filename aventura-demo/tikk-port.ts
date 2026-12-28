@@ -34,6 +34,8 @@ class Port implements GameSystem {
   private mapPlaces: HTMLElement | null = null;
   private mapVisibility: MutationObserver | null = null;
   private mapFeedback: HTMLElement | null = null;
+  private mapProgress: HTMLElement | null = null;
+  private readonly mapVisits = new Map<string, HTMLElement>();
   private mapChoice: Spot | null = null;
 
   constructor(private readonly game: Game) {}
@@ -218,7 +220,14 @@ class Port implements GameSystem {
     const summary = document.createElement('button');
     summary.type = 'button';
     summary.className = 'tikk-port-map-toggle';
-    summary.textContent = 'Lugares del puerto';
+    const title = document.createElement('span');
+    title.textContent = 'Lugares del puerto';
+    const progress = document.createElement('span');
+    progress.id = 'tikk-port-map-progress';
+    progress.className = 'tikk-port-map-progress';
+    summary.append(title, progress);
+    summary.setAttribute('aria-describedby', progress.id);
+    this.mapProgress = progress;
     summary.setAttribute('aria-label', 'Lugares del puerto');
     const choices = document.createElement('div');
     choices.id = 'tikk-port-map-options';
@@ -236,7 +245,15 @@ class Port implements GameSystem {
     for (const spot of this.spots) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = spot.data.name;
+      const name = document.createElement('span');
+      name.textContent = spot.data.name;
+      const visit = document.createElement('small');
+      visit.id = 'tikk-port-visit-' + spot.data.id;
+      visit.className = 'tikk-port-map-visit';
+      button.append(name, visit);
+      button.setAttribute('aria-label', spot.data.name);
+      button.setAttribute('aria-describedby', visit.id);
+      this.mapVisits.set(spot.data.id, visit);
       button.addEventListener('click', () => {
         if (!map.hidden && this.game.navigation) {
           this.game.navigation.setWaypoint({ ...spot.pin.position });
@@ -261,9 +278,20 @@ class Port implements GameSystem {
       }
     });
     this.mapVisibility.observe(map, { attributes: true, attributeFilter: ['hidden'] });
+    this.refreshMapVisits();
+  }
+
+  private refreshMapVisits(): void {
+    if (this.mapProgress) this.mapProgress.textContent = `${this.seen.size}/${this.spots.length} visitados`;
+    for (const [id, visit] of this.mapVisits) {
+      const discovered = this.seen.has(id);
+      visit.textContent = discovered ? '✓ Visitado' : 'Por descubrir';
+      visit.classList.toggle('is-visited', discovered);
+    }
   }
 
   private refreshMap(): void {
+    this.refreshMapVisits();
     for (const s of this.spots) {
       this.game.navigation?.addBlip({
         ...s.pin,

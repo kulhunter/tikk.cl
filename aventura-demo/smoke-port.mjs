@@ -101,6 +101,12 @@ try {
     return g?.state.blips.filter((b) => ids.some((id) => b.id === 'tikk-port:' + id) && b.label.endsWith('✓')).length === 3;
   }, ids, { timeout: 10000 });
 
+  await frameView.locator('#game').press('m');
+  const list = frameView.locator('.tikk-port-map-places');
+  await list.locator('.tikk-port-map-progress').getByText('3/3 visitados', { exact: true }).waitFor();
+  await list.getByRole('button', { name: 'Lugares del puerto', exact: true }).press('Enter');
+  assert.deepEqual(await list.locator('.tikk-port-map-visit').allTextContents(), ['✓ Visitado','✓ Visitado','✓ Visitado']);
+
   await page.goto(url + '/aventura-demo/leonida/?port=classic', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__GAME_READY__ === true);
   assert.equal(await page.evaluate(() => Boolean(window.__game.worldRoot.getObjectByName('tikk-port-fronts'))), false);

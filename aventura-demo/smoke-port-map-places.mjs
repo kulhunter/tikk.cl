@@ -34,11 +34,13 @@ try {
     await page.setViewportSize(viewport);
     await ui.getByRole('button', { name: 'Mapa', exact: true }).tap();
     await summary.waitFor();
+    assert.match(await list.locator('.tikk-port-map-progress').innerText(), /^0\/3 visitados$/);
     const box = await summary.boundingBox();
     assert.ok(box && box.height >= 44 && box.x >= 0 && box.y >= 0 && box.y + box.height <= viewport.height);
     const before = await waypoint();
     await summary.tap();
     assert.deepEqual(await waypoint(), before, 'browsing places must not move a waypoint');
+    assert.match(await list.locator('.tikk-port-map-visit').first().innerText(), /Por descubrir/);
     const choice = list.getByRole('button', { name, exact: true });
     await choice.tap();
     const expected = await frame.evaluate(key =>
