@@ -85,10 +85,14 @@
 .tikk-touch-mode .fullmap canvas,
 .tikk-touch-mode #game { touch-action: none; }
 .tikk-touch-mode .fullmap-hints { display: none; }
-#tikk-touch .tikk-touch-map-clear {
+#tikk-touch .tikk-touch-map-clear,
+#tikk-touch .tikk-touch-map-last-ride {
   position: fixed;
   right: var(--touch-safe-right);
   top: calc(var(--touch-safe-top) + 51px);
+}
+#tikk-touch .tikk-touch-map-clear:not([hidden]) ~ .tikk-touch-map-last-ride {
+  top: calc(var(--touch-safe-top) + 102px);
 }
 #tikk-touch .tikk-touch-map-center {
   position: fixed;

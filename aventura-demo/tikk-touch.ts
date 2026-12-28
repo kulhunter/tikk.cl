@@ -64,6 +64,7 @@ class Touch implements GameSystem {
   private raceControlShown = true;
   private talkControlShown = true;
   private mounted = false;
+  private lastRideMapButton: HTMLButtonElement | null = null;
   private clearRouteButton: HTMLButtonElement | null = null;
   private map: HTMLCanvasElement | null = null;
   private dispatchBoard: HTMLElement | null = null;
@@ -167,6 +168,16 @@ class Touch implements GameSystem {
       clearRoute.hidden = true;
       this.clearRouteButton = clearRoute;
     }
+    if (this.game.ui?.centerMapAt) {
+      const button = this.button(this.modalTools, 'Ver último auto', () => {
+        if (this.map?.closest<HTMLElement>('.fullmap')?.hidden !== false) return;
+        const last = this.game.state.blips.find(b => b.kind === 'lastRide');
+        if (last) this.game.ui?.centerMapAt?.(last.position);
+      });
+      button.classList.add('tikk-touch-map-last-ride');
+      button.hidden = true;
+      this.lastRideMapButton = button;
+    }
     this.button(this.dialogueTools, 'Continuar diálogo', () => this.tap('Space'));
     this.button(this.dispatchTools, 'Cerrar despacho', () => this.tap('KeyN'));
 
@@ -228,6 +239,10 @@ class Touch implements GameSystem {
     const hideClearRoute = !inMap || !this.game.navigation?.waypoint;
     if (this.clearRouteButton && this.clearRouteButton.hidden !== hideClearRoute) {
       this.clearRouteButton.hidden = hideClearRoute;
+    }
+    const hideLastRide = !inMap || !this.game.state.blips.some(b => b.kind === 'lastRide');
+    if (this.lastRideMapButton && this.lastRideMapButton.hidden !== hideLastRide) {
+      this.lastRideMapButton.hidden = hideLastRide;
     }
     this.dialogueTools.hidden = !dialogue;
     this.dispatchTools.hidden = !inDispatch;

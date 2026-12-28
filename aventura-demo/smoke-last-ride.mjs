@@ -16,6 +16,7 @@ try{
  await page.goto(home.href,{waitUntil:'domcontentloaded'});
  const ui=page.frameLocator('#world');
  const b=name=>ui.getByRole('button',{name,exact:true});
+ const focusCar=b('Ver último auto');
  const legend=ui.locator('.fullmap-legend-row').filter({hasText:'Último auto'});
  await b('Jugar como Dan').tap({timeout:60000});
  const f=page.frames().find(f=>f.url().includes('/aventura-demo/leonida/'));
@@ -35,6 +36,7 @@ try{
  await b('Mapa').tap();
  await mapCanvas.waitFor();
  assert.equal(await legend.count(),0);
+ assert.equal(await focusCar.count(),0);
  await b('Cerrar mapa').tap();
  await b('Subir').tap();await b('Bajar').waitFor();
  assert.equal(await marker(),null);
@@ -53,6 +55,21 @@ try{
   await page.setViewportSize(viewport);
   await b('Mapa').tap();
   await mapCanvas.waitFor();
+  await focusCar.waitFor();
+  const box=await focusCar.boundingBox();
+  assert.ok(box&&box.height>=44&&box.x>=0&&box.y>=0&&box.x+box.width<=viewport.width&&box.y+box.height<=viewport.height);
+  await b('Acercar').tap();
+  const zoom=await f.evaluate(()=>window.__game.ui.fullMap.view.zoom);
+  await focusCar.tap();
+  const view=await f.evaluate(()=>{
+    const g=window.__game,{wx,wz,zoom}=g.ui.fullMap.view;
+    const {x,z}=g.state.blips.find(b=>b.kind==='lastRide').position;
+    return {wx,wz,zoom,x,z,waypoint:{...g.navigation.waypoint}};
+  });
+  assert.equal(view.wx,view.x);
+  assert.equal(view.wz,view.z);
+  assert.equal(view.zoom,zoom);
+  assert.deepEqual(view.waypoint,initial);
   // Check actual map canvas paint, not just the model or a marker hidden under the overlay.
   await f.waitForFunction(()=>{
     const c=document.querySelector('.fullmap canvas'),ctx=c?.getContext('2d');
@@ -77,7 +94,8 @@ try{
  await noMarker();
  await b('Mapa').tap();await mapCanvas.waitFor();
  assert.equal(await legend.count(),0);
+ assert.equal(await focusCar.count(),0);
  assert.deepEqual(await f.evaluate(()=>({...window.__game.navigation.waypoint})),initial);
  assert.deepEqual(faults,[]);
- console.log('Home iPhone SE: physical mount and exit, map glyph portrait/landscape, no GPS changes, no stale marker on pool reuse.');
+ console.log('Home iPhone SE: physical mount and exit, map glyph and focus portrait/landscape, zoom and GPS preserved, no stale marker on pool reuse.');
 }finally{await browser.close();}

@@ -94,7 +94,7 @@ const edits = [
     replacements: [
       ["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"],
       ["  readonly playerVehicle: IVehicle | null;", "  readonly playerVehicle: IVehicle | null;\n  togglePlayerLights(): void;"],
-      ["  readonly isPaused: boolean;", "  recenterMap?(): void;\n  readonly isPaused: boolean;"],
+      ["  readonly isPaused: boolean;", "  recenterMap?(): void;\n  centerMapAt?(position: { x: number; z: number }): void;\n  readonly isPaused: boolean;"],
     ],
   },
   {
@@ -136,7 +136,7 @@ const edits = [
   {
     path: 'src/systems/ui/index.ts',
     replacements: [
-      ["  pause(): void {", "  recenterMap(): void { this.fullMap?.centerOnPlayer(); }\n\n  pause(): void {"],
+      ["  pause(): void {", "  recenterMap(): void { this.fullMap?.centerOnPlayer(); }\n  centerMapAt(position: { x: number; z: number }): void { this.fullMap?.centerAt(position); }\n\n  pause(): void {"],
       ["    if (this.game.input.pointerLocked || this.isModal) return;", "    if (this.game.input.pointerLocked || this.isModal || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
     ],
   },
@@ -241,7 +241,7 @@ const edits = [
        "    this.centerOnPlayer();\n    this.view.zoom = F.startZoom * this.dpr;"],
       ["    for (const kind of LEGEND_KINDS) {", "    for (const kind of LEGEND_KINDS) {\n      if (kind === 'lastRide' && !present.has(kind)) continue;"],
       ["  private zoomAt(clientX: number, clientY: number, factor: number): void {",
-       "  centerOnPlayer(): void {\n    if (!this.visible) return;\n    const p = this.game.state.playerPos;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.showCoords(p);\n  }\n\n  private zoomAt(clientX: number, clientY: number, factor: number): void {"],
+       "  centerOnPlayer(): void { this.centerAt(this.game.state.playerPos); }\n\n  centerAt(p: { x: number; z: number }): void {\n    if (!this.visible) return;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.showCoords(p);\n  }\n\n  private zoomAt(clientX: number, clientY: number, factor: number): void {"],
       ["    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;",
        "    this.showCoords(w);\n  }\n\n  private showCoords(w: { x: number; z: number }): void {\n    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;"],
     ],
