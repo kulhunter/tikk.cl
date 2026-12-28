@@ -121,9 +121,28 @@ try {
   const mounted = await frame.evaluate(() => [window.__game.player.position.x, window.__game.player.position.z]);
   const pedal = await view.getByRole('button', { name: 'Acelerar', exact: true }).boundingBox();
   assert.ok(pedal);
-  await touch('touchStart', [{ x: pedal.x + pedal.width / 2, y: pedal.y + pedal.height / 2, id: 1 }]);
+  const brake = await view.getByRole('button', { name: 'Freno / Reversa', exact: true }).boundingBox();
+  assert.ok(brake);
+  const center = (box, id) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2, id });
+  const gasFinger = center(pedal, 1);
+  await touch('touchStart', [gasFinger]);
   await frame.waitForFunction(([x, z]) => Math.hypot(window.__game.player.position.x - x, window.__game.player.position.z - z) > .35, mounted);
+  // The brake must take over even while the accelerator finger remains down.
+  await touch('touchStart', [gasFinger, center(brake, 2)]);
+  await frame.waitForFunction(() => {
+    const g = window.__game;
+    return g.input.isDown('KeyS') && !g.input.isDown('KeyW');
+  }, null, { timeout: 3500 });
+  await frame.waitForFunction(() => window.__game.vehicles.playerVehicle.state.forwardSpeed < -.35);
   await touch('touchEnd', []);
+  await frame.waitForFunction(() => {
+    const i = window.__game.input;
+    return !i.isDown('KeyW') && !i.isDown('KeyS');
+  });
+  await touch('touchStart', [gasFinger]);
+  await frame.waitForFunction(() => window.__game.input.isDown('KeyW'));
+  await touch('touchEnd', []);
+  await frame.waitForFunction(() => !window.__game.input.isDown('KeyW'));
   await view.getByRole('button', { name: 'Bajar', exact: true }).tap();
   await frame.waitForFunction(() => !window.__game.player.isMounted);
   await view.getByRole('button', { name: 'Pausa', exact: true }).tap();
@@ -141,7 +160,7 @@ try {
   await desktop.goto(new URL('aventura-demo/leonida/?world=offline', base).href, { waitUntil: 'domcontentloaded' });
   await desktop.waitForFunction(ready);
   assert.equal(await desktop.locator('#tikk-touch').isVisible(), false);
-  console.log('Touch smoke (iPhone 11 emulation): walk/look multitouch, cancel, map/GPS detour retained across coastal checkpoint, enter/drive/exit vehicle, pause; desktop overlay stays hidden.');
+  console.log('Touch smoke (iPhone 11 emulation): walk/look multitouch, cancel, map/GPS detour retained across coastal checkpoint, enter/drive/exit vehicle, brake overrides held accelerator and reaches reverse, pause; desktop overlay stays hidden.');
 } finally {
   await browser.close();
 }

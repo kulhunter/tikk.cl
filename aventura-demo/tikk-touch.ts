@@ -535,7 +535,16 @@ class Touch implements GameSystem {
   private bindHold(el: HTMLButtonElement, code: string): void {
     const signal = this.controller.signal;
     el.addEventListener('pointerdown', e => {
-      if (!this.playing || (e.pointerType === 'mouse' && e.button !== 0) || this.holds.size) return;
+      if (!this.playing || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      // A second finger must be able to brake without lifting the accelerator first.
+      // Drop the old hold rather than reviving it when the brake is released.
+      if (this.holds.size) {
+        const [id, press] = this.holds.entries().next().value!;
+        if (e.pointerType !== 'touch' || !this.mounted || code !== 'KeyS' || press.code !== 'KeyW') return;
+        this.holds.delete(id);
+        this.game.input.release('KeyW');
+      }
+      if (this.mounted && code === 'KeyS' && this.pulses.delete('KeyW')) this.game.input.release('KeyW');
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
       this.holds.set(e.pointerId, { code, observed: false });
