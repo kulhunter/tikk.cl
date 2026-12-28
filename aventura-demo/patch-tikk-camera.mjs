@@ -98,14 +98,6 @@ const files = {
       }
     } else this.renderer.render(this.scene, this.viewCamera);`],
   ],
-  'src/systems/tikk-touch/index.ts': [
-    ["    this.button(this.actions, 'Interactuar', () => this.action('KeyE'));",
-      `    if (this.game.systems.has('camera')) this.button(this.actions, 'Cambiar vista', () => {
-      this.setActions(false);
-      this.game.camera.togglePerspective();
-    });
-    this.button(this.actions, 'Interactuar', () => this.action('KeyE'));`],
-  ],
 };
 
 for (const [path, replacements] of Object.entries(files)) {

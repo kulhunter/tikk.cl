@@ -49,6 +49,7 @@ class Touch implements GameSystem {
   private enabled = false;
   private playing = false;
   private modeButton!: HTMLButtonElement;
+  private cameraButton: HTMLButtonElement | null = null;
   private vehicleButton!: HTMLButtonElement;
   private nearbyButton!: HTMLButtonElement;
   private specialButton!: HTMLButtonElement;
@@ -139,6 +140,19 @@ class Touch implements GameSystem {
     this.modeButton.setAttribute('aria-expanded', 'false');
     this.button(this.tools, 'Mapa', () => { this.setActions(false); this.tap('KeyM'); });
     this.button(this.tools, 'Pausa', () => { this.setActions(false); this.tap('Escape'); });
+    if (this.game.systems.has('camera')) this.cameraButton = this.button(this.actions, 'Cambiar vista', () => {
+      this.setActions(false);
+      if (!this.playing || this.game.input.isBlocked) return;
+      const camera = this.game.camera;
+      if (!this.mounted) {
+        camera.togglePerspective();
+        return;
+      }
+      const car = this.game.vehicles?.playerVehicle;
+      if (!car?.isAlive || car.state.wrecked || camera.mode !== 'vehicle') return;
+      camera.setOrbit(car.heading + Math.PI, .15);
+      camera.snap();
+    });
     this.button(this.actions, 'Interactuar', () => this.action('KeyE'));
     this.talkButton = this.button(this.actions, 'Conversar', () => this.action('KeyY'));
     this.button(this.actions, 'Encargo de la Costa', () => this.action('KeyJ'));
@@ -255,6 +269,7 @@ class Touch implements GameSystem {
       this.acceleratorButton.hidden = !this.mounted;
       this.reverseButton.hidden = !this.mounted;
       this.vehicleButton.textContent = this.mounted ? 'Bajar' : 'Subir';
+      if (this.cameraButton) this.cameraButton.textContent = this.mounted ? 'Centrar cámara' : 'Cambiar vista';
       this.specialButton.textContent = this.mounted ? 'Freno de mano' : 'Saltar';
       this.stickHint.textContent = this.mounted ? 'Girar' : 'Mover';
       this.stick.setAttribute('aria-label', this.mounted ? 'Volante táctil: gira a izquierda o derecha' : 'Joystick de movimiento');
