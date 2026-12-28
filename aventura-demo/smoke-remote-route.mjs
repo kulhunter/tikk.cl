@@ -44,7 +44,12 @@ try{
   await b('Mapa').tap();
   const canvas=ui.locator('.fullmap canvas');
   await canvas.tap({position:{x:90,y:155}});
-  await b('Cerrar mapa').tap();
+  const closeButton=b('Cerrar mapa');
+  // Reproduce a rotation interrupt before the next game frame, after the real click handler.
+  await closeButton.evaluate(button=>button.addEventListener('click',()=>window.dispatchEvent(new Event('resize')),{once:true}));
+  await closeButton.tap();
+  await canvas.waitFor({state:'hidden',timeout:5000});
+  await f.waitForFunction(()=>!window.__game.input.isBlocked);
   const first=await read();
   assert.ok(first.pin&&first.enabled&&first.route>1&&first.distance>40,JSON.stringify({setup,first}));
   assert.equal(first.calls,1);
@@ -65,7 +70,13 @@ try{
   assert.equal(returned.calls,2);assert.ok(returned.enabled&&returned.distance>0);
   assert.deepEqual(returned.pin,first.pin);
   await page.setViewportSize({width:568,height:320});
-  await b('Mapa').tap();await canvas.waitFor();await b('Cerrar mapa').tap();
+  await f.waitForFunction(()=>innerWidth>innerHeight);
+  await b('Mapa').tap();
+  await canvas.waitFor();
+  assert.ok(await f.evaluate(()=>window.__game.input.isBlocked));
+  await closeButton.tap();
+  await canvas.waitFor({state:'hidden',timeout:5000});
+  await f.waitForFunction(()=>!window.__game.input.isBlocked);
   assert.deepEqual((await read()).pin,first.pin);
   assert.deepEqual(errors,[]);
   console.log('Real home and mobile map: one initial plan, stationary rechecks bounded, route replans after moving, no lost waypoint.',{before:first.distance,after:returned.distance});

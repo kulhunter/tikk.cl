@@ -138,7 +138,8 @@ class Touch implements GameSystem {
     this.modeButton = this.button(this.tools, 'Acciones', () => this.setActions(this.actions.hidden));
     this.modeButton.setAttribute('aria-controls', this.actions.id);
     this.modeButton.setAttribute('aria-expanded', 'false');
-    this.button(this.tools, 'Mapa', () => { this.setActions(false); this.tap('KeyM'); });
+    // Map buttons act directly on the UI: a resize can clear queued input between frames.
+    this.button(this.tools, 'Mapa', () => { this.setActions(false); this.game.ui?.setTouchMapOpen?.(true); });
     this.button(this.tools, 'Pausa', () => { this.setActions(false); this.tap('Escape'); });
     if (this.game.systems.has('camera')) this.cameraButton = this.button(this.actions, 'Cambiar vista', () => {
       this.setActions(false);
@@ -167,7 +168,7 @@ class Touch implements GameSystem {
     this.leaveDriveButton.hidden = true;
     this.button(this.modalTools, 'Alejar', () => this.mapZoom(1));
     this.button(this.modalTools, 'Acercar', () => this.mapZoom(-1));
-    this.button(this.modalTools, 'Cerrar mapa', () => this.tap('KeyM'));
+    this.button(this.modalTools, 'Cerrar mapa', () => this.game.ui?.setTouchMapOpen?.(false));
     if (this.game.ui?.recenterMap) {
       this.button(this.modalTools, 'Volver a Dan', () => this.game.ui?.recenterMap?.())
         .classList.add('tikk-touch-map-center');

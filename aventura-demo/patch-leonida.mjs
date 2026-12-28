@@ -95,7 +95,7 @@ const edits = [
     replacements: [
       ["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"],
       ["  readonly playerVehicle: IVehicle | null;", "  readonly playerVehicle: IVehicle | null;\n  togglePlayerLights(): void;"],
-      ["  readonly isPaused: boolean;", "  recenterMap?(): void;\n  centerMapAt?(position: { x: number; z: number }): void;\n  readonly isPaused: boolean;"],
+      ["  readonly isPaused: boolean;", "  setTouchMapOpen?(open: boolean): void;\n  recenterMap?(): void;\n  centerMapAt?(position: { x: number; z: number }): void;\n  readonly isPaused: boolean;"],
     ],
   },
   {
@@ -137,7 +137,7 @@ const edits = [
   {
     path: 'src/systems/ui/index.ts',
     replacements: [
-      ["  pause(): void {", "  recenterMap(): void { this.fullMap?.centerOnPlayer(); }\n  centerMapAt(position: { x: number; z: number }): void { this.fullMap?.centerAt(position); }\n\n  pause(): void {"],
+      ["  pause(): void {", "  setTouchMapOpen(open: boolean): void {\n    if (!open) { this.fullMap?.close(); return; }\n    if (!this.isModal && !this.game.input.isBlocked && !this.dialogue.active) this.openMap();\n  }\n\n  recenterMap(): void { this.fullMap?.centerOnPlayer(); }\n  centerMapAt(position: { x: number; z: number }): void { this.fullMap?.centerAt(position); }\n\n  pause(): void {"],
       ["    if (this.game.input.pointerLocked || this.isModal) return;", "    if (this.game.input.pointerLocked || this.isModal || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
     ],
   },
