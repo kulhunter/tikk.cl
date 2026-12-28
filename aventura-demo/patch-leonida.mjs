@@ -53,7 +53,8 @@ const edits = [
   {
     path: 'src/systems/vehicles/PlayerControl.ts',
     replacements: [
-      ["import { VehicleConfig } from './config';", "import { VehicleConfig } from './config';\nimport { safeVehicleExit } from './SafeVehicleExit';"],
+      ["import { VehicleConfig } from './config';", "import { VehicleConfig } from './config';\nimport { safeVehicleExit } from './SafeVehicleExit';\nimport { hasVehicleEntryAccess } from './VehicleEntryAccess';"],
+      ["    if (p.timer > 0) return;\n    this.pending = null;\n    this.completeEnter(v, p.carjack);", "    if (p.timer > 0) return;\n    this.pending = null;\n    if (hasVehicleEntryAccess(this.game.physics, player.position, v)) this.completeEnter(v, p.carjack);"],
       ["      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent();", "      if (c.throttle || c.brake) this.setPrompt(null);\n      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent(true);"],
       ["    this.setPrompt(`${carjack ? 'Steal' : 'Enter'} ${target.archetype.name}`);", "    this.setPrompt(`${carjack ? 'Tomar' : 'Subir a'} ${target.archetype.name}`);"],
       ["  exitCurrent(): void {", "  exitCurrent(requireClear = false): void {"],
@@ -208,6 +209,8 @@ const edits = [
   {
     path: 'src/systems/vehicles/index.ts',
     replacements: [
+      ["import { PlayerControl } from './PlayerControl';", "import { PlayerControl } from './PlayerControl';\nimport { hasVehicleEntryAccess } from './VehicleEntryAccess';"],
+      ["      if (d <= radius && d < bestD) {", "      if (d <= radius && d < bestD && hasVehicleEntryAccess(this.game.physics, pos, v)) {"],
       ["  exitCurrent(): void {", "  requestExit(): void { this.control.exitCurrent(true); }\n\n  exitCurrent(): void {"],
 
       ["      else this.renderer.hide(v.slot);\n",""],
@@ -465,4 +468,5 @@ for (const edit of edits) {
 copyFileSync(join(here, 'engine-overlay/PedRenderer.ts'), join(root, 'src/systems/peds/PedRenderer.ts'));
 copyFileSync(join(here, 'engine-overlay/VehicleRenderer.ts'), join(root, 'src/systems/vehicles/VehicleRenderer.ts'));
 copyFileSync(join(here, 'engine-overlay/SafeVehicleExit.ts'), join(root, 'src/systems/vehicles/SafeVehicleExit.ts'));
+copyFileSync(join(here, 'engine-overlay/VehicleEntryAccess.ts'), join(root, 'src/systems/vehicles/VehicleEntryAccess.ts'));
 await import('./patch-tikk-camera.mjs');
