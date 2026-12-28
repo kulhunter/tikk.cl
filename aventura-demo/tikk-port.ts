@@ -39,6 +39,8 @@ class Port implements GameSystem {
   private mapFeedback: HTMLElement | null = null;
   private mapProgress: HTMLElement | null = null;
   private readonly mapVisits = new Map<string, HTMLElement>();
+  private readonly mapStaff = new Map<string, HTMLElement>();
+  private mapChoices: HTMLElement | null = null;
   private mapChoice: Spot | null = null;
 
   constructor(private readonly game: Game) {}
@@ -163,7 +165,10 @@ class Port implements GameSystem {
     // deliberately keeps only the ordinary nighttime reflection.
     this.staffCheckLeft -= g.time.realDt;
     const checkStaff = this.staffCheckLeft <= 0;
-    if (checkStaff) this.staffCheckLeft = .32;
+    if (checkStaff) {
+      this.staffCheckLeft = .32;
+      if (this.mapChoices && !this.mapChoices.hidden) this.refreshMapStaff();
+    }
     const playing = !g.ui?.isModal && !g.input.isBlocked && !g.state.interior && g.player.isAlive;
     this.visitLeft = Math.max(0, this.visitLeft - g.time.realDt);
     if (this.mapChoice && this.mapFeedback) {
@@ -251,10 +256,12 @@ class Port implements GameSystem {
     const choices = document.createElement('div');
     choices.id = 'tikk-port-map-options';
     choices.className = 'tikk-port-map-options';
+    this.mapChoices = choices;
     summary.setAttribute('aria-controls', choices.id);
     const show = (open: boolean): void => {
       summary.setAttribute('aria-expanded', String(open));
       choices.hidden = !open;
+      if (open) this.refreshMapStaff();
     };
     show(false);
     summary.addEventListener('click', () => show(choices.hidden));
@@ -269,10 +276,14 @@ class Port implements GameSystem {
       const visit = document.createElement('small');
       visit.id = 'tikk-port-visit-' + spot.data.id;
       visit.className = 'tikk-port-map-visit';
-      button.append(name, visit);
+      const staff = document.createElement('small');
+      staff.id = 'tikk-port-staff-' + spot.data.id;
+      staff.className = 'tikk-port-map-staff';
+      button.append(name, visit, staff);
       button.setAttribute('aria-label', spot.data.name);
-      button.setAttribute('aria-describedby', visit.id);
+      button.setAttribute('aria-describedby', visit.id + ' ' + staff.id);
       this.mapVisits.set(spot.data.id, visit);
+      this.mapStaff.set(spot.data.id, staff);
       button.addEventListener('click', () => {
         if (!map.hidden && this.game.navigation) {
           this.game.navigation.setWaypoint({ ...spot.pin.position });
@@ -298,6 +309,17 @@ class Port implements GameSystem {
     });
     this.mapVisibility.observe(map, { attributes: true, attributeFilter: ['hidden'] });
     this.refreshMapVisits();
+  }
+
+  /** Presence, not advertised hours. A resident outside simulation range is unknown. */
+  private refreshMapStaff(): void {
+    for (const [id, staff] of this.mapStaff) {
+      const working = portStaffAtPost(this.game, id);
+      const label = working === null ? 'Turno sin confirmar' : working ? 'Hay alguien de turno' : 'Sin encargado en el local';
+      if (staff.textContent === label) continue;
+      staff.textContent = label;
+      staff.classList.toggle('is-staffed', working === true);
+    }
   }
 
   private refreshMapVisits(): void {
