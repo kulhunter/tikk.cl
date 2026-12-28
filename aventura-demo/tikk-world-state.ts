@@ -120,6 +120,24 @@ function currentGoal(resident:Resident,minute:number):string{
  return typeof llm?.expiresAtMinute==='number'&&llm.expiresAtMinute>=minute
   ? llm.action||resident.goal||'wander':resident.goal||'wander';
 }
+/** Check the next walking segment against a stopped car's oriented footprint. */
+function blocksNextSteps(car:IVehicle,pos:V3,nx:number,nz:number,range:number):boolean {
+ if(!Number.isFinite(car.heading)||!Number.isFinite(car.length))return false;
+ const dx=pos.x-car.position.x,dz=pos.z-car.position.z;
+ // Cars well off the path need no heading transform.
+ if(dx*dx+dz*dz>(range+car.length/2+1.5)**2)return false;
+ const s=Math.sin(car.heading),c=Math.cos(car.heading);
+ const candidateWidth=(car as IVehicle&{width?:number}).width;
+ const halfWidth=(typeof candidateWidth==='number'&&candidateWidth>0&&Number.isFinite(candidateWidth)?candidateWidth:1.9)/2+.28;
+ const halfLength=car.length/2+.28;
+ const x=dx*c-dz*s,z=dx*s+dz*c;
+ // If already touching a vehicle, allow walking away instead of pinning the pedestrian.
+ if(Math.abs(x)<=halfWidth&&Math.abs(z)<=halfLength&&dx*nx+dz*nz>=0)return false;
+ const vx=(nx*c-nz*s)*range/2,vz=(nx*s+nz*c)*range/2;
+ const mx=x+vx,mz=z+vz;
+ return Math.abs(mx)<=halfWidth+Math.abs(vx)&&Math.abs(mz)<=halfLength+Math.abs(vz)
+  &&Math.abs(mx*vz-mz*vx)<=halfWidth*Math.abs(vz)+halfLength*Math.abs(vx);
+}
 class ResidentBrain implements PedBrain {
  private resident:Resident;
  get residentId():string{return this.resident.id;}
@@ -223,7 +241,11 @@ class ResidentBrain implements PedBrain {
   for(const car of cars){
    if(!car.isAlive||Math.abs(car.position.y-pos.y)>1.5)continue;
    const vx=car.velocity.x,vz=car.velocity.z,vehicleSpeed=Math.hypot(vx,vz);
-   if(vehicleSpeed<1.8||Math.abs((nx*vx+nz*vz)/vehicleSpeed)>.83)continue;
+   if(vehicleSpeed<1.8){
+    if(blocksNextSteps(car,pos,nx,nz,Math.min(1.55,distance))){closest=car;break;}
+    continue;
+   }
+   if(Math.abs((nx*vx+nz*vz)/vehicleSpeed)>.83)continue;
    const rx=car.position.x-pos.x,rz=car.position.z-pos.z;
    if(rx*vx+rz*vz>=0)continue;
    const relX=vx-nx*speed,relZ=vz-nz*speed;

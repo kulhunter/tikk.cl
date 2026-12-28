@@ -24,7 +24,7 @@ try {
   g.stop();
   const from=ped.position;
   const target={x:from.x+8,y:from.y,z:from.z};
-  const vehicle={isAlive:true,length:4.2,position:{x:from.x+1,y:from.y,z:from.z+5},velocity:{x:0,z:-6}};
+  const vehicle={isAlive:true,length:4.2,width:1.8,heading:0,position:{x:from.x+1,y:from.y,z:from.z+5},velocity:{x:0,z:-6}};
   let choice='',look=false,queries=0;
   const fixture={position:from,stop(){choice='wait'},moveToward(){choice='walk'},face(pos){look=pos===vehicle.position}};
   const ctx={playerDistance:6,game:{vehicles:{query(pos,r,out){queries++;out.length=0;out.push(vehicle);return out}}}};
@@ -34,11 +34,16 @@ try {
   vehicle.velocity.z=0;const parked=step();
   vehicle.velocity.z=-6;vehicle.position.x=from.x+7;const distant=step();
   vehicle.position.x=from.x+1;vehicle.position.y=from.y+3;const elevated=step();
+  vehicle.position.y=from.y;vehicle.velocity.z=0;vehicle.position.x=from.x+2.4;vehicle.position.z=from.z;
+  look=false;const blocked=step(),looksAtStoppedCar=look;
+  vehicle.velocity.z=.3;const creeping=step();
+  vehicle.velocity.z=0;vehicle.heading=Math.PI/2;vehicle.position.z=from.z+2;const beside=step(.3);
+  vehicle.position.z=from.z;vehicle.position.x=from.x-2;const movingAwayFromOverlap=step(.3);
   ctx.playerDistance=40;const n=queries;const farFromDan=step();
-  return {approaching,turned,held,resumes,parked,distant,elevated,farFromDan,skipped:queries===n};
+  return {approaching,turned,held,resumes,parked,distant,elevated,blocked,looksAtStoppedCar,creeping,beside,movingAwayFromOverlap,farFromDan,skipped:queries===n};
  });
  assert.deepEqual(result,{approaching:'wait',turned:true,held:'wait',resumes:'walk',
-  parked:'walk',distant:'walk',elevated:'walk',farFromDan:'walk',skipped:true});
+  parked:'walk',distant:'walk',elevated:'walk',blocked:'wait',looksAtStoppedCar:true,creeping:'wait',beside:'walk',movingAwayFromOverlap:'walk',farFromDan:'walk',skipped:true});
  assert.deepEqual(faults,[]);
- console.log('PASS real entry and resident runtime: yields, looks, resumes; ignores parked, distant and elevated traffic.');
+ console.log('PASS real entry and resident runtime: yields, looks, resumes; waits for blocked crossings at low speed, then resumes; ignores roadside cars and permits clearing overlap.');
 }finally{await browser.close()}
