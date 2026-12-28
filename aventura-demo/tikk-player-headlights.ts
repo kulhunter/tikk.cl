@@ -9,6 +9,8 @@ import { Groups, type RaycastHit } from '../../physics/Physics';
 
 const REACH = 15;
 const WIDTH = 9;
+const REVERSE_REACH = 5.5;
+const REVERSE_WIDTH = 5.4;
 const LIGHT_PATHS = [-.65, 0, .65] as const;
 const SOLID_SCENERY = { groups: Groups.STATIC };
 
@@ -36,17 +38,13 @@ function beamMask(): DataTexture {
   return texture;
 }
 
-class PlayerHeadlights implements GameSystem {
-  private readonly geometry = new PlaneGeometry(WIDTH, REACH).rotateX(-Math.PI / 2);
-  private readonly material = new MeshBasicMaterial({
-    color: 0xffe5b5, depthTest: true, depthWrite: false, fog: true,
-    transparent: true, blending: AdditiveBlending, opacity: .49,
-  });
-  private readonly wash = new Mesh(this.geometry, this.material);
-  private mask?: DataTexture;
+class PavementWash {
+  private readonly geometry: PlaneGeometry;
+  private readonly material: MeshBasicMaterial;
+  readonly mesh: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private car: Vehicle | null = null;
   private height: number | null = null;
-  private reach = REACH;
+  private reach = 0;
   private readonly rayOrigin = new Vector3();
   private readonly rayDirection = new Vector3();
   private readonly rayHit: RaycastHit = {
@@ -54,37 +52,35 @@ class PlayerHeadlights implements GameSystem {
   };
   private nextSample = 0;
 
-  constructor(private readonly game: Game) {}
-
-  init(): void {
-    if (this.game.params.get('headlights') === 'off') return;
-    this.wash.name = 'tikk-player-headlights';
-    this.wash.visible = false;
-    this.game.worldRoot.add(this.wash);
+  constructor(width: number, private readonly range: number, color: number, opacity: number, name: string) {
+    this.geometry = new PlaneGeometry(width, range).rotateX(-Math.PI / 2);
+    this.material = new MeshBasicMaterial({
+      color, depthTest: true, depthWrite: false, fog: true,
+      transparent: true, blending: AdditiveBlending, opacity,
+    });
+    this.mesh = new Mesh(this.geometry, this.material);
+    this.mesh.name = name;
+    this.mesh.visible = false;
   }
 
-  update(): void {
-    const g = this.game;
-    if (!this.wash.parent) return;
-    const car = g.vehicles?.playerVehicle;
-    if (!(car instanceof Vehicle) || !car.state.lightsOn || car.state.wrecked || !car.isAlive ||
-        !car.state.grounded || g.state.interior !== null || (g.world?.night01 ?? 0) < .25) {
-      this.wash.visible = false;
-      this.car = null;
-      return;
-    }
-    const heading = car.heading, dx = Math.sin(heading), dz = Math.cos(heading);
+  hide(): void {
+    this.mesh.visible = false;
+    this.car = null;
+  }
+
+  update(g: Game, car: Vehicle, reverse: boolean, mask: () => DataTexture): void {
+    const heading = car.heading + (reverse ? Math.PI : 0), dx = Math.sin(heading), dz = Math.cos(heading);
     const p = car.position, nose = car.length / 2 + .15;
     if (this.car !== car || g.time.realElapsed >= this.nextSample) {
       this.car = car;
       this.nextSample = g.time.realElapsed + .10;
       // A ground decal does not cast shadows. Conservatively end the wash at the
       // first static obstruction in either lamp path, without adding a draw call.
-      this.reach = REACH;
+      this.reach = this.range;
       this.rayDirection.set(dx, 0, dz);
       for (const offset of LIGHT_PATHS) {
         this.rayOrigin.set(p.x + dx * nose + dz * offset, p.y + .42, p.z + dz * nose - dx * offset);
-        const hit = g.physics.raycastInto(this.rayHit, this.rayOrigin, this.rayDirection, REACH, SOLID_SCENERY);
+        const hit = g.physics.raycastInto(this.rayHit, this.rayOrigin, this.rayDirection, this.range, SOLID_SCENERY);
         if (hit) this.reach = Math.max(0, Math.min(this.reach, hit.toi - .12));
       }
       const y0 = g.physics.groundHeightAt(p.x + dx * nose, p.z + dz * nose, p.y + .9, 2.4);
@@ -95,22 +91,58 @@ class PlayerHeadlights implements GameSystem {
       this.height = y0 === null || y1 === null || y2 === null || Math.max(y0, y1, y2) - Math.min(y0, y1, y2) > .12
         ? null : Math.min(y0, y1, y2);
     }
-    if (this.height === null || this.reach < .8) { this.wash.visible = false; return; }
-    if (!this.mask) {
-      this.material.alphaMap = this.mask = beamMask();
+    if (this.height === null || this.reach < .8) { this.mesh.visible = false; return; }
+    if (!this.material.alphaMap) {
+      this.material.alphaMap = mask();
       this.material.needsUpdate = true;
     }
-    this.wash.scale.z = this.reach / REACH;
-    this.wash.position.set(p.x + dx * (nose + this.reach / 2), this.height + Config.world.roadSurfaceY + .028,
+    this.mesh.scale.z = this.reach / this.range;
+    this.mesh.position.set(p.x + dx * (nose + this.reach / 2), this.height + Config.world.roadSurfaceY + .028,
       p.z + dz * (nose + this.reach / 2));
-    this.wash.rotation.y = heading;
-    this.wash.visible = true;
+    this.mesh.rotation.y = heading;
+    this.mesh.visible = true;
   }
 
   dispose(): void {
-    this.wash.removeFromParent();
+    this.mesh.removeFromParent();
     this.geometry.dispose();
     this.material.dispose();
+  }
+}
+
+class PlayerHeadlights implements GameSystem {
+  private readonly front = new PavementWash(WIDTH, REACH, 0xffe5b5, .49, 'tikk-player-headlights');
+  private readonly reverse = new PavementWash(REVERSE_WIDTH, REVERSE_REACH, 0xdce8ff, .34, 'tikk-player-reverse-wash');
+  private mask?: DataTexture;
+  private readonly getMask = () => this.mask ??= beamMask();
+
+  constructor(private readonly game: Game) {}
+
+  init(): void {
+    if (this.game.params.get('headlights') === 'off') return;
+    this.game.worldRoot.add(this.front.mesh, this.reverse.mesh);
+  }
+
+  update(): void {
+    const g = this.game;
+    if (!this.front.mesh.parent) return;
+    const car = g.vehicles?.playerVehicle;
+    if (!(car instanceof Vehicle) || car.state.wrecked || !car.isAlive || !car.state.grounded ||
+        g.state.interior !== null || (g.world?.night01 ?? 0) < .25) {
+      this.front.hide();
+      this.reverse.hide();
+      return;
+    }
+    if (car.state.lightsOn) this.front.update(g, car, false, this.getMask);
+    else this.front.hide();
+    // Match actual reverse motion, not the pedal (which also brakes).
+    if (car.state.forwardSpeed < -.35) this.reverse.update(g, car, true, this.getMask);
+    else this.reverse.hide();
+  }
+
+  dispose(): void {
+    this.front.dispose();
+    this.reverse.dispose();
     this.mask?.dispose();
   }
 }
