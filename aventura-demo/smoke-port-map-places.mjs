@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { chromium, devices } from './leonida-engine/node_modules/playwright/index.mjs';
+
+const home = new URL(process.env.TIKK_TEST_URL ?? 'http://127.0.0.1:8000/');
+home.searchParams.set('world', 'offline');
+const browser = await chromium.launch({ executablePath: process.env.TIKK_CHROMIUM,
+  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-dev-shm-usage', '--disable-audio-output'] });
+async function launch(options, { touch = false, classic = false } = {}) {
+  const page = await browser.newPage(options);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const url = new URL(home);
+  if (classic) url.searchParams.set('port', 'classic');
+  await page.addInitScript(() => Object.defineProperty(window, '__game', {
+    configurable: true, set(g) {
+      Object.defineProperty(window, '__game', { value: g, configurable: true });
+      g.renderer.render = () => {};
+    },
+  }));
+  await page.route('**/*', r => new URL(r.request().url()).origin === url.origin ? r.continue() : r.abort());
+  await page.goto(url.href, { waitUntil: 'domcontentloaded' });
+  const ui = page.frameLocator('#world');
+  const play = ui.getByRole('button', { name: 'Jugar como Dan' });
+  if (touch) await play.tap({ timeout: 60000 }); else await play.click({ timeout: 60000 });
+  return { page, ui, frame: page.frames().find(f => f.url().includes('/aventura-demo/leonida/')), errors };
+}
+try {
+  const phone = { ...devices['iPhone SE'], defaultBrowserType: 'chromium', viewport: { width: 320, height: 568 } };
+  const { page, ui, frame, errors } = await launch(phone, { touch: true });
+  const list = ui.locator('.tikk-port-map-places');
+  const summary = list.getByRole('button', { name: 'Lugares del puerto', exact: true });
+  const waypoint = () => frame.evaluate(() => window.__game.navigation.waypoint);
+  async function checkOrientation(viewport, name, id) {
+    await page.setViewportSize(viewport);
+    await ui.getByRole('button', { name: 'Mapa', exact: true }).tap();
+    await summary.waitFor();
+    const box = await summary.boundingBox();
+    assert.ok(box && box.height >= 44 && box.x >= 0 && box.y >= 0 && box.y + box.height <= viewport.height);
+    const before = await waypoint();
+    await summary.tap();
+    assert.deepEqual(await waypoint(), before, 'browsing places must not move a waypoint');
+    const choice = list.getByRole('button', { name, exact: true });
+    await choice.tap();
+    const expected = await frame.evaluate(key =>
+      window.__game.state.blips.find(b => b.id === 'tikk-port:' + key)?.position, id);
+    assert.ok(expected);
+    assert.deepEqual(await waypoint(), expected, 'selection uses the true landmark entrance pin');
+    assert.match(await list.getByRole('status').innerText(), new RegExp('GPS: ' + name));
+    assert.equal(await choice.isVisible(), false);
+    await ui.getByRole('button', { name: 'Cerrar mapa', exact: true }).tap();
+    await list.waitFor({ state: 'hidden' });
+    assert.deepEqual(await waypoint(), expected, 'pin remains after leaving the map');
+    console.log('PASS ' + viewport.width + '×' + viewport.height + ' exact destination: ' + name);
+  }
+  await checkOrientation({ width: 320, height: 568 }, 'Comedor El Faro', 'waffle_hut');
+  await checkOrientation({ width: 568, height: 320 }, 'Estación Marea', 'gas_station');
+  assert.deepEqual(errors, []);
+  await page.close();
+  const desktop = await launch({ viewport: { width: 1100, height: 700 } });
+  await desktop.ui.locator('#game').press('m');
+  const desktopList = desktop.ui.locator('.tikk-port-map-places');
+  await desktopList.getByRole('button', { name: 'Lugares del puerto', exact: true }).press('Enter');
+  await desktopList.getByRole('button', { name: 'Almacén La Dársena' }).press('Enter');
+  assert.equal(await desktop.frame.evaluate(() => document.activeElement.className), 'tikk-port-map-toggle');
+  assert.deepEqual(await desktop.frame.evaluate(() => window.__game.navigation.waypoint),
+    await desktop.frame.evaluate(() => window.__game.state.blips.find(b => b.id === 'tikk-port:store_gellhorn').position));
+  assert.deepEqual(desktop.errors, []);
+  await desktop.page.close();
+  const classic = await launch(phone, { touch: true, classic: true });
+  await classic.ui.getByRole('button', { name: 'Mapa', exact: true }).tap();
+  await classic.ui.locator('.fullmap canvas').waitFor();
+  assert.equal(await classic.ui.locator('.tikk-port-map-places').count(), 0);
+  assert.deepEqual(classic.errors, []);
+  console.log('PASS desktop keyboard + focus return and classic map has no port list');
+} finally {
+  await browser.close();
+}

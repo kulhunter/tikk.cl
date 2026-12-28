@@ -31,6 +31,10 @@ class Port implements GameSystem {
   private label: HTMLDivElement | null = null;
   private visitText = '';
   private visitLeft = 0;
+  private mapPlaces: HTMLElement | null = null;
+  private mapVisibility: MutationObserver | null = null;
+  private mapFeedback: HTMLElement | null = null;
+  private mapChoice: Spot | null = null;
 
   constructor(private readonly game: Game) {}
 
@@ -131,6 +135,7 @@ class Port implements GameSystem {
     }
     g.worldRoot.add(this.root);
     this.refreshMap();
+    this.installMapPlaces();
     if (g.ui) {
       const label = document.createElement('div');
       label.id = 'tikk-port-discoveries';
@@ -151,6 +156,13 @@ class Port implements GameSystem {
     if (updateLight) this.lastNight = night;
     const playing = !g.ui?.isModal && !g.input.isBlocked && !g.state.interior && g.player.isAlive;
     this.visitLeft = Math.max(0, this.visitLeft - g.time.realDt);
+    if (this.mapChoice && this.mapFeedback) {
+      const pin = g.navigation?.waypoint, chosen = this.mapChoice.pin.position;
+      if (!pin || pin.x !== chosen.x || pin.z !== chosen.z) {
+        this.mapChoice = null;
+        this.mapFeedback.textContent = '';
+      }
+    }
     for (const spot of this.spots) {
       // Skip exterior details out of sight instead of adding work for every city block.
       spot.root.visible = Math.hypot(p.x - spot.center.x, p.z - spot.center.z) < 260;
@@ -189,10 +201,66 @@ class Port implements GameSystem {
     for (const s of this.spots) this.game.navigation?.removeBlip(s.pin.id);
     this.root.removeFromParent();
     this.label?.remove();
+    this.mapVisibility?.disconnect();
+    this.mapPlaces?.remove();
     for (const m of this.materials) m.dispose();
     for (const t of this.textures) t.dispose();
     this.cube.dispose();
     this.quad.dispose();
+  }
+
+  /** Named destinations use the same physical fronts as the drawn port pins. */
+  private installMapPlaces(): void {
+    const map = document.querySelector<HTMLElement>('#ui .fullmap');
+    if (!map || !this.spots.length || !this.game.navigation) return;
+    const card = document.createElement('div');
+    card.className = 'tikk-port-map-places';
+    const summary = document.createElement('button');
+    summary.type = 'button';
+    summary.className = 'tikk-port-map-toggle';
+    summary.textContent = 'Lugares del puerto';
+    summary.setAttribute('aria-label', 'Lugares del puerto');
+    const choices = document.createElement('div');
+    choices.id = 'tikk-port-map-options';
+    choices.className = 'tikk-port-map-options';
+    summary.setAttribute('aria-controls', choices.id);
+    const show = (open: boolean): void => {
+      summary.setAttribute('aria-expanded', String(open));
+      choices.hidden = !open;
+    };
+    show(false);
+    summary.addEventListener('click', () => show(choices.hidden));
+    const feedback = document.createElement('span');
+    feedback.setAttribute('role', 'status');
+    feedback.className = 'tikk-port-map-feedback';
+    for (const spot of this.spots) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = spot.data.name;
+      button.addEventListener('click', () => {
+        if (!map.hidden && this.game.navigation) {
+          this.game.navigation.setWaypoint({ ...spot.pin.position });
+          this.game.audio.play('ui.map.pin');
+          if (document.activeElement === button) summary.focus({ preventScroll: true });
+          show(false);
+          this.mapChoice = spot;
+          feedback.textContent = 'GPS: ' + spot.data.name;
+        }
+      });
+      choices.append(button);
+    }
+    card.append(summary, choices, feedback);
+    map.append(card);
+    this.mapPlaces = card;
+    this.mapFeedback = feedback;
+    this.mapVisibility = new MutationObserver(() => {
+      if (map.hidden) {
+        show(false);
+        this.mapChoice = null;
+        feedback.textContent = '';
+      }
+    });
+    this.mapVisibility.observe(map, { attributes: true, attributeFilter: ['hidden'] });
   }
 
   private refreshMap(): void {
