@@ -16,7 +16,7 @@ try {
   const ui=page.frameLocator('#world');
   await ui.getByRole('button',{name:'Jugar como Dan'}).tap({timeout:60000});
   const inner=page.frames().find(f=>f.url().includes('/aventura-demo/leonida/'));
-  const talk=ui.locator('.tikk-touch-nearby').getByRole('button',{name:'Hablar',exact:true});
+  const talk=ui.locator('.tikk-touch-nearby').getByRole('button',{name:/^Hablar con /});
   await inner.waitForFunction(()=>window.__GAME_READY__&&window.__game.peds?.all.some(p=>['resident-3','resident-5','resident-6'].includes(p.brain?.residentId))&&window.__game.peds.all.filter(p=>p.brain?.residentId).length>=2);
   const ids=await inner.evaluate(()=>{
     const g=window.__game;
@@ -58,7 +58,29 @@ try {
     g.physics.removeCollider(shelf);other.teleport(pt(-2.65));window.fixture.t=g.time.realElapsed;
   });
   await wait();
-  await talk.tap();
+  await talk.waitFor();
+  const otherName=await talk.textContent();
+  assert.equal(otherName,await prompt(),'the button names the actual resident');
+
+  // A different resident becomes closer while the player's thumb is still down.
+  const cdp=await page.context().newCDPSession(page);
+  const target=await talk.boundingBox();
+  const finger={id:1,x:target.x+target.width/2,y:target.y+target.height/2};
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[finger]});
+  await inner.evaluate(()=>{
+    const g=window.__game,{near,pt,wall}=window.fixture;
+    g.physics.removeCollider(wall);near.teleport(pt(1.35));
+  });
+  await inner.waitForFunction(text=>{
+    const name=window.__game.state.prompts.find(p=>p.key==='KeyY')?.text;
+    return name && name!==text && document.querySelector('.tikk-touch-nearby button')?.textContent===name;
+  },otherName,{timeout:3500});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await inner.evaluate(()=>{window.fixture.t=window.__game.time.realElapsed;});
+  await wait();
+  assert.deepEqual(await inner.evaluate(()=>window.fixture.events),[],'a changing target requires a new touch');
+  await inner.evaluate(()=>window.fixture.near.teleport(window.fixture.pt(6)));
+  await ui.locator('.tikk-touch-nearby').getByRole('button',{name:otherName,exact:true}).tap();
   await inner.waitForFunction(()=>window.__game.ui.dialogue.active&&window.fixture.events.length===1);
   assert.deepEqual(await inner.evaluate(()=>window.fixture.events),[ids[1]],'the farther resident over the low curb remains reachable');
   const save=await inner.evaluate(()=>JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-residents']);
@@ -94,5 +116,5 @@ try {
   });
   assert.equal(await inner.evaluate(()=>window.__game.ui.dialogue.active),false,'mission dialogue still auto-advances');
   assert.deepEqual(errors,[]);
-  console.log('PASS from homepage: walk-up dialogue, wall/floor rejection, touch rotation and manual advance, durable visit, distance exit and unchanged timed mission lines.');
+  console.log('PASS from homepage: named walk-up dialogue, safe touch when target changes, wall/floor rejection, touch rotation and manual advance, durable visit, distance exit and unchanged timed mission lines.');
 } finally {await browser.close();}

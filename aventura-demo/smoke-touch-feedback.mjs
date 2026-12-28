@@ -74,7 +74,7 @@ try {
     ui.prompt('KeyY', 'Hablar con un vecino');
   });
   const nearby = view.locator('.tikk-touch-nearby');
-  const talk = nearby.getByRole('button', { name: 'Hablar', exact: true });
+  const talk = nearby.getByRole('button', { name: 'Hablar con un vecino', exact: true });
   await talk.waitFor();
   await talk.tap();
   await frame.waitForFunction(() => window.__nearbyPresses.includes('KeyY'));
