@@ -14,6 +14,8 @@ class Touch implements GameSystem {
   private readonly stick = document.createElement('div');
   private readonly thumb = document.createElement('span');
   private readonly stickHint = document.createElement('span');
+  private readonly speedReadout = document.createElement('span');
+  private speedText = '';
   private readonly lookHint = document.createElement('span');
   private readonly nearby = document.createElement('div');
   private readonly look = document.createElement('div');
@@ -77,7 +79,11 @@ class Touch implements GameSystem {
     this.stickHint.className = 'tikk-touch-stick-hint';
     this.stickHint.textContent = 'Mover';
     this.stickHint.setAttribute('aria-hidden', 'true');
-    this.stick.append(this.thumb, this.stickHint);
+    this.speedReadout.className = 'tikk-touch-speed';
+    // A changing display is not a live announcement and does not take focus.
+    this.speedReadout.setAttribute('aria-hidden', 'true');
+    this.speedReadout.hidden = true;
+    this.stick.append(this.thumb, this.stickHint, this.speedReadout);
     this.look.className = 'tikk-touch-look';
     this.look.setAttribute('aria-label', 'Arrastra para mirar');
     this.lookHint.className = 'tikk-touch-look-hint';
@@ -200,6 +206,18 @@ class Touch implements GameSystem {
       this.specialButton.textContent = this.mounted ? 'Freno de mano' : 'Saltar';
       this.stickHint.textContent = this.mounted ? 'Girar' : 'Mover';
       this.stick.setAttribute('aria-label', this.mounted ? 'Volante táctil: gira a izquierda o derecha' : 'Joystick de movimiento');
+    }
+    const car = ready && this.mounted ? this.game.vehicles?.playerVehicle : null;
+    const speed = car?.isAlive ? car.state : null;
+    const hideSpeed = !speed;
+    if (this.speedReadout.hidden !== hideSpeed) this.speedReadout.hidden = hideSpeed;
+    if (speed) {
+      const reverse = speed.forwardSpeed < -.35;
+      const text = (reverse ? 'R ' : '') + Math.round(speed.speedMs * 3.6) + ' km/h';
+      if (this.speedText !== text) {
+        this.speedText = this.speedReadout.textContent = text;
+        this.speedReadout.classList.toggle('is-reversing', reverse);
+      }
     }
     // Integrating a subset of features must not expose inert shortcuts.
     const talk = this.game.systems.has('tikk-residents');
