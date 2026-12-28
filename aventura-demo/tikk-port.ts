@@ -1,10 +1,11 @@
 import {
   BoxGeometry, CanvasTexture, Color, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, PlaneGeometry, SRGBColorSpace,
+  MathUtils, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace,
 } from 'three';
 import type { V3 } from '../../core/entities';
 import type { Game } from '../../core/Game';
 import { Config } from '../../core/Config';
+import { portStaffAtPost } from '../../tikk-world-state';
 import type { Blip } from '../../core/GameState';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 
@@ -16,7 +17,7 @@ const PLACES = [
 type Place = (typeof PLACES)[number];
 type Spot = {
   data: Place; center: V3; door: V3; pin: Blip; root: Group; lamp: MeshStandardMaterial;
-  sign: MeshStandardMaterial; glass: MeshStandardMaterial; glow: MeshBasicMaterial;
+  sign: MeshStandardMaterial; glass: MeshStandardMaterial; glow: MeshBasicMaterial; staffLight: number;
 };
 
 class Port implements GameSystem {
@@ -28,6 +29,8 @@ class Port implements GameSystem {
   private readonly spots: Spot[] = [];
   private readonly seen = new Set<string>();
   private lastNight = -1;
+  private staffCheckLeft = 0;
+  private readonly staffedPlaces = new Set<string>();
   private label: HTMLDivElement | null = null;
   private visitText = '';
   private visitLeft = 0;
@@ -97,7 +100,7 @@ class Port implements GameSystem {
           const y = 1.28;
           this.box(facade, frame, cx, y, .159, 2.67, 1.63, .10);
           this.box(facade, shade, cx, y, .216, 2.48, 1.47, .10);
-          this.box(facade, glass, cx, y, .273, 2.34, 1.32, .045);
+          this.box(facade, glass, cx, y, .273, 2.34, 1.32, .045).name = 'tikk-port-window';
           this.box(facade, metal, cx, y, .300, .027, 1.32, .026);
           this.box(facade, metal, cx, y - .16, .300, 2.34, .024, .026);
           this.box(facade, shade, cx, y - .79, .272, 2.75, .088, .32);
@@ -131,7 +134,7 @@ class Port implements GameSystem {
       facade.add(pool);
 
       this.spots.push({
-        data: place, center: { x, y: ground, z }, door: l.door, root: facade, lamp, sign, glass, glow,
+        data: place, center: { x, y: ground, z }, door: l.door, root: facade, lamp, sign, glass, glow, staffLight: 0,
         pin: { id: 'tikk-port:' + l.id, kind: 'contact', position: { x: l.door.x + nx * 5, y: l.door.y, z: l.door.z + nz * 5 } },
       });
     }
@@ -156,6 +159,11 @@ class Port implements GameSystem {
     const night = g.world.night01;
     const updateLight = Math.abs(this.lastNight - night) > .025;
     if (updateLight) this.lastNight = night;
+    // Reuse the resident simulation, not a second schedule. Unknown staffing
+    // deliberately keeps only the ordinary nighttime reflection.
+    this.staffCheckLeft -= g.time.realDt;
+    const checkStaff = this.staffCheckLeft <= 0;
+    if (checkStaff) this.staffCheckLeft = .32;
     const playing = !g.ui?.isModal && !g.input.isBlocked && !g.state.interior && g.player.isAlive;
     this.visitLeft = Math.max(0, this.visitLeft - g.time.realDt);
     if (this.mapChoice && this.mapFeedback) {
@@ -171,8 +179,19 @@ class Port implements GameSystem {
       if (updateLight) {
         spot.lamp.emissiveIntensity = .08 + 2.45 * night;
         spot.sign.emissiveIntensity = .02 + .50 * night;
-        spot.glass.emissiveIntensity = .02 + .29 * night;
         spot.glow.opacity = .38 * night;
+      }
+      if (spot.root.visible) {
+        if (checkStaff) {
+          if (night > .025 && portStaffAtPost(g, spot.data.id) === true) this.staffedPlaces.add(spot.data.id);
+          else this.staffedPlaces.delete(spot.data.id);
+        }
+        const target = this.staffedPlaces.has(spot.data.id) ? night : 0;
+        spot.staffLight = MathUtils.damp(spot.staffLight, target, 5.5, Math.min(.1, g.time.realDt));
+        spot.glass.emissiveIntensity = .02 + .14 * night + 1.32 * spot.staffLight;
+      } else {
+        this.staffedPlaces.delete(spot.data.id);
+        spot.staffLight = 0;
       }
       if (!playing || g.player.isMounted || this.seen.has(spot.data.id)) continue;
       if (Math.hypot(p.x - spot.door.x, p.z - spot.door.z) > 7 || Math.abs(p.y - spot.door.y) > 2.5) continue;
