@@ -84,7 +84,8 @@ try {
   assert.deepEqual(playerPin, namedPlace);
   await button('Cerrar mapa').tap();
   const board=ui.locator('#tikk-driving-run');
-  assert.match(await board.innerText(), /GPS manual · Acciones: GPS o salir/);
+  // Navigation is already updated, but the driving banner follows the next game tick.
+  await frame.waitForFunction(() => document.querySelector('#tikk-driving-run')?.textContent.includes('GPS manual · Acciones: GPS o salir'));
   assert.doesNotMatch(await board.innerText(), /B: GPS/);
   await frame.evaluate(() => {
     const g = window.__game;
