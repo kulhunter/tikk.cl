@@ -156,7 +156,7 @@ class PortDrive implements GameSystem {
       const manual = way && distance(way, current.position) >= .001 ? ' · GPS manual' : '';
       const shortcuts = touch ? 'Acciones: GPS o salir' : 'B: GPS · X: salir';
       this.setText(`Prueba del Puerto · ${this.next + 1}/${this.stops.length} · ${current.label}`,
-        `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock}${manual} · Centradas ${this.precision}/${this.stops.length}${this.precisionClaimed ? '' : ' · Bono $75' } · ${shortcuts}`);
+        `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock}${manual} · ${shortcuts} · Centradas ${this.precision}/${this.stops.length}${this.precisionClaimed ? '' : ' · Bono $75'}`);
     } else {
       const record = this.best === null ? '' : ` · Récord ${timer(this.best)}`;
       this.renderFeedback('ahead', 0, false);
