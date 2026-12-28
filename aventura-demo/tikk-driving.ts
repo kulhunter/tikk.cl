@@ -9,7 +9,8 @@ const TIME_LIMIT = 160;
 const STOP_RADIUS = 7.5;
 const HOLD = 1.4;
 const PRECISION_RADIUS = 3.2;
-const PRECISION_SPEED = 1.5;
+const PRECISION_SPEED = 2;
+const PRECISION_SETTLE = .8; // The driver can finish braking during the ordinary hold.
 const PRECISION_BONUS = 75;
 const HOLD_SPEED = 5;
 const MARKER_COLORS = { ahead: 0xffbd66, brake: 0xff8555, holding: 0x75f7c5 } as const;
@@ -140,7 +141,7 @@ class PortDrive implements GameSystem {
       this.gem.rotation.y = g.time.realElapsed;
       if (this.elapsed > TIME_LIMIT) { this.finish(false, 'Se acabó el tiempo'); return; }
       if (this.stopped >= HOLD) {
-        if (this.precisionHold >= HOLD) this.precision++;
+        if (this.precisionHold >= PRECISION_SETTLE) this.precision++;
         if (this.next === this.stops.length - 1) { this.finish(true, '¡Prueba del Puerto completada!'); return; }
         this.go(this.next + 1);
       }
