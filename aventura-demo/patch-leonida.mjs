@@ -213,6 +213,28 @@ const edits = [
     ],
   },
   {
+    path: 'src/ui/Minimap.ts',
+    replacements: [
+      ["  private dpr = 1;", "  private readonly tikkLayoutObserver: ResizeObserver | null;\n  private dpr = 1;"],
+      ["    window.addEventListener('resize', this.resize);", `    window.addEventListener('resize', this.resize);
+    this.tikkLayoutObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(this.resize) : null;
+    this.tikkLayoutObserver?.observe(this.el);`],
+      ["    this.dpr = Math.min(2, window.devicePixelRatio || 1);\n    this.canvas.width = Math.round(M.width * this.dpr);\n    this.canvas.height = Math.round(M.height * this.dpr);", `    // Touch CSS shrinks this panel to 29vw. Keep world coverage constant
+    // but only paint the backing pixels that are actually displayed.
+    const measuredWidth = this.el.getBoundingClientRect().width;
+    if (!measuredWidth && this.el.isConnected) return;
+    const panelWidth = measuredWidth || M.width;
+    const nativeDpr = Math.min(2, window.devicePixelRatio || 1);
+    const factor = Math.min(1, panelWidth / M.width) * nativeDpr;
+    const w = Math.max(1, Math.round(M.width * factor));
+    const h = Math.max(1, Math.round(M.height * factor));
+    this.dpr = w / M.width;
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;`],
+      ["    window.removeEventListener('resize', this.resize);", "    window.removeEventListener('resize', this.resize);\n    this.tikkLayoutObserver?.disconnect();"],
+    ],
+  },
+  {
     path: 'src/ui/FullMap.ts',
     replacements: [
       ["    const p = this.game.state.playerPos;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.view.zoom = F.startZoom * this.dpr;",
