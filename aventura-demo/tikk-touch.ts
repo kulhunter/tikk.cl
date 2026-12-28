@@ -5,6 +5,7 @@ import './touch.css';
 
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const;
 const NONE = -1;
+const ENTERING_VEHICLE = 'Subiendo al auto…';
 const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyK', 'KeyE', 'KeyB'] as const;
 const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyK: 'Revisar punto', KeyE: 'Interactuar', KeyB: 'Iniciar carrera' } as const;
 
@@ -243,6 +244,7 @@ class Touch implements GameSystem {
     this.pulses.clear();
     for (const press of this.holds.values()) press.observed = true;
     if (!this.enabled) return;
+    if (this.vehicleHint.textContent === ENTERING_VEHICLE && !this.game.vehicles?.entryPending) this.clearVehicleHint();
     const view = this.game.ui;
     const inMap = this.map?.closest<HTMLElement>('.fullmap')?.hidden === false;
     const dialogue = Boolean(!view?.isModal && view?.dialogue.active);
@@ -460,12 +462,16 @@ class Touch implements GameSystem {
   }
 
   private useVehicle(): void {
-    if (!this.playing || !this.game.player.isAlive) return;
+    if (!this.playing || this.game.input.isBlocked || !this.game.player.isAlive) return;
     if (!this.game.player.isMounted) {
       const vehicles = this.game.vehicles;
       if (!vehicles) return;
-      if (vehicles.enterNearest()) this.clearVehicleHint();
-      else this.showVehicleHint(this.game.state.interior === null
+      if (vehicles.enterNearest()) {
+        if (vehicles.entryPending && this.vehicleHint.textContent !== ENTERING_VEHICLE) {
+          this.clearVehicleHint();
+          this.vehicleHint.textContent = ENTERING_VEHICLE;
+        }
+      } else this.showVehicleHint(this.game.state.interior === null
         ? 'Acércate a un auto para subir.'
         : 'No puedes subir a un auto aquí.');
       return;

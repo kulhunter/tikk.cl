@@ -31,8 +31,41 @@ try {
     g.traffic?.setDensity(0);
     g.vehicles.spawn('sedan',{x:p.x+2.4,y:p.y+.12,z:p.z},g.player.heading);
   });
+  const entryOrigin = await button('Subir').evaluate(control => {
+    const g = window.__game, p = g.player.position;
+    const origin = {x:p.x, y:p.y, z:p.z};
+    control.click();
+    if (!g.vehicles.entryPending) throw Error('Entry did not start');
+    // Put Dan outside the engine's cancellation radius before the entry can finish.
+    g.player.teleport({...origin, z:origin.z + 12});
+    return origin;
+  });
+  await frame.waitForFunction(() => !window.__game.vehicles.entryPending &&
+    !document.querySelector('.tikk-touch-vehicle-hint').textContent);
+  assert.equal(await frame.evaluate(() => window.__game.player.isMounted), false);
+  await frame.evaluate(p => window.__game.player.teleport(p), entryOrigin);
+  await button('Subir').evaluate(control => {
+    const g = window.__game;
+    const play = g.audio.play.bind(g.audio);
+    let doorStarts = 0;
+    g.audio.play = (...args) => {
+      if (args[0] === 'vehicle.door.open') doorStarts++;
+      return play(...args);
+    };
+    control.addEventListener('pointerup', () => {
+      // Keep this inside the original real tap's event, before the entry timer can advance.
+      control.click();
+      control.click();
+      const hint = document.querySelector('.tikk-touch-vehicle-hint');
+      window.entryTapResult = {doorStarts, hint:hint?.textContent, mounted:g.player.isMounted};
+      g.audio.play = play;
+    }, {once:true});
+  });
   await button('Subir').tap();
+  assert.deepEqual(await frame.evaluate(() => window.entryTapResult),
+    {doorStarts:1, hint:'Subiendo al auto…', mounted:false});
   await button('Bajar').waitFor();
+  assert.equal(await ui.locator('.tikk-touch-vehicle-hint').textContent(), '');
   const mark = id => frame.evaluate(id => {
     const g = window.__game;
     const p = g.world.landmarks.byId(id).door;

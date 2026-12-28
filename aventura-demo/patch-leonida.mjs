@@ -94,7 +94,7 @@ const edits = [
     path: 'src/core/peers.ts',
     replacements: [
       ["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"],
-      ["  readonly playerVehicle: IVehicle | null;", "  readonly playerVehicle: IVehicle | null;\n  togglePlayerLights(): void;"],
+      ["  readonly playerVehicle: IVehicle | null;", "  readonly playerVehicle: IVehicle | null;\n  readonly entryPending: boolean;\n  togglePlayerLights(): void;"],
       ["  readonly isPaused: boolean;", "  setTouchMapOpen?(open: boolean): void;\n  recenterMap?(): void;\n  centerMapAt?(position: { x: number; z: number }): void;\n  readonly isPaused: boolean;"],
     ],
   },
@@ -106,6 +106,8 @@ const edits = [
       ["      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent();", "      if (c.throttle || c.brake) this.setPrompt(null);\n      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent(true);"],
       ["    this.setPrompt(`${carjack ? 'Steal' : 'Enter'} ${target.archetype.name}`);", "    this.setPrompt(`${carjack ? 'Tomar' : 'Subir a'} ${target.archetype.name}`);"],
       ["      if (!blocked && input.wasPressed('KeyL')) v.lightsOverride = !v.state.lightsOn;", "      if (!blocked && input.wasPressed('KeyL')) this.toggleLights();"],
+      ["    if (this.vehicle) return this.vehicle;\n    if (!this.canInteract || this.game.player.isMounted) return null;", "    if (this.vehicle) return this.vehicle;\n    if (!this.canInteract || this.game.player.isMounted) return null;\n    // A second tap must not reset the door timer, replay audio or pick a new target.\n    if (this.pending) return this.pending.vehicle;"],
+      ["  enterNearest(): Vehicle | null {", "  get entryPending(): boolean { return this.pending !== null; }\n\n  enterNearest(): Vehicle | null {"],
       ["  exitCurrent(): void {", "  exitCurrent(requireClear = false): void {"],
       ["  private honk(v: Vehicle): void {", "  toggleLights(): void {\n    const v = this.vehicle;\n    const g = this.game;\n    if (!v || !v.isAlive || v.state.wrecked || !v.playerDriven || g.input.isBlocked ||\n        !g.systems.has('player') || !g.player.isAlive || !g.player.isMounted) return;\n    v.lightsOverride = !v.state.lightsOn;\n  }\n\n  private honk(v: Vehicle): void {"],
       ["    const door = v.seatDoorPosition(0, this.door);\n    v.exit(g.player.entity);", "    const door = v.seatDoorPosition(0, this.door);\n    const exit = requireClear ? safeVehicleExit(g, v, door) : door;\n    if (!exit) {\n      this.setPrompt('Sin espacio para bajar · mueve el auto');\n      return;\n    }\n    this.setPrompt(null);\n    v.exit(g.player.entity);\n    v.controls.brake = 0;"],
@@ -418,7 +420,7 @@ const edits = [
   {
     path: 'src/systems/vehicles/index.ts',
     replacements: [
-      ["  get playerVehicle(): Vehicle | null {", "  togglePlayerLights(): void { this.control.toggleLights(); }\n\n  get playerVehicle(): Vehicle | null {"],
+      ["  get playerVehicle(): Vehicle | null {", "  get entryPending(): boolean { return this.control.entryPending; }\n\n  togglePlayerLights(): void { this.control.toggleLights(); }\n\n  get playerVehicle(): Vehicle | null {"],
       ["import { PlayerControl } from './PlayerControl';", "import { PlayerControl } from './PlayerControl';\nimport { hasVehicleEntryAccess } from './VehicleEntryAccess';"],
       ["      if (d <= radius && d < bestD) {", "      if (d <= radius && d < bestD && hasVehicleEntryAccess(this.game.physics, pos, v)) {"],
       ["  exitCurrent(): void {", "  requestExit(): void { this.control.exitCurrent(true); }\n\n  exitCurrent(): void {"],
