@@ -119,13 +119,71 @@ try {
   await completeStop(); await target('Almacén');
   await completeStop(); await noTarget();
   const score = await game.evaluate(() => JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-driving']);
-  assert.equal(typeof score, 'number');
-  assert.ok(score > 0 && score < 160);
+  assert.equal(typeof score.best, 'number');
+  assert.ok(score.best > 0 && score.best < 160);
+  assert.equal(score.precisionClaimed, true, 'three centered stops unlock the precision bonus');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await fv.getByRole('button', { name: 'Continuar' }).click({ timeout: 60000 });
   const reloaded = page.frames().find((f) => f.url().includes('/aventura-demo/leonida/'));
   await reloaded.waitForFunction(() => window.__GAME_READY__ === true);
-  assert.equal(await reloaded.evaluate(() => window.__game.systems.get('tikk-driving').serialize()), score);
+  assert.deepEqual(await reloaded.evaluate(() => window.__game.systems.get('tikk-driving').serialize()), score);
+  const extra = await reloaded.evaluate(() => {
+    const g = window.__game;
+    const drive = g.systems.get('tikk-driving');
+    const saved = drive.serialize();
+    const notifications = [], rewards = [];
+    const original = { add: g.economy.add, notify: g.ui.notify, save: g.save.save, elapsed: g.time.realDt };
+    try {
+      g.economy.add = amount => rewards.push(amount);
+      g.ui.notify = text => notifications.push(text);
+      g.save.save = () => {};
+      drive.deserialize(54);
+      const legacy = drive.serialize();
+      const play = (offset) => {
+        drive.next = 0;
+        drive.elapsed = 80; // Do not set a new record, even on the third run.
+        drive.precision = 0;
+        drive.stopped = 0;
+        drive.precisionHold = 0;
+        const position = Object.getOwnPropertyDescriptor(g.player, 'position');
+        const mounted = Object.getOwnPropertyDescriptor(g.player, 'isMounted');
+        const vehicle = g.state.vehicle;
+        try {
+          Object.defineProperty(g.player, 'isMounted', { configurable: true, value: true });
+          g.state.vehicle = { speedKmh: 0 };
+          g.time.realDt = .25;
+          for (const [i, stop] of drive.stops.entries()) {
+            Object.defineProperty(g.player, 'position', { configurable: true, value: { ...stop.position, x: stop.position.x + (i === 0 ? offset : 0) } });
+            for(let f = 0; f < 6; f++) drive.update();
+          }
+        } finally {
+          if (position) Object.defineProperty(g.player, 'position', position);
+          else delete g.player.position;
+          if (mounted) Object.defineProperty(g.player, 'isMounted', mounted);
+          else delete g.player.isMounted;
+          g.state.vehicle = vehicle;
+        }
+        return { next: drive.next, ...drive.serialize() };
+      };
+      const wide = play(5);
+      const perfect = play(0);
+      const again = play(0);
+      return { legacy, wide, perfect, again, rewards, count: notifications.filter(n => n.includes('Precisión +$75')).length };
+    } finally {
+      g.economy.add = original.add;
+      g.ui.notify = original.notify;
+      g.save.save = original.save;
+      g.time.realDt = original.elapsed;
+      drive.deserialize(saved);
+    }
+  });
+  assert.deepEqual(extra, {
+    legacy: { best: 54, precisionClaimed: false },
+    wide: { next: -1, best: 54, precisionClaimed: false },
+    perfect: { next: -1, best: 54, precisionClaimed: true },
+    again: { next: -1, best: 54, precisionClaimed: true },
+    rewards: [75], count: 1,
+  });
   assert.deepEqual(errors, []);
   console.log('Driving smoke passed: foot gate, GPS, mount, throttle translation, exit cancel, braking cues and hold reset, three precision stops, persisted record.');
 } finally { await browser.close(); }

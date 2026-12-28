@@ -8,6 +8,9 @@ const COURIER = 'tikk-coast-run';
 const TIME_LIMIT = 160;
 const STOP_RADIUS = 7.5;
 const HOLD = 1.4;
+const PRECISION_RADIUS = 3.2;
+const PRECISION_SPEED = 1.5;
+const PRECISION_BONUS = 75;
 const HOLD_SPEED = 5;
 const MARKER_COLORS = { ahead: 0xffbd66, brake: 0xff8555, holding: 0x75f7c5 } as const;
 type DrivePhase = keyof typeof MARKER_COLORS;
@@ -32,6 +35,8 @@ class PortDrive implements GameSystem {
   private readonly holdProgress = document.createElement('progress');
   private readonly marker = new Group();
   private readonly geometry = new RingGeometry(6.6, 7, 48);
+  private readonly precisionRing = new RingGeometry(PRECISION_RADIUS - .12, PRECISION_RADIUS, 36);
+  private readonly precisionPaint = new MeshBasicMaterial({ color: 0x79ddff, side: DoubleSide, transparent: true, opacity: .8 });
   private readonly gemGeometry = new OctahedronGeometry(.54);
   private readonly paint = new MeshBasicMaterial({ color: MARKER_COLORS.ahead, side: DoubleSide, transparent: true, opacity: .84 });
   private readonly gem = new Mesh(this.gemGeometry, this.paint);
@@ -39,6 +44,9 @@ class PortDrive implements GameSystem {
   private elapsed = 0;
   private stopped = 0;
   private best: number | null = null;
+  private precision = 0;
+  private precisionHold = 0;
+  private precisionClaimed = false;
   private previousWaypoint: V3 | null = null;
   private message = '';
   private enabled = false;
@@ -62,7 +70,11 @@ class PortDrive implements GameSystem {
     const ring = new Mesh(this.geometry, this.paint);
     ring.rotation.x = -Math.PI / 2;
     this.gem.position.y = 2.7;
-    this.marker.add(ring, this.gem);
+    const center = new Mesh(this.precisionRing, this.precisionPaint);
+    center.rotation.x = -Math.PI / 2;
+    center.position.y = .015;
+    center.name = 'tikk-driving-precision-ring';
+    this.marker.add(ring, this.gem, center);
     this.marker.name = ID;
     this.marker.visible = false;
     g.worldRoot.add(this.marker);
@@ -104,6 +116,7 @@ class PortDrive implements GameSystem {
         const previous = g.navigation?.waypoint;
         this.previousWaypoint = previous ? { ...previous } : null;
         this.elapsed = 0;
+        this.precision = 0;
         this.go(0);
       } else {
         const stop = this.stops[this.next].position;
@@ -122,9 +135,12 @@ class PortDrive implements GameSystem {
       const near = metres < STOP_RADIUS && Math.abs(player.position.y - stop.position.y) < 3.5;
       const phase: DrivePhase = !near ? 'ahead' : kmh > HOLD_SPEED ? 'brake' : 'holding';
       this.stopped = phase === 'holding' ? this.stopped + g.time.realDt : 0;
+      const centered = phase === 'holding' && metres < PRECISION_RADIUS && kmh <= PRECISION_SPEED;
+      this.precisionHold = centered ? this.precisionHold + g.time.realDt : 0;
       this.gem.rotation.y = g.time.realElapsed;
       if (this.elapsed > TIME_LIMIT) { this.finish(false, 'Se acabó el tiempo'); return; }
       if (this.stopped >= HOLD) {
+        if (this.precisionHold >= HOLD) this.precision++;
         if (this.next === this.stops.length - 1) { this.finish(true, '¡Prueba del Puerto completada!'); return; }
         this.go(this.next + 1);
       }
@@ -140,18 +156,21 @@ class PortDrive implements GameSystem {
       const manual = way && distance(way, current.position) >= .001 ? ' · GPS manual' : '';
       const shortcuts = touch ? 'Acciones: GPS o salir' : 'B: GPS · X: salir';
       this.setText(`Prueba del Puerto · ${this.next + 1}/${this.stops.length} · ${current.label}`,
-        `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock}${manual} · ${shortcuts}`);
+        `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock}${manual} · Centradas ${this.precision}/${this.stops.length}${this.precisionClaimed ? '' : ' · Bono $75' } · ${shortcuts}`);
     } else {
       const record = this.best === null ? '' : ` · Récord ${timer(this.best)}`;
       this.renderFeedback('ahead', 0, false);
-      this.setText(this.message || 'Prueba del Puerto', `${touch ? 'Acciones: Desafío de manejo' : 'B: comenzar prueba de conducción'}${record}`);
+      this.setText(this.message || 'Prueba del Puerto', `${touch ? 'Acciones: Desafío de manejo' : 'B: comenzar prueba de conducción'}${record} · Círculo azul: detención de precisión`);
     }
   }
 
-  serialize(): unknown { return this.best; }
+  serialize(): unknown { return { best: this.best, precisionClaimed: this.precisionClaimed }; }
   deserialize(data: unknown): void {
     if (this.next >= 0) this.clear();
-    this.best = typeof data === 'number' && Number.isFinite(data) && data >= 0 && data <= TIME_LIMIT ? data : null;
+    const saved = typeof data === 'object' && data !== null ? data as { best?: unknown; precisionClaimed?: unknown } : null;
+    const best = saved ? saved.best : data; // Old saves stored only the number.
+    this.best = typeof best === 'number' && Number.isFinite(best) && best >= 0 && best <= TIME_LIMIT ? best : null;
+    this.precisionClaimed = saved?.precisionClaimed === true;
   }
 
   dispose(): void {
@@ -159,6 +178,8 @@ class PortDrive implements GameSystem {
     this.marker.removeFromParent();
     this.panel.remove();
     this.geometry.dispose();
+    this.precisionRing.dispose();
+    this.precisionPaint.dispose();
     this.gemGeometry.dispose();
     this.paint.dispose();
   }
@@ -188,6 +209,7 @@ class PortDrive implements GameSystem {
     const { position, label } = this.stops[index];
     this.next = index;
     this.stopped = 0;
+    this.precisionHold = 0;
     this.marker.position.set(position.x, position.y + .13, position.z);
     this.marker.visible = true;
     this.game.navigation?.addBlip({ id: ID, kind: 'objective', position, label: `Prueba del Puerto · ${label}` });
@@ -213,8 +235,14 @@ class PortDrive implements GameSystem {
       const record = this.best === null || this.elapsed < this.best;
       if (record) this.best = this.elapsed;
       if (record) this.game.economy?.add(225, 'mission');
+      const bonus = !this.precisionClaimed && this.precision === this.stops.length;
+      if (bonus) {
+        this.precisionClaimed = true;
+        this.game.economy?.add(PRECISION_BONUS, 'mission');
+      }
       this.game.save.save();
-      this.game.ui?.notify(record ? `${message} Nuevo récord · +$225` : message, record ? 'money' : 'info');
+      const reward = [record ? 'Nuevo récord +$225' : '', bonus ? 'Precisión +$75' : ''].filter(Boolean).join(' · ');
+      this.game.ui?.notify(reward ? `${message} ${reward}` : message, reward ? 'money' : 'info');
     } else {
       this.game.ui?.notify(message, 'warning');
     }
