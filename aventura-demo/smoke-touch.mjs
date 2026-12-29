@@ -139,6 +139,20 @@ try {
   await sprint.waitFor({state:'hidden'});
   await frame.evaluate(() => {
     const g = window.__game;
+    window.playerHornEvents = [];
+    g.events.on('vehicle:horn', ({ vehicle }) => {
+      if (vehicle === g.vehicles.playerVehicle) window.playerHornEvents.push(vehicle.archetypeId);
+    });
+  });
+  const actions = view.getByRole('button', { name:'Acciones', exact:true });
+  const horn = view.getByRole('button', { name:'Bocina', exact:true });
+  await actions.tap();
+  await horn.tap();
+  await horn.waitFor({state:'hidden'});
+  assert.equal(await frame.evaluate(() => window.playerHornEvents.length), 1, 'one horn event from the mounted car');
+
+  await frame.evaluate(() => {
+    const g = window.__game;
     const car = g.vehicles.playerVehicle;
     // The Coast objective is beside a landmark and Dan's heading there is incidental.
     // Keep the real mount at that stop, but test the pedal on the same open avenue
@@ -227,6 +241,9 @@ try {
   await frame.waitForFunction(() => !window.__game.input.isDown('KeyW'));
   await view.getByRole('button', { name: 'Bajar', exact: true }).tap();
   await frame.waitForFunction(() => !window.__game.player.isMounted);
+  await actions.tap();
+  assert.equal(await horn.count(), 0, 'horn is unavailable on foot');
+  assert.equal(await frame.evaluate(() => window.playerHornEvents.length), 1);
   await view.getByRole('button', { name: 'Pausa', exact: true }).tap();
   await frame.waitForFunction(() => window.__game.ui.isPaused);
   assert.deepEqual(fatal, []);

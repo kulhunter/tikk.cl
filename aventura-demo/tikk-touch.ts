@@ -63,6 +63,7 @@ class Touch implements GameSystem {
   private talkButton!: HTMLButtonElement;
   private endDialogueButton!: HTMLButtonElement;
   private lightsButton!: HTMLButtonElement;
+  private hornButton!: HTMLButtonElement;
   private driveButton!: HTMLButtonElement;
   private leaveDriveButton!: HTMLButtonElement;
   private driveInProgress = false;
@@ -167,6 +168,12 @@ class Touch implements GameSystem {
     this.lightsButton = this.button(this.actions, 'Luces', () => {
       if (this.playing && this.mounted) this.game.vehicles?.togglePlayerLights();
     });
+    this.hornButton = this.button(this.actions, 'Bocina', () => {
+      if (!this.playing || !this.mounted || this.game.input.isBlocked) return;
+      this.setActions(false);
+      this.game.vehicles?.honkPlayerVehicle();
+    });
+    this.hornButton.hidden = true;
     this.lightsButton.hidden = true;
     this.lightsButton.setAttribute('aria-pressed', 'false');
     this.driveButton = this.button(this.actions, 'Desafío de manejo', () => this.action('KeyB'));
@@ -289,7 +296,7 @@ class Touch implements GameSystem {
       this.stickHint.textContent = this.mounted ? 'Girar' : 'Mover';
       this.stick.setAttribute('aria-label', this.mounted ? 'Volante táctil: gira a izquierda o derecha' : 'Joystick de movimiento');
     }
-    if (!this.actions.hidden) this.refreshLightsButton();
+    if (!this.actions.hidden) this.refreshVehicleActions();
     const car = ready && this.mounted ? this.game.vehicles?.playerVehicle : null;
     const speed = car?.isAlive ? car.state : null;
     const hideSpeed = !speed;
@@ -562,14 +569,15 @@ class Touch implements GameSystem {
     this.actions.hidden = !open;
     this.modeButton?.setAttribute('aria-expanded', String(open));
     if (open) {
-      this.refreshLightsButton();
+      this.refreshVehicleActions();
       this.refreshNearby(false);
     }
   }
 
-  private refreshLightsButton(): void {
+  private refreshVehicleActions(): void {
     const car = this.game.player.isMounted ? this.game.vehicles?.playerVehicle : null;
     this.lightsButton.hidden = !car || !car.isAlive || car.state.wrecked;
+    this.hornButton.hidden = this.lightsButton.hidden;
     if (car && !this.lightsButton.hidden) {
       const pressed = String(car.state.lightsOn);
       if (this.lightsButton.getAttribute('aria-pressed') !== pressed) this.lightsButton.setAttribute('aria-pressed', pressed);
