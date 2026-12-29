@@ -17,6 +17,8 @@ try{
  const ui=page.frameLocator('#world');
  const b=name=>ui.getByRole('button',{name,exact:true});
  const focusCar=b('Ver último auto');
+ const gpsCar=b('GPS al último auto');
+ const lastRideWaypoint=()=>f.evaluate(()=>({...window.__game.navigation.waypoint}));
  const legend=ui.locator('.fullmap-legend-row').filter({hasText:'Último auto'});
  await b('Jugar como Dan').tap({timeout:60000});
  const f=page.frames().find(f=>f.url().includes('/aventura-demo/leonida/'));
@@ -99,8 +101,18 @@ try{
     assert.deepEqual(swap,{oldCar:false,other:true},'same-count replacement refreshes the open map legend');
     assert.equal(await legend.count(),1,'restoring the marker refreshes the legend again');
   }
+  const gpsBox=await gpsCar.boundingBox();
+  assert.ok(gpsBox&&gpsBox.height>=44&&gpsBox.x>=0&&gpsBox.y>=0&&gpsBox.x+gpsBox.width<=viewport.width&&gpsBox.y+gpsBox.height<=viewport.height);
+  assert.equal(await gpsCar.getAttribute('aria-pressed'),'false');
+  await gpsCar.tap();
+  await f.waitForFunction(()=>document.querySelector('.tikk-touch-map-last-route')?.getAttribute('aria-pressed')==='true');
+  const pin=await lastRideWaypoint();
+  const current=await marker();
+  assert.deepEqual({x:pin.x,z:pin.z},{x:current.position.x,z:current.position.z});
   await b('Cerrar mapa').tap();
   await mapCanvas.waitFor({state:'hidden'});
+  assert.deepEqual(await lastRideWaypoint(),pin);
+  await f.evaluate(point=>window.__game.navigation.setWaypoint(point),initial);
  }
  await f.evaluate(()=>window.__game.player.teleport(window.lastWalkBack));
  await b('Subir').tap();await b('Bajar').waitFor();await noMarker();
@@ -124,7 +136,8 @@ try{
  assert.deepEqual(await f.evaluate(()=>window.legendAfterOpening),{visible:true,oldCar:false});
  assert.equal(await legend.count(),0);
  assert.equal(await focusCar.count(),0);
+ assert.equal(await gpsCar.count(),0);
  assert.deepEqual(await f.evaluate(()=>({...window.__game.navigation.waypoint})),initial);
  assert.deepEqual(faults,[]);
- console.log('Home iPhone SE: physical mount and exit, map glyph and focus portrait/landscape, zoom and GPS preserved, no stale marker on pool reuse.');
+ console.log('Home iPhone SE: physical mount and exit, map glyph and focus portrait/landscape, zoom preserved; explicit GPS to parked car, no stale marker on pool reuse.');
 }finally{await browser.close();}

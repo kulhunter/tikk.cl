@@ -429,3 +429,15 @@
 }
 
 .tikk-port-map-distance { white-space: nowrap; color: #c7ccd0; font-size: 11px; }
+
+#tikk-touch .tikk-touch-map-last-route {
+  position: fixed;
+  right: var(--touch-safe-right);
+  top: calc(var(--touch-safe-top) + 102px);
+}
+#tikk-touch .tikk-touch-map-clear:not([hidden]) ~ .tikk-touch-map-last-route {
+  top: calc(var(--touch-safe-top) + 153px);
+}
+#tikk-touch .tikk-touch-map-last-route[aria-pressed="true"] {
+  border-color: #82dfea;
+}

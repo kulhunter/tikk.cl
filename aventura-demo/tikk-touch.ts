@@ -71,6 +71,7 @@ class Touch implements GameSystem {
   private talkControlShown = true;
   private mounted = false;
   private lastRideMapButton: HTMLButtonElement | null = null;
+  private lastRideRouteButton: HTMLButtonElement | null = null;
   private clearRouteButton: HTMLButtonElement | null = null;
   private map: HTMLCanvasElement | null = null;
   private dispatchBoard: HTMLElement | null = null;
@@ -206,6 +207,19 @@ class Touch implements GameSystem {
       button.classList.add('tikk-touch-map-last-ride');
       button.hidden = true;
       this.lastRideMapButton = button;
+      const route = this.button(this.modalTools, 'GPS al último auto', () => {
+        if (this.map?.closest<HTMLElement>('.fullmap')?.hidden !== false) return;
+        const last = this.game.state.blips.find(b => b.kind === 'lastRide');
+        const nav = this.game.navigation;
+        if (!last || !nav) return;
+        if (nav.waypoint?.x === last.position.x && nav.waypoint.z === last.position.z) return;
+        nav.setWaypoint({ ...last.position });
+        this.game.audio.play('ui.map.pin');
+      });
+      route.title = 'Marca en el GPS el lugar donde está el último auto';
+      route.classList.add('tikk-touch-map-last-route');
+      route.hidden = true;
+      this.lastRideRouteButton = route;
     }
     this.endDialogueButton = this.button(this.dialogueTools, 'Terminar charla', () => {
       const ui = this.game.ui;
@@ -275,7 +289,19 @@ class Touch implements GameSystem {
     if (this.clearRouteButton && this.clearRouteButton.hidden !== hideClearRoute) {
       this.clearRouteButton.hidden = hideClearRoute;
     }
-    const hideLastRide = !inMap || !this.game.state.blips.some(b => b.kind === 'lastRide');
+    const lastRide = inMap ? this.game.state.blips.find(b => b.kind === 'lastRide') : undefined;
+    const hideLastRide = !lastRide;
+    const lastRoute = this.lastRideRouteButton;
+    if (lastRoute) {
+      const nav = this.game.navigation;
+      const hideLastRoute = hideLastRide || !nav;
+      if (lastRoute.hidden !== hideLastRoute) lastRoute.hidden = hideLastRoute;
+      if (!hideLastRoute && lastRide) {
+        const pin = nav?.waypoint;
+        const active = String(pin?.x === lastRide.position.x && pin?.z === lastRide.position.z);
+        if (lastRoute.getAttribute('aria-pressed') !== active) lastRoute.setAttribute('aria-pressed', active);
+      }
+    }
     if (this.lastRideMapButton && this.lastRideMapButton.hidden !== hideLastRide) {
       this.lastRideMapButton.hidden = hideLastRide;
     }
