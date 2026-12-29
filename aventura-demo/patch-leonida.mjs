@@ -240,6 +240,10 @@ const edits = [
   {
     path: 'src/ui/FullMap.ts',
     replacements: [
+      ["  private legendCount = -1;","  private legendCount = -1;\n  private legendHasLastRide = false;"],
+      ["    this.legendCount = -1;\n    this.game.audio.play('ui.map.open');","    // Direct touch opening must not expose the previous map session's legend.\n    this.rebuildLegend(this.game.state);\n    this.game.audio.play('ui.map.open');"],
+      ["    if (state.blips.length !== this.legendCount) this.rebuildLegend(state);","    if (state.blips.length !== this.legendCount ||\n        state.blips.some(b => b.kind === 'lastRide') !== this.legendHasLastRide) this.rebuildLegend(state);"],
+      ["    const present = new Set(state.blips.map((b) => b.kind));","    const present = new Set(state.blips.map((b) => b.kind));\n    this.legendHasLastRide = present.has('lastRide');"],
       ["    const p = this.game.state.playerPos;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.view.zoom = F.startZoom * this.dpr;",
        "    this.centerOnPlayer();\n    this.view.zoom = F.startZoom * this.dpr;"],
       ["    for (const kind of LEGEND_KINDS) {", "    for (const kind of LEGEND_KINDS) {\n      if (kind === 'lastRide' && !present.has(kind)) continue;"],

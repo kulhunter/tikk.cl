@@ -79,6 +79,25 @@ try{
     return false;
   });
   assert.equal(await legend.count(),1);
+  if(viewport.width===320){
+    const swap=await f.evaluate(()=>{
+      const g=window.__game, blips=g.state.blips;
+      const idx=blips.findIndex(b=>b.id==='tikk-last-ride');
+      const marker=blips[idx];
+      const hasRow=()=>[...document.querySelectorAll('.fullmap-legend-row')]
+        .some(row=>row.textContent.includes('Último auto'));
+      try{
+        blips[idx]={...marker,kind:'contact'};
+        g.ui.fullMap.update(g.state);
+        return hasRow();
+      }finally{
+        blips[idx]=marker;
+        g.ui.fullMap.update(g.state);
+      }
+    });
+    assert.equal(swap,false,'same-count replacement refreshes the open map legend');
+    assert.equal(await legend.count(),1,'restoring the marker refreshes the legend again');
+  }
   await b('Cerrar mapa').tap();
   await mapCanvas.waitFor({state:'hidden'});
  }
@@ -92,7 +111,16 @@ try{
   g.vehicles.spawn('sedan',{x:p.x,y:p.y,z:p.z+6},0,{parked:true});
  });
  await noMarker();
+ // Reopening via the real touch button must not expose one stale frame.
+ await b('Mapa').evaluate(button=>button.addEventListener('click',()=>{
+   const map=document.querySelector('.fullmap');
+   window.legendAfterOpening={
+     visible:!map.hidden,
+     oldCar:[...map.querySelectorAll('.fullmap-legend-row')].some(row=>row.textContent.includes('Último auto')),
+   };
+ },{once:true}));
  await b('Mapa').tap();await mapCanvas.waitFor();
+ assert.deepEqual(await f.evaluate(()=>window.legendAfterOpening),{visible:true,oldCar:false});
  assert.equal(await legend.count(),0);
  assert.equal(await focusCar.count(),0);
  assert.deepEqual(await f.evaluate(()=>({...window.__game.navigation.waypoint})),initial);
