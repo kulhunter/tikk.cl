@@ -82,7 +82,36 @@ try {
   }, ids);
   assert.deepEqual(behind, { visited: [], blocked: false, playing: true },
     'standing behind a facade does not count as visiting the entrance from the street');
+  const portList = frameView.locator('.tikk-port-map-places');
+  const nextPlace = portList.getByRole('button', {name:'Marcar próximo lugar', exact:true});
+  const currentPin = () => gFrame.evaluate(() => ({...window.__game.navigation.waypoint}));
+  const manualPin = await gFrame.evaluate(() => {
+    const g = window.__game;
+    const p = g.player.position;
+    const pin = {x:p.x + 45, y:p.y, z:p.z + 38};
+    g.navigation.setWaypoint(pin);
+    return pin;
+  });
   for (const [index, id] of ids.entries()) {
+    const before = await currentPin();
+    if (index === 0) assert.deepEqual(before, manualPin);
+    const expected = await gFrame.evaluate(remaining => {
+      const g = window.__game, p = g.player.position;
+      const doors = remaining.map(id => g.world.landmarks.byId(id).door);
+      const distances = doors.map(d => Math.hypot(p.x - d.x, p.z - d.z));
+      const nearest = remaining[distances.indexOf(Math.min(...distances))];
+      return g.state.blips.find(b => b.id === 'tikk-port:' + nearest).position;
+    }, ids.slice(index));
+    await frameView.locator('#game').press('m');
+    const summary = portList.getByRole('button', {name:'Lugares del puerto', exact:true});
+    await summary.press('Enter');
+    await nextPlace.waitFor();
+    assert.deepEqual(await currentPin(), before, 'opening suggestions must not replace the current pin');
+    await nextPlace.press('Enter');
+    assert.deepEqual(await currentPin(), expected, 'select the closest entrance not yet visited');
+    assert.equal(await summary.getAttribute('aria-expanded'), 'false');
+    await frameView.locator('#game').press('m');
+    await frameView.locator('.fullmap').waitFor({state:'hidden'});
     await gFrame.evaluate((id) => {
       const g = window.__game;
       const point = g.world.landmarks.byId(id).door;
@@ -145,6 +174,8 @@ try {
   const list = frameView.locator('.tikk-port-map-places');
   await list.locator('.tikk-port-map-progress').getByText('3/3 visitados', { exact: true }).waitFor();
   await list.getByRole('button', { name: 'Lugares del puerto', exact: true }).press('Enter');
+  assert.equal(await list.getByRole('button', {name:'Marcar próximo lugar', exact:true}).count(), 0,
+    'completed route does not offer another unvisited place');
   assert.deepEqual(await list.locator('.tikk-port-map-visit').allTextContents(), ['✓ Visitado','✓ Visitado','✓ Visitado']);
 
   await page.goto(new URL('/aventura-demo/leonida/?port=classic', url).href, { waitUntil: 'domcontentloaded' });

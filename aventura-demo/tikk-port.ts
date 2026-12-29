@@ -39,6 +39,7 @@ class Port implements GameSystem {
   private mapVisibility: MutationObserver | null = null;
   private mapFeedback: HTMLElement | null = null;
   private mapProgress: HTMLElement | null = null;
+  private mapNext: HTMLButtonElement | null = null;
   private readonly mapVisits = new Map<string, HTMLElement>();
   private readonly mapStaff = new Map<string, HTMLElement>();
   private mapChoices: HTMLElement | null = null;
@@ -283,6 +284,30 @@ class Port implements GameSystem {
     const feedback = document.createElement('span');
     feedback.setAttribute('role', 'status');
     feedback.className = 'tikk-port-map-feedback';
+    const mark = (spot: Spot, button: HTMLButtonElement): void => {
+      if (map.hidden || !this.game.navigation) return;
+      this.game.navigation.setWaypoint({ ...spot.pin.position });
+      this.game.audio.play('ui.map.pin');
+      if (document.activeElement === button) summary.focus({ preventScroll: true });
+      show(false);
+      this.mapChoice = spot;
+      feedback.textContent = 'GPS: ' + spot.data.name;
+    };
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.textContent = 'Marcar próximo lugar';
+    next.addEventListener('click', () => {
+      const position = this.game.player.position;
+      let closest: Spot | null = null, best = Infinity;
+      for (const spot of this.spots) {
+        if (this.seen.has(spot.data.id)) continue;
+        const metres = Math.hypot(position.x - spot.door.x, position.z - spot.door.z);
+        if (metres < best) { closest = spot; best = metres; }
+      }
+      if (closest) mark(closest, next);
+    });
+    this.mapNext = next;
+    choices.append(next);
     for (const spot of this.spots) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -299,16 +324,7 @@ class Port implements GameSystem {
       button.setAttribute('aria-describedby', visit.id + ' ' + staff.id);
       this.mapVisits.set(spot.data.id, visit);
       this.mapStaff.set(spot.data.id, staff);
-      button.addEventListener('click', () => {
-        if (!map.hidden && this.game.navigation) {
-          this.game.navigation.setWaypoint({ ...spot.pin.position });
-          this.game.audio.play('ui.map.pin');
-          if (document.activeElement === button) summary.focus({ preventScroll: true });
-          show(false);
-          this.mapChoice = spot;
-          feedback.textContent = 'GPS: ' + spot.data.name;
-        }
-      });
+      button.addEventListener('click', () => mark(spot, button));
       choices.append(button);
     }
     card.append(summary, choices, feedback);
@@ -338,6 +354,7 @@ class Port implements GameSystem {
   }
 
   private refreshMapVisits(): void {
+    if (this.mapNext) this.mapNext.hidden = this.spots.every(s => this.seen.has(s.data.id));
     if (this.mapProgress) this.mapProgress.textContent = `${this.seen.size}/${this.spots.length} visitados`;
     for (const [id, visit] of this.mapVisits) {
       const discovered = this.seen.has(id);
