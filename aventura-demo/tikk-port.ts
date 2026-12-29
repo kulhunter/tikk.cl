@@ -56,7 +56,8 @@ class Port implements GameSystem {
   private readonly mapVisits = new Map<string, HTMLElement>();
   private readonly mapStaff = new Map<string, HTMLElement>();
   private mapChoices: HTMLElement | null = null;
-  private mapChoice: Spot | null = null;
+  private readonly mapDistances = new Map<string, HTMLElement>();
+  private mapOpen = false;
 
   constructor(private readonly game: Game) {}
 
@@ -200,17 +201,13 @@ class Port implements GameSystem {
     const checkStaff = this.staffCheckLeft <= 0;
     if (checkStaff) {
       this.staffCheckLeft = .32;
-      if (this.mapChoices && !this.mapChoices.hidden) this.refreshMapStaff();
+      if (this.mapOpen) {
+        this.refreshMapRoute();
+        if (this.mapChoices && !this.mapChoices.hidden) this.refreshMapStaff();
+      }
     }
     const playing = !g.ui?.isModal && !g.input.isBlocked && !g.state.interior && g.player.isAlive;
     this.visitLeft = Math.max(0, this.visitLeft - g.time.realDt);
-    if (this.mapChoice && this.mapFeedback) {
-      const pin = g.navigation?.waypoint, chosen = this.mapChoice.pin.position;
-      if (!pin || pin.x !== chosen.x || pin.z !== chosen.z) {
-        this.mapChoice = null;
-        this.mapFeedback.textContent = '';
-      }
-    }
     for (const spot of this.spots) {
       // Skip exterior details out of sight instead of adding work for every city block.
       const distance = Math.hypot(p.x - spot.center.x, p.z - spot.center.z);
@@ -325,7 +322,10 @@ class Port implements GameSystem {
     const show = (open: boolean): void => {
       summary.setAttribute('aria-expanded', String(open));
       choices.hidden = !open;
-      if (open) this.refreshMapStaff();
+      if (open) {
+        this.refreshMapStaff();
+        this.refreshMapDistances();
+      }
     };
     show(false);
     summary.addEventListener('click', () => show(choices.hidden));
@@ -338,8 +338,7 @@ class Port implements GameSystem {
       this.game.audio.play('ui.map.pin');
       if (document.activeElement === button) summary.focus({ preventScroll: true });
       show(false);
-      this.mapChoice = spot;
-      feedback.textContent = 'GPS: ' + spot.data.name;
+      this.refreshMapRoute();
     };
     const next = document.createElement('button');
     next.type = 'button';
@@ -367,9 +366,14 @@ class Port implements GameSystem {
       const staff = document.createElement('small');
       staff.id = 'tikk-port-staff-' + spot.data.id;
       staff.className = 'tikk-port-map-staff';
+      const distance = document.createElement('span');
+      distance.id = 'tikk-port-distance-' + spot.data.id;
+      distance.className = 'tikk-port-map-distance';
+      this.mapDistances.set(spot.data.id, distance);
+      name.append(distance);
       button.append(name, visit, staff);
       button.setAttribute('aria-label', spot.data.name);
-      button.setAttribute('aria-describedby', visit.id + ' ' + staff.id);
+      button.setAttribute('aria-describedby', distance.id + ' ' + visit.id + ' ' + staff.id);
       this.mapVisits.set(spot.data.id, visit);
       this.mapStaff.set(spot.data.id, staff);
       button.addEventListener('click', () => mark(spot, button));
@@ -380,14 +384,40 @@ class Port implements GameSystem {
     this.mapPlaces = card;
     this.mapFeedback = feedback;
     this.mapVisibility = new MutationObserver(() => {
-      if (map.hidden) {
+      this.mapOpen = !map.hidden;
+      if (this.mapOpen) this.refreshMapRoute();
+      else {
         show(false);
-        this.mapChoice = null;
         feedback.textContent = '';
       }
     });
     this.mapVisibility.observe(map, { attributes: true, attributeFilter: ['hidden'] });
+    this.mapOpen = !map.hidden;
+    if (this.mapOpen) this.refreshMapRoute();
     this.refreshMapVisits();
+  }
+
+  /** The pin may have changed while the map was closed or after a manual map click. */
+  private refreshMapRoute(): void {
+    if (!this.mapFeedback) return;
+    const waypoint = this.game.navigation?.waypoint;
+    const place = waypoint && this.spots.find(({ pin }) =>
+      pin.position.x === waypoint.x && pin.position.z === waypoint.z);
+    const label = place ? 'GPS: ' + place.data.name : '';
+    if (this.mapFeedback.textContent !== label) this.mapFeedback.textContent = label;
+  }
+
+  /** Distances are straight-line estimates, not road or walking distances. */
+  private refreshMapDistances(): void {
+    const position = this.game.player.position;
+    for (const spot of this.spots) {
+      const distance = this.mapDistances.get(spot.data.id);
+      if (!distance) continue;
+      const metres = Math.round(Math.hypot(position.x - spot.door.x, position.z - spot.door.z));
+      const label = ' · ' + metres + ' m';
+      if (distance.textContent !== label) distance.textContent = label;
+      distance.title = 'Distancia en línea recta';
+    }
   }
 
   /** Presence, not advertised hours. A resident outside simulation range is unknown. */

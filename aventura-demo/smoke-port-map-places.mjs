@@ -41,6 +41,11 @@ try {
     await summary.tap();
     assert.deepEqual(await waypoint(), before, 'browsing places must not move a waypoint');
     assert.match(await list.locator('.tikk-port-map-visit').first().innerText(), /Por descubrir/);
+    const metres = await frame.evaluate(key => {
+      const g = window.__game, p = g.player.position, { door } = g.world.landmarks.byId(key);
+      return Math.round(Math.hypot(p.x - door.x, p.z - door.z));
+    }, id);
+    assert.equal((await list.locator('#tikk-port-distance-' + id).textContent()).trim(), '· ' + metres + ' m');
     const choice = list.getByRole('button', { name, exact: true });
     await choice.tap();
     const expected = await frame.evaluate(key =>
@@ -52,6 +57,10 @@ try {
     await ui.getByRole('button', { name: 'Cerrar mapa', exact: true }).tap();
     await list.waitFor({ state: 'hidden' });
     assert.deepEqual(await waypoint(), expected, 'pin remains after leaving the map');
+    await ui.getByRole('button', { name: 'Mapa', exact: true }).tap();
+    await list.getByRole('status').getByText('GPS: ' + name, { exact: true }).waitFor();
+    await ui.getByRole('button', { name: 'Cerrar mapa', exact: true }).tap();
+    await list.waitFor({ state: 'hidden' });
     console.log('PASS ' + viewport.width + '×' + viewport.height + ' exact destination: ' + name);
   }
   await checkOrientation({ width: 320, height: 568 }, 'Comedor El Faro', 'waffle_hut');
@@ -69,6 +78,7 @@ try {
     await clearRoute.tap();
     await clearRoute.waitFor({ state: 'hidden' });
     assert.equal(await waypoint(), null);
+    await frame.waitForFunction(() => document.querySelector('.tikk-port-map-feedback')?.textContent === '');
     assert.equal(await frame.evaluate(() => window.__game.state.route.length), 0);
     assert.equal(await close.isVisible(), true);
     const canvas = ui.locator('.fullmap canvas');
