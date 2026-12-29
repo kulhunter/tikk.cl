@@ -112,6 +112,7 @@ class Port implements GameSystem {
       for (const [lo, hi] of [[left, doorX - 1.37], [doorX + 1.37, right]]) {
         if (hi - lo < .18) continue;
         const face = new Mesh(this.quad, front);
+        face.name = 'tikk-port-coating';
         face.position.set((lo + hi) / 2, l.footprint.h / 2, .112);
         face.scale.set(hi - lo, l.footprint.h - .12, 1);
         facade.add(face);
@@ -485,14 +486,28 @@ class Port implements GameSystem {
       const cells = place.finish === 'metal' ? 36 : 20;
       const rows = place.finish === 'metal' ? 1 : 12;
       const w = 512 / cells, h = 128 / rows;
+      // Use stable, irregular color variation rather than repeating bands.
+      let seed = 7241 + PLACES.indexOf(place) * 1777;
+      const random = (): number => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
       for (let r = 0; r < rows; r++) {
         for (let k = -1; k < cells; k++) {
           const x = k * w + (place.finish === 'brick' && r % 2 ? w / 2 : 0);
-          c.fillStyle = palette[Math.abs((k * 23 + r * 17) % palette.length)];
+          c.fillStyle = palette[Math.floor(random() * palette.length)];
           c.fillRect(x + 1, r * h + 1, w - 1.5, h - 1.5);
           c.fillStyle = 'rgba(255,255,255,.19)';
           c.fillRect(x + 1.5, r * h + 1.5, place.finish === 'metal' ? 2 : w - 3, place.finish === 'metal' ? h - 2 : 1);
         }
+      }
+      // Bake salt flecks and surface abrasions into the existing map.
+      // Favor the lower courses, where splashback leaves marks.
+      for (let i = 0; i < 700; i++) {
+        const x = random() * 512;
+        const y = i < 210 ? 73 + random() * 55 : random() * 128;
+        c.fillStyle = i % 3 === 0 ? 'rgba(43,37,32,.20)' : 'rgba(232,221,189,.22)';
+        c.fillRect(x, y, .6 + random() * 2.4, .6 + random() * (place.finish === 'metal' ? 5.5 : 1.4));
       }
       const weather = c.createLinearGradient(0, 0, 0, 128);
       weather.addColorStop(0, 'rgba(66,67,59,.29)');

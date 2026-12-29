@@ -41,11 +41,24 @@ try {
     const nodes = ids.map(id => nav.nearestNode(g.world.landmarks.byId(id).door).id);
     return {
       fronts: root?.children.length,
+      coatings: ids.map(id => {
+        const facade = root.getObjectByName('tikk-port-facade:' + id);
+        const faces = facade.children.filter(mesh => mesh.name === 'tikk-port-coating');
+        const texture = faces[0].material.map;
+        const canvas = texture.image;
+        const pixels = canvas.getContext('2d').getImageData(0, 40, canvas.width, 36).data;
+        const tones = new Set();
+        for (let i = 0; i < pixels.length; i += 4) tones.add(pixels[i]);
+        return { width: canvas.width, height: canvas.height, tones: tones.size,
+          shared: faces.every(mesh => mesh.material.map === texture) };
+      }),
       roads: nodes.slice(1).every((to, i) => nav.astar(nodes[i], to)?.length > 0),
       labels: g.state.blips.filter((b) => ids.some((id) => b.id === 'tikk-port:' + id)).map((b) => b.label),
     };
   }, ids);
   assert.equal(state.fronts, 3);
+  assert.ok(state.coatings.every(c => c.width === 512 && c.height === 128 && c.shared && c.tones > 12),
+    'facade weathering is baked into each shared original-size texture');
   assert.ok(state.roads, 'all three places are linked by the road graph');
   assert.ok(state.labels.every((l) => l.includes('Por descubrir')));
   assert.equal(state.labels.length, 3, 'each location has exactly one map pin');
