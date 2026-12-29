@@ -202,11 +202,32 @@ try {
     'completed route does not offer another unvisited place');
   assert.deepEqual(await list.locator('.tikk-port-map-visit').allTextContents(), ['✓ Visitado','✓ Visitado','✓ Visitado']);
 
+  await frameView.locator('#game').press('m');
+  await frameView.locator('.fullmap').waitFor({state:'hidden'});
+  const door = await frame().evaluate(() => {
+    const g = window.__game, {door, doorHeading} = g.world.landmarks.byId('waffle_hut');
+    const p = {x:door.x + 8*Math.sin(doorHeading), y:door.y, z:door.z + 8*Math.cos(doorHeading)};
+    g.player.teleport(p);
+    return p;
+  });
+  const cloth = () => frame().evaluate(() => {
+    const mesh = window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut');
+    return {visible:mesh.visible,x:mesh.rotation.x,z:mesh.rotation.z};
+  });
+  await frame().waitForFunction(() => window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut')?.visible);
+  const initialSway = await cloth();
+  await frame().waitForFunction((x) => Math.abs(window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').rotation.x-x)>.025, initialSway.x);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await frame().waitForFunction(() => window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').rotation.x===-.08);
+  assert.deepEqual(await cloth(), {visible:true,x:-.08,z:0}, 'Reduced Motion leaves the pennant present and still');
+  await frame().evaluate(p => window.__game.player.teleport({...p,x:p.x + 84}), door);
+  await frame().waitForFunction(() => !window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').visible);
+
   await page.goto(new URL('/aventura-demo/leonida/?port=classic', url).href, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__GAME_READY__ === true);
   assert.equal(await page.evaluate(() => Boolean(window.__game.worldRoot.getObjectByName('tikk-port-fronts'))), false);
   assert.deepEqual(fatal, []);
-  console.log('Port smoke: three facades and map pins, roads, street-side discoveries, night lighting, save reload and classic-mode toggle passed.');
+  console.log('Port smoke: three facades and map pins, roads, street-side discoveries, night lighting, nearby breeze and reduced motion, save reload and classic-mode toggle passed.');
 } finally {
   await browser.close();
 }

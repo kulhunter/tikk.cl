@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, CanvasTexture, Color, Group, Mesh, MeshBasicMaterial,
-  MathUtils, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace,
+  BoxGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial,
+  MathUtils, MeshStandardMaterial, PlaneGeometry, Shape, ShapeGeometry, SRGBColorSpace,
 } from 'three';
 import type { V3 } from '../../core/entities';
 import type { Game } from '../../core/Game';
@@ -10,6 +10,15 @@ import type { Blip } from '../../core/GameState';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 
 const TOUR_REWARD = 60;
+const PENNANT_RANGE = 55;
+
+function harborPennantGeometry(): ShapeGeometry {
+  const cloth = new Shape();
+  cloth.moveTo(-.33, 0); cloth.lineTo(.33, 0);
+  cloth.lineTo(.28, -.61); cloth.lineTo(0, -.43); cloth.lineTo(-.28, -.61);
+  cloth.closePath();
+  return new ShapeGeometry(cloth);
+}
 const PLACES = [
   { id: 'waffle_hut', name: 'Comedor El Faro', line: 'CAFÉ · PAN CALIENTE', color: '#28716b', light: '#ffc988', finish: 'tile' },
   { id: 'store_gellhorn', name: 'Almacén La Dársena', line: 'ABARROTES · HIELO', color: '#954d32', light: '#ffcf94', finish: 'brick' },
@@ -19,12 +28,15 @@ type Place = (typeof PLACES)[number];
 type Spot = {
   data: Place; center: V3; door: V3; outwardX: number; outwardZ: number; pin: Blip; root: Group; lamp: MeshStandardMaterial;
   sign: MeshStandardMaterial; glass: MeshStandardMaterial; glow: MeshBasicMaterial; staffLight: number;
+  pennant: Mesh; pennantPhase: number;
 };
 
 class Port implements GameSystem {
   private readonly root = new Group();
   private readonly cube = new BoxGeometry(1, 1, 1);
   private readonly quad = new PlaneGeometry(1, 1);
+  private readonly pennantGeometry = harborPennantGeometry();
+  private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly materials: (MeshStandardMaterial | MeshBasicMaterial)[] = [];
   private readonly textures: CanvasTexture[] = [];
   private readonly spots: Spot[] = [];
@@ -53,6 +65,8 @@ class Port implements GameSystem {
     if (g.params.get('port') === 'classic' || !g.systems.has('world') || !g.systems.has('player')) return;
     this.root.name = 'tikk-port-fronts';
     const shade = this.makeMat('#252d32', .67, .3);
+    const pennantCloth = this.makeMat('#dc8862', .94, 0);
+    pennantCloth.side = DoubleSide;
     const glowMap = this.makeTexture(96, 96, (c) => {
       const gradient = c.createRadialGradient(48, 48, 0, 48, 48, 48);
       gradient.addColorStop(0, 'rgba(255,255,255,.8)');
@@ -138,7 +152,14 @@ class Port implements GameSystem {
       pool.scale.set(3.9, 2.55, 1);
       facade.add(pool);
 
+      // A shared two-sided cloth shape hangs from the awning's outer lip, clear of the doorway.
+      const pennant = new Mesh(this.pennantGeometry, pennantCloth);
+      pennant.name = `tikk-port-pennant:${place.id}`;
+      pennant.position.set(awningX + awningWidth / 2 - .45, 2.70, 1.51);
+      pennant.visible = false;
+      facade.add(pennant);
       this.spots.push({
+        pennant, pennantPhase: PLACES.indexOf(place) * 1.9,
         data: place, center: { x, y: ground, z }, door: l.door, outwardX: nx, outwardZ: nz, root: facade, lamp, sign, glass, glow, staffLight: 0,
         pin: { id: 'tikk-port:' + l.id, kind: 'contact', position: { x: l.door.x + nx * 5, y: l.door.y, z: l.door.z + nz * 5 } },
       });
@@ -192,7 +213,16 @@ class Port implements GameSystem {
     }
     for (const spot of this.spots) {
       // Skip exterior details out of sight instead of adding work for every city block.
-      spot.root.visible = Math.hypot(p.x - spot.center.x, p.z - spot.center.z) < 260;
+      const distance = Math.hypot(p.x - spot.center.x, p.z - spot.center.z);
+      spot.root.visible = distance < 260;
+      spot.pennant.visible = !g.state.interior && distance < PENNANT_RANGE;
+      if (spot.pennant.visible) {
+        // Motion winds down at night and stays entirely static with Reduced Motion.
+        const sway = this.reduceMotion.matches || g.ui?.isModal ? 0 : 1 - .4 * night;
+        const phase = g.time.realElapsed * 2.3 + spot.pennantPhase;
+        spot.pennant.rotation.set(-.08 + sway * (.23 * Math.sin(phase) + .07 * Math.sin(phase * 1.9)),
+          0, sway * .12 * Math.sin(phase * .79));
+      }
       if (updateLight) {
         spot.lamp.emissiveIntensity = .08 + 2.45 * night;
         spot.sign.emissiveIntensity = .02 + .50 * night;
@@ -254,6 +284,7 @@ class Port implements GameSystem {
   dispose(): void {
     for (const s of this.spots) this.game.navigation?.removeBlip(s.pin.id);
     this.root.removeFromParent();
+    this.pennantGeometry.dispose();
     this.label?.remove();
     this.discoveryStatus?.remove();
     this.mapVisibility?.disconnect();
