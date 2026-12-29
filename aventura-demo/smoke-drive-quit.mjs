@@ -25,6 +25,7 @@ try {
   await button('Acciones').tap();
   assert.equal(await button('Desafío de manejo').isVisible(), false);
   assert.equal(await button('Salir de la prueba').isVisible(), false);
+  assert.equal(await button('Reiniciar prueba').isVisible(), false);
   await button('Acciones').tap();
   await frame.evaluate(() => {
     const g = window.__game,p = g.player.position;
@@ -135,6 +136,15 @@ try {
   // Navigation immediately clears a guided pin if Dan is already there; the next stop is distant.
   await frame.waitForFunction(p => { const w=window.__game.navigation.waypoint; return w?.x===p.x && w?.z===p.z; },objective);
   assert.deepEqual((await read()).pin,objective);
+  await button('Acciones').tap();
+  await button('Reiniciar prueba').tap();
+  await frame.waitForFunction(() => {
+    const board = document.querySelector('#tikk-driving-run');
+    return board?.textContent.includes('1/3 · Estación Marea') &&
+      board.textContent.includes('Inicio sin tiempo') && board.textContent.includes('Centradas 0/3');
+  });
+  assert.deepEqual(await read(), {...baseline,pin:(await read()).pin,mounted:true,visible:true});
+  assert.notDeepEqual((await read()).pin, objective);
   await button('Acciones').tap();
   await button('Salir de la prueba').tap();
   await done();

@@ -114,11 +114,7 @@ class PortDrive implements GameSystem {
     }
     if (g.input.wasPressed('KeyB')) {
       if (this.next < 0) {
-        const previous = g.navigation?.waypoint;
-        this.previousWaypoint = previous ? { ...previous } : null;
-        this.elapsed = 0;
-        this.precision = 0;
-        this.go(0);
+        this.begin();
       } else {
         const stop = this.stops[this.next].position;
         const current = g.navigation?.waypoint;
@@ -219,6 +215,24 @@ class PortDrive implements GameSystem {
     this.marker.visible = true;
     this.game.navigation?.addBlip({ id: ID, kind: 'objective', position, label: `Prueba del Puerto · ${label}` });
     if (follow) this.game.navigation?.setWaypoint(position);
+  }
+
+  /** Restart the active attempt without scoring it or losing a manual map pin. */
+  restart(): void {
+    const g = this.game;
+    if (this.next < 0 || !g.player.isAlive || !g.player.isMounted || !g.state.vehicle ||
+        g.ui?.isModal || g.input.isBlocked || g.state.interior ||
+        g.missions?.active || g.state.blips.some(b => b.id === COURIER)) return;
+    this.clear();
+    this.begin();
+  }
+
+  private begin(): void {
+    const previous = this.game.navigation?.waypoint;
+    this.previousWaypoint = previous ? { ...previous } : null;
+    this.elapsed = 0;
+    this.precision = 0;
+    this.go(0);
   }
 
   private clear(): void {

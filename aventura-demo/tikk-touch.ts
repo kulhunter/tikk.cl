@@ -66,6 +66,7 @@ class Touch implements GameSystem {
   private hornButton!: HTMLButtonElement;
   private driveButton!: HTMLButtonElement;
   private leaveDriveButton!: HTMLButtonElement;
+  private restartDriveButton!: HTMLButtonElement;
   private driveInProgress = false;
   private raceControlShown = true;
   private talkControlShown = true;
@@ -180,6 +181,14 @@ class Touch implements GameSystem {
     this.driveButton = this.button(this.actions, 'Desafío de manejo', () => this.action('KeyB'));
     this.leaveDriveButton = this.button(this.actions, 'Salir de la prueba', () => this.action('KeyX'));
     this.leaveDriveButton.hidden = true;
+    this.restartDriveButton = this.button(this.actions, 'Reiniciar prueba', () => {
+      this.setActions(false);
+      if (!this.playing || !this.mounted || this.game.input.isBlocked ||
+          !this.game.systems.has('tikk-driving')) return;
+      const drive = this.game.systems.get('tikk-driving') as GameSystem & { restart?: () => void };
+      drive?.restart?.();
+    });
+    this.restartDriveButton.hidden = true;
     this.button(this.modalTools, 'Alejar', () => this.mapZoom(1));
     this.button(this.modalTools, 'Acercar', () => this.mapZoom(-1));
     this.button(this.modalTools, 'Cerrar mapa', () => this.game.ui?.setTouchMapOpen?.(false));
@@ -344,6 +353,7 @@ class Touch implements GameSystem {
       this.driveInProgress = active;
       this.driveButton.textContent = active ? 'Retomar GPS de la prueba' : 'Desafío de manejo';
       this.leaveDriveButton.hidden = !active;
+      this.restartDriveButton.hidden = !active;
     }
     if (this.talkControlShown !== talk) this.talkButton.hidden = !(this.talkControlShown = talk);
     if (this.raceControlShown !== race) this.driveButton.hidden = !(this.raceControlShown = race);
