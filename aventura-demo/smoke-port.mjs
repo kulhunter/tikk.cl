@@ -85,16 +85,17 @@ try {
   const portList = frameView.locator('.tikk-port-map-places');
   const nextPlace = portList.getByRole('button', {name:'Marcar próximo lugar', exact:true});
   const currentPin = () => gFrame.evaluate(() => ({...window.__game.navigation.waypoint}));
-  const manualPin = await gFrame.evaluate(() => {
-    const g = window.__game;
-    const p = g.player.position;
-    const pin = {x:p.x + 45, y:p.y, z:p.z + 38};
-    g.navigation.setWaypoint(pin);
-    return pin;
-  });
   for (const [index, id] of ids.entries()) {
-    const before = await currentPin();
-    if (index === 0) assert.deepEqual(before, manualPin);
+    // Arrival at the previous entrance can legitimately clear its GPS pin on the next frame.
+    // Use a deliberately distant manual destination for each non-interference assertion.
+    const before = await gFrame.evaluate(() => {
+      const g = window.__game;
+      const p = g.player.position;
+      const pin = {x:p.x + 45, y:p.y, z:p.z + 38};
+      g.navigation.setWaypoint(pin);
+      return pin;
+    });
+    assert.deepEqual(await currentPin(), before);
     const expected = await gFrame.evaluate(remaining => {
       const g = window.__game, p = g.player.position;
       const doors = remaining.map(id => g.world.landmarks.byId(id).door);
