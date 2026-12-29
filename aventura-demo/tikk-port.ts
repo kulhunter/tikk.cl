@@ -218,10 +218,14 @@ class Port implements GameSystem {
       spot.pennant.visible = !g.state.interior && distance < PENNANT_RANGE;
       if (spot.pennant.visible) {
         // Motion winds down at night and stays entirely static with Reduced Motion.
-        const sway = this.reduceMotion.matches || g.ui?.isModal ? 0 : 1 - .4 * night;
-        const phase = g.time.realElapsed * 2.3 + spot.pennantPhase;
-        spot.pennant.rotation.set(-.08 + sway * (.23 * Math.sin(phase) + .07 * Math.sin(phase * 1.9)),
-          0, sway * .12 * Math.sin(phase * .79));
+        if (this.reduceMotion.matches || g.ui?.isModal) {
+          spot.pennant.rotation.set(-.08, 0, 0);
+        } else {
+          const sway = 1 - .4 * night;
+          const phase = g.time.realElapsed * 2.3 + spot.pennantPhase;
+          spot.pennant.rotation.set(-.08 + sway * (.23 * Math.sin(phase) + .07 * Math.sin(phase * 1.9)),
+            0, sway * .12 * Math.sin(phase * .79));
+        }
       }
       if (updateLight) {
         spot.lamp.emissiveIntensity = .08 + 2.45 * night;
