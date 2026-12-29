@@ -49,6 +49,15 @@ try {
   assert.ok(state.roads, 'all three places are linked by the road graph');
   assert.ok(state.labels.every((l) => l.includes('Por descubrir')));
   assert.equal(state.labels.length, 3, 'each location has exactly one map pin');
+  const liveStatus = frameView.locator('#tikk-port-discovery-status');
+  assert.equal(await liveStatus.textContent(), '');
+  assert.deepEqual(await liveStatus.evaluate(el => {
+    window.portAnnouncements = [];
+    new MutationObserver(() => window.portAnnouncements.push(el.textContent))
+      .observe(el, { childList: true, characterData: true, subtree: true });
+    return [el.getAttribute('role'), el.getAttribute('aria-live'), el.getAttribute('aria-atomic'),
+      el.closest('[hidden], [aria-hidden="true"]') === null, getComputedStyle(el).visibility];
+  }), ['status', 'polite', 'true', true, 'visible']);
   const behind = await gFrame.evaluate(ids => {
     const g = window.__game;
     const port = g.systems.get('tikk-port');
@@ -86,7 +95,13 @@ try {
       document.querySelector('#tikk-port-discoveries')?.textContent.includes(n + '/3')
     ), index + 1, { timeout: 10000 });
   }
-  assert.match(await frameView.locator('#tikk-port-discoveries').textContent(), /Recorrido completo/);
+  const banner = frameView.locator('#tikk-port-discoveries');
+  assert.match(await banner.textContent(), /Recorrido completo/);
+  assert.equal(await banner.getAttribute('aria-hidden'), 'true');
+  assert.equal(await liveStatus.textContent(), await banner.textContent());
+  const announcements = await gFrame.evaluate(() => window.portAnnouncements);
+  assert.equal(announcements.length, 3, 'one announcement per real discovery');
+  for (let i = 0; i < announcements.length; i++) assert.match(announcements[i], new RegExp(`${i + 1}/3`));
 
   const saved = await gFrame.evaluate(() => JSON.parse(localStorage.getItem('leonida.save.main')));
   assert.deepEqual(saved.systems['tikk-port'], ids);
@@ -125,6 +140,7 @@ try {
     return g?.state.blips.filter((b) => ids.some((id) => b.id === 'tikk-port:' + id) && b.label.endsWith('✓')).length === 3;
   }, ids, { timeout: 10000 });
 
+  assert.equal(await liveStatus.textContent(), '', 'saved visits are not announced again');
   await frameView.locator('#game').press('m');
   const list = frameView.locator('.tikk-port-map-places');
   await list.locator('.tikk-port-map-progress').getByText('3/3 visitados', { exact: true }).waitFor();

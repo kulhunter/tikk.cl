@@ -32,6 +32,7 @@ class Port implements GameSystem {
   private staffCheckLeft = 0;
   private readonly staffedPlaces = new Set<string>();
   private label: HTMLDivElement | null = null;
+  private discoveryStatus: HTMLDivElement | null = null;
   private visitText = '';
   private visitLeft = 0;
   private mapPlaces: HTMLElement | null = null;
@@ -147,10 +148,19 @@ class Port implements GameSystem {
       const label = document.createElement('div');
       label.id = 'tikk-port-discoveries';
       label.hidden = true;
-      label.setAttribute('role', 'status');
+      label.setAttribute('aria-hidden', 'true');
       label.style.cssText = 'position:absolute;left:50%;top:12%;transform:translateX(-50%);padding:10px 18px;color:#fff6e5;background:#122a34ed;border-top:2px solid #ffe1a5;border-radius:3px;text-align:center;font:600 13px/1.4 system-ui;max-width:min(80vw,380px);pointer-events:none';
-      document.getElementById('ui')?.append(label);
+      // Live regions must already exist in the accessibility tree when their text changes.
+      // The transient visual banner can still use hidden without suppressing announcements.
+      const status = document.createElement('div');
+      status.id = 'tikk-port-discovery-status';
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+      status.setAttribute('aria-atomic', 'true');
+      status.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none';
+      document.getElementById('ui')?.append(label, status);
       this.label = label;
+      this.discoveryStatus = status;
     }
   }
 
@@ -208,6 +218,7 @@ class Port implements GameSystem {
       this.visitText = `${spot.data.name} · ${this.seen.size}/${this.spots.length} lugares del puerto`;
       if (this.seen.size === this.spots.length) this.visitText += ' · Recorrido completo';
       this.visitLeft = 4.8;
+      if (this.discoveryStatus) this.discoveryStatus.textContent = this.visitText;
       g.save.save();
     }
     if (this.label) {
@@ -230,6 +241,7 @@ class Port implements GameSystem {
     for (const s of this.spots) this.game.navigation?.removeBlip(s.pin.id);
     this.root.removeFromParent();
     this.label?.remove();
+    this.discoveryStatus?.remove();
     this.mapVisibility?.disconnect();
     this.mapPlaces?.remove();
     for (const m of this.materials) m.dispose();
