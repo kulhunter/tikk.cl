@@ -16,7 +16,7 @@ const PLACES = [
 ] as const;
 type Place = (typeof PLACES)[number];
 type Spot = {
-  data: Place; center: V3; door: V3; pin: Blip; root: Group; lamp: MeshStandardMaterial;
+  data: Place; center: V3; door: V3; outwardX: number; outwardZ: number; pin: Blip; root: Group; lamp: MeshStandardMaterial;
   sign: MeshStandardMaterial; glass: MeshStandardMaterial; glow: MeshBasicMaterial; staffLight: number;
 };
 
@@ -136,7 +136,7 @@ class Port implements GameSystem {
       facade.add(pool);
 
       this.spots.push({
-        data: place, center: { x, y: ground, z }, door: l.door, root: facade, lamp, sign, glass, glow, staffLight: 0,
+        data: place, center: { x, y: ground, z }, door: l.door, outwardX: nx, outwardZ: nz, root: facade, lamp, sign, glass, glow, staffLight: 0,
         pin: { id: 'tikk-port:' + l.id, kind: 'contact', position: { x: l.door.x + nx * 5, y: l.door.y, z: l.door.z + nz * 5 } },
       });
     }
@@ -199,7 +199,10 @@ class Port implements GameSystem {
         spot.staffLight = 0;
       }
       if (!playing || g.player.isMounted || this.seen.has(spot.data.id)) continue;
-      if (Math.hypot(p.x - spot.door.x, p.z - spot.door.z) > 7 || Math.abs(p.y - spot.door.y) > 2.5) continue;
+      const dx = p.x - spot.door.x, dz = p.z - spot.door.z;
+      if (Math.hypot(dx, dz) > 7 || Math.abs(p.y - spot.door.y) > 2.5) continue;
+      // A visit is an approach to the street-facing entrance, not proximity through the building.
+      if (dx * spot.outwardX + dz * spot.outwardZ < -.25) continue;
       this.seen.add(spot.data.id);
       this.refreshMap();
       this.visitText = `${spot.data.name} · ${this.seen.size}/${this.spots.length} lugares del puerto`;

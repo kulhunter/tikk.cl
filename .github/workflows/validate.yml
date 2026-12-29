@@ -145,5 +145,6 @@ jobs:
           curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 \
             --max-time 3 "$site/aventura-demo/leonida/" >/dev/null
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-yard-inspection.mjs
+          TIKK_TEST_URL="$site/" node aventura-demo/smoke-port.mjs
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-port-awning-rain.mjs
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-shore-water.mjs

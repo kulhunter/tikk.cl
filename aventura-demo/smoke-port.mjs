@@ -49,6 +49,30 @@ try {
   assert.ok(state.roads, 'all three places are linked by the road graph');
   assert.ok(state.labels.every((l) => l.includes('Por descubrir')));
   assert.equal(state.labels.length, 3, 'each location has exactly one map pin');
+  const behind = await gFrame.evaluate(ids => {
+    const g = window.__game;
+    const port = g.systems.get('tikk-port');
+    const ownPosition = Object.getOwnPropertyDescriptor(g.player, 'position');
+    try {
+      for (const id of ids) {
+        const { door, doorHeading } = g.world.landmarks.byId(id);
+        // Use the real entrance geometry, but avoid Rapier pushing Dan out of the wall.
+        const p = { x: door.x - 2 * Math.sin(doorHeading), y: door.y, z: door.z - 2 * Math.cos(doorHeading) };
+        Object.defineProperty(g.player, 'position', { value: p, configurable: true });
+        port.update();
+      }
+      return {
+        visited: port.serialize(),
+        blocked: g.input.isBlocked,
+        playing: g.player.isAlive && !g.player.isMounted && !g.ui.isModal && !g.state.interior,
+      };
+    } finally {
+      if (ownPosition) Object.defineProperty(g.player, 'position', ownPosition);
+      else delete g.player.position;
+    }
+  }, ids);
+  assert.deepEqual(behind, { visited: [], blocked: false, playing: true },
+    'standing behind a facade does not count as visiting the entrance from the street');
   for (const [index, id] of ids.entries()) {
     await gFrame.evaluate((id) => {
       const g = window.__game;
@@ -107,11 +131,11 @@ try {
   await list.getByRole('button', { name: 'Lugares del puerto', exact: true }).press('Enter');
   assert.deepEqual(await list.locator('.tikk-port-map-visit').allTextContents(), ['✓ Visitado','✓ Visitado','✓ Visitado']);
 
-  await page.goto(url + '/aventura-demo/leonida/?port=classic', { waitUntil: 'domcontentloaded' });
+  await page.goto(new URL('/aventura-demo/leonida/?port=classic', url).href, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__GAME_READY__ === true);
   assert.equal(await page.evaluate(() => Boolean(window.__game.worldRoot.getObjectByName('tikk-port-fronts'))), false);
   assert.deepEqual(fatal, []);
-  console.log('Port smoke: three facades and map pins, roads, discoveries, night lighting, save reload and classic-mode toggle passed.');
+  console.log('Port smoke: three facades and map pins, roads, street-side discoveries, night lighting, save reload and classic-mode toggle passed.');
 } finally {
   await browser.close();
 }
