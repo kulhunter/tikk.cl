@@ -85,6 +85,8 @@ try {
   const portList = frameView.locator('.tikk-port-map-places');
   const nextPlace = portList.getByRole('button', {name:'Marcar próximo lugar', exact:true});
   const currentPin = () => gFrame.evaluate(() => ({...window.__game.navigation.waypoint}));
+  const cash = () => frame().evaluate(() => window.__game.economy.cash);
+  const initialCash = await cash();
   for (const [index, id] of ids.entries()) {
     // Arrival at the previous entrance can legitimately clear its GPS pin on the next frame.
     // Use a deliberately distant manual destination for each non-interference assertion.
@@ -124,9 +126,11 @@ try {
     await gFrame.waitForFunction((n) => (
       document.querySelector('#tikk-port-discoveries')?.textContent.includes(n + '/3')
     ), index + 1, { timeout: 10000 });
+    assert.equal(await cash(), initialCash + (index === ids.length - 1 ? 60 : 0),
+      'the reward is credited only on the final new entrance');
   }
   const banner = frameView.locator('#tikk-port-discoveries');
-  assert.match(await banner.textContent(), /Recorrido completo/);
+  assert.match(await banner.textContent(), /Recorrido completo · Bono del puerto \+\$60/);
   assert.equal(await banner.getAttribute('aria-hidden'), 'true');
   assert.equal(await liveStatus.textContent(), await banner.textContent());
   const announcements = await gFrame.evaluate(() => window.portAnnouncements);
@@ -171,6 +175,25 @@ try {
   }, ids, { timeout: 10000 });
 
   assert.equal(await liveStatus.textContent(), '', 'saved visits are not announced again');
+  assert.equal(await cash(), initialCash + 60, 'the previously earned bonus survives reload');
+  const repeatedCash = await frame().evaluate(ids => {
+    const g = window.__game, port = g.systems.get('tikk-port');
+    const own = Object.getOwnPropertyDescriptor(g.player, 'position');
+    try {
+      for (const id of ids) {
+        const {door, doorHeading} = g.world.landmarks.byId(id);
+        const p = {x:door.x + 2*Math.sin(doorHeading), y:door.y, z:door.z + 2*Math.cos(doorHeading)};
+        Object.defineProperty(g.player, 'position', {value:p, configurable:true});
+        port.update();
+      }
+      return g.economy.cash;
+    } finally {
+      if (own) Object.defineProperty(g.player, 'position', own);
+      else delete g.player.position;
+    }
+  }, ids);
+  assert.equal(repeatedCash, initialCash + 60, 'revisiting the entrances cannot earn the bonus again');
+  assert.equal(await liveStatus.textContent(), '', 'revisits do not produce another completion notice');
   await frameView.locator('#game').press('m');
   const list = frameView.locator('.tikk-port-map-places');
   await list.locator('.tikk-port-map-progress').getByText('3/3 visitados', { exact: true }).waitFor();

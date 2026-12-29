@@ -9,6 +9,7 @@ import { portStaffAtPost } from '../../tikk-world-state';
 import type { Blip } from '../../core/GameState';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 
+const TOUR_REWARD = 60;
 const PLACES = [
   { id: 'waffle_hut', name: 'Comedor El Faro', line: 'CAFÉ · PAN CALIENTE', color: '#28716b', light: '#ffc988', finish: 'tile' },
   { id: 'store_gellhorn', name: 'Almacén La Dársena', line: 'ABARROTES · HIELO', color: '#954d32', light: '#ffcf94', finish: 'brick' },
@@ -217,7 +218,14 @@ class Port implements GameSystem {
       this.seen.add(spot.data.id);
       this.refreshMap();
       this.visitText = `${spot.data.name} · ${this.seen.size}/${this.spots.length} lugares del puerto`;
-      if (this.seen.size === this.spots.length) this.visitText += ' · Recorrido completo';
+      if (this.seen.size === this.spots.length) {
+        this.visitText += ' · Recorrido completo';
+        // The saved discoveries also guard against awarding the tour twice.
+        if (g.economy) {
+          g.economy.add(TOUR_REWARD, 'mission');
+          this.visitText += ` · Bono del puerto +$${TOUR_REWARD}`;
+        }
+      }
       this.visitLeft = 4.8;
       if (this.discoveryStatus) this.discoveryStatus.textContent = this.visitText;
       g.save.save();
