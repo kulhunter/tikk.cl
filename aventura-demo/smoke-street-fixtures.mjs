@@ -28,6 +28,37 @@ try {
       const render = game.renderer.render.bind(game.renderer);
       game.renderer.render = (scene, camera) => {
         if (scene !== game.scene) return render(scene, camera);
+        if (window.captureGateStuds) {
+          window.captureGateStuds = false;
+          const batch = game.worldRoot.getObjectByName('tikk-gate-street-hardware');
+          const { geometry } = batch;
+          const gl = game.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+          const end = geometry.index.count, without = end - 2 * 6 * 2 * 36;
+          camera.position.set(-195.10, 1.46, -785);
+          camera.lookAt(-194.62, .12, -771);
+          camera.updateMatrixWorld(true);
+          const capture = count => {
+            geometry.setDrawRange(0, count);
+            game.renderer.info.reset();
+            render(scene, camera);
+            const pixels = new Uint8Array(w * h * 4);
+            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+            return { pixels, draws: game.renderer.info.render.calls };
+          };
+          try {
+            const a = capture(without), b = capture(end);
+            let changed = 0;
+            for (let i = 0; i < a.pixels.length; i += 4) {
+              if (Math.abs(a.pixels[i] - b.pixels[i]) >= 8 ||
+                  Math.abs(a.pixels[i+1] - b.pixels[i+1]) >= 8 ||
+                  Math.abs(a.pixels[i+2] - b.pixels[i+2]) >= 8) changed++;
+            }
+            window.gateStudProof = { changed, draws: [a.draws, b.draws], error: gl.getError() };
+          } finally {
+            geometry.setDrawRange(0, Infinity);
+          }
+          return;
+        }
         if (window.captureGateCanopy) {
           window.captureGateCanopy = false;
           const canopy = game.worldRoot.getObjectByName('tikk-gate-street-canopy');
@@ -129,6 +160,13 @@ try {
   assert.equal(moving.error, 0);
   assert.equal(steady.error, 0);
   console.log('Gate Road canopy / mobile WebGL:', { moving, steady });
+  await frame.evaluate(() => { window.captureGateStuds = true; });
+  await frame.waitForFunction(() => window.gateStudProof, null, { timeout: 85000 });
+  const studs = await frame.evaluate(() => window.gateStudProof);
+  assert.ok(studs.changed >= 25, JSON.stringify(studs));
+  assert.equal(studs.draws[0], studs.draws[1]);
+  assert.equal(studs.error, 0);
+  console.log('Gate Road edge studs / mobile WebGL:', studs);
   assert.deepEqual(faults, []);
   assert.deepEqual(external, []);
   if (process.env.TIKK_SCREENSHOT_DIR) {

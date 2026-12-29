@@ -258,6 +258,15 @@ export function addGateStreetHardware(game: Game): void {
         crossing.a.y + surface + .005, color);
     }
   }
+  // Low-profile road-edge delineators stop well before the zebra crossing.
+  // No collider: they help trace the drivable edge without affecting steering.
+  for (const side of [-1, 1]) {
+    const x = -200 + side * 5.38;
+    for (const z of [-782, -773, -764, -755, -746, -737]) {
+      batch.addBox(x, surface + .018, z, .22, .036, .30, 0x3f484b, { topColor: 0x7b8582 });
+      batch.addBox(x, surface + .039, z, .13, .010, .22, 0xc4b88d, { topColor: 0xe9d8a9 });
+    }
+  }
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: .86, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 });
   const hardware = new Mesh(batch.build(), material);
   hardware.name = 'tikk-gate-street-hardware';
