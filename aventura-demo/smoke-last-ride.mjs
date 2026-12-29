@@ -84,18 +84,19 @@ try{
       const g=window.__game, blips=g.state.blips;
       const idx=blips.findIndex(b=>b.id==='tikk-last-ride');
       const marker=blips[idx];
-      const hasRow=()=>[...document.querySelectorAll('.fullmap-legend-row')]
-        .some(row=>row.textContent.includes('Último auto'));
+      const hasRow=label=>[...document.querySelectorAll('.fullmap-legend-row')]
+        .some(row=>row.textContent.includes(label));
       try{
-        blips[idx]={...marker,kind:'contact'};
+        // Contacts are listed by their custom label, so don't retain the old car's label.
+        blips[idx]={...marker,kind:'contact',label:'Punto de prueba'};
         g.ui.fullMap.update(g.state);
-        return hasRow();
+        return {oldCar:hasRow('Último auto'),other:hasRow('Punto de prueba')};
       }finally{
         blips[idx]=marker;
         g.ui.fullMap.update(g.state);
       }
     });
-    assert.equal(swap,false,'same-count replacement refreshes the open map legend');
+    assert.deepEqual(swap,{oldCar:false,other:true},'same-count replacement refreshes the open map legend');
     assert.equal(await legend.count(),1,'restoring the marker refreshes the legend again');
   }
   await b('Cerrar mapa').tap();
