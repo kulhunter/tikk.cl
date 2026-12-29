@@ -12,13 +12,14 @@ const PORT = ['waffle_hut', 'store_gellhorn', 'gas_station'];
 const SPREAD = 125;
 const CAP = 24;
 const DROP_COUNT = 160;
+const DRIPS_PER_ROOF = 7;
 const RAIN_SIZE = 15;
 const DAY_HAZE = new Color('#aebbc2');
 const NIGHT_HAZE = new Color('#304a65');
 const SKY_SHEEN = new Color('#8aa2b1');
 const NIGHT_SHEEN = new Color('#304356');
 
-type Roof = { x: number; z: number; y: number; ux: number; uz: number; vx: number; vz: number };
+type Roof = { x: number; z: number; y: number; ux: number; uz: number; vx: number; vz: number; lipY: number; lipX: number; lipZ: number; spanX: number; spanZ: number };
 
 
 function random(i: number): number {
@@ -75,7 +76,8 @@ class PortAtmosphere implements GameSystem {
   });
   private readonly puddles = new InstancedMesh(this.puddleGeometry, this.puddleMaterial, CAP);
   private readonly dropData = new Float32Array(DROP_COUNT * 3);
-  private readonly segments = new Float32Array(DROP_COUNT * 6);
+  private readonly segments = new Float32Array((DROP_COUNT + PORT.length * DRIPS_PER_ROOF) * 6);
+  private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly rainGeometry = new BufferGeometry();
   private readonly rainMaterial = new LineBasicMaterial({ color: '#a4bdcc', transparent: true, depthWrite: false });
   private readonly rain = new LineSegments(this.rainGeometry, this.rainMaterial);
@@ -101,7 +103,9 @@ class PortAtmosphere implements GameSystem {
         const e = mesh.matrixWorld.elements;
         const w2 = e[0] * e[0] + e[2] * e[2], d2 = e[8] * e[8] + e[10] * e[10];
         this.roofs.push({ x: e[12], z: e[14], y: e[13] + Math.abs(e[5]) * .5,
-          ux: e[0] / w2, uz: e[2] / w2, vx: e[8] / d2, vz: e[10] / d2 });
+          ux: e[0] / w2, uz: e[2] / w2, vx: e[8] / d2, vz: e[10] / d2,
+          lipY: e[13] - Math.abs(e[5]) * .5, lipX: e[12] + e[8] * .57, lipZ: e[14] + e[10] * .57,
+          spanX: e[0], spanZ: e[2] });
       }
     }
     if (!this.centers.length) return;
@@ -233,6 +237,27 @@ class PortAtmosphere implements GameSystem {
       this.segments[j + 3] = x - .055;
       this.segments[j + 4] = y + length;
       this.segments[j + 5] = z + .021;
+    }
+    // Runoff falls just beyond the street-facing edge, not under the sheltered area.
+    // Keep it in the original rain draw call and skip the extra motion on request.
+    if (intensity > .25 && !this.reduceMotion.matches) {
+      const elapsed = this.game.time.realElapsed;
+      for (const roof of roofs) {
+        if (Math.hypot(roof.lipX - c.x, roof.lipZ - c.z) > 9) continue;
+        for (let i = 0; i < DRIPS_PER_ROOF; i++) {
+          const u = ((i + .5) / DRIPS_PER_ROOF - .5) * .9;
+          const phase = (elapsed * (1.18 + i * .06) + random(i + 201)) % 1;
+          const x = roof.lipX + u * roof.spanX, z = roof.lipZ + u * roof.spanZ;
+          const y = roof.lipY - phase * phase * 1.8;
+          const j = count++ * 6;
+          this.segments[j] = x;
+          this.segments[j + 1] = y;
+          this.segments[j + 2] = z;
+          this.segments[j + 3] = x;
+          this.segments[j + 4] = Math.min(roof.lipY, y + .13);
+          this.segments[j + 5] = z;
+        }
+      }
     }
     this.rainMaterial.opacity = .48 * intensity;
     this.rainGeometry.setDrawRange(0, count * 2);

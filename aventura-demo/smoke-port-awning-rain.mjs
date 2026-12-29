@@ -88,6 +88,32 @@ try {
     assert.ok(Math.abs(actual[7] - top) < .00005, id + ': line clipped at roof height');
     assert.deepEqual(actual.slice(9), unshielded.slice(15), id + ': precipitation above the roof remains');
   }
+  // Hold the same camera and precipitation for both samples. Only the lip runoff changes.
+  const runoff = () => frame.evaluate(() => {
+    const g = window.__game, system = g.systems.get('tikk-port-atmosphere');
+    const rain = g.worldRoot.getObjectByName('tikk-port-drizzle');
+    const roof = system.roofs[0], camera = g.viewCamera.position;
+    camera.set(roof.lipX, roof.lipY - 1, roof.lipZ + 3);
+    system.rainOriginX = camera.x;
+    system.rainOriginZ = camera.z;
+    system.dropData.fill(.5);
+    system.moveRain(0, .8);
+    const vertices = Array.from(rain.geometry.attributes.position.array.slice(0, rain.geometry.drawRange.count * 3));
+    const nearLip = [];
+    for (let j = 0; j < vertices.length; j += 6) {
+      const [x,y,z,x2,y2,z2] = vertices.slice(j,j+6);
+      if (x !== x2 || z !== z2) continue;
+      nearLip.push({ along: (x-roof.lipX)*roof.ux + (z-roof.lipZ)*roof.uz,
+        outward: (x-roof.x)*roof.vx + (z-roof.z)*roof.vz, low: y-roof.lipY, high: y2-roof.lipY });
+    }
+    return nearLip;
+  });
+  const lip = await runoff();
+  assert.equal(lip.length, 7);
+  assert.ok(lip.every(p => Math.abs(p.along) < .46 && p.outward > .55 &&
+    p.low >= -1.81 && p.high <= .001 && p.high >= p.low));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.deepEqual(await runoff(), [], 'reduce motion disables extra runoff without altering awning shelter');
   assert.equal(result.shielded, result.unshielded);
   assert.equal(result.gl, 0);
   assert.deepEqual(faults, []);
