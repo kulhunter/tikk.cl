@@ -298,6 +298,28 @@ export function addGateStreetHardware(game: Game): void {
     canopy.count = instance;
     canopy.instanceMatrix.needsUpdate = true;
     canopy.computeBoundingSphere();
+    // Share one wind clock across the existing instanced crowns, keeping the
+    // lower leaves still so branches stay visually connected to their trunks.
+    if (canopy.boundingSphere) canopy.boundingSphere.radius += .35;
+    const wind = { value: 0 };
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    leafMaterial.customProgramCacheKey = () => 'tikk-gate-canopy-wind-v1';
+    leafMaterial.onBeforeCompile = shader => {
+      shader.uniforms.tikkCanopyTime = wind;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float tikkCanopyTime;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            float crown = smoothstep(-.65, .95, position.y);
+            float phase = .12 * instanceMatrix[3].x + .19 * instanceMatrix[3].z;
+            float breeze = .085 * (sin(tikkCanopyTime * 1.8 + phase) - sin(phase));
+            transformed.x += breeze * crown;
+            transformed.z += breeze * crown * .38;
+          #endif`);
+    };
+    canopy.onBeforeRender = () => {
+      wind.value = reducedMotion.matches || game.ui?.isModal ? 0 : game.time.elapsed;
+    };
     const trunkMesh = new Mesh(trunks.build(), material);
     trunkMesh.name = 'tikk-gate-street-trunks';
     game.worldRoot.add(canopy, trunkMesh);

@@ -28,6 +28,34 @@ try {
       const render = game.renderer.render.bind(game.renderer);
       game.renderer.render = (scene, camera) => {
         if (scene !== game.scene) return render(scene, camera);
+        if (window.captureGateCanopy) {
+          window.captureGateCanopy = false;
+          const canopy = game.worldRoot.getObjectByName('tikk-gate-street-canopy');
+          const gl = game.renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+          const oldTime = game.time.elapsed;
+          camera.position.set(-207, 4.8, -790.7);
+          camera.lookAt(-212.2, 3.8, -783);
+          camera.updateMatrixWorld(true);
+          const capture = time => {
+            game.time.elapsed = time;
+            game.renderer.info.reset();
+            render(scene, camera);
+            const data = new Uint8Array(w * h * 4);
+            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+            return { data, draws: game.renderer.info.render.calls };
+          };
+          try {
+            const a = capture(0), b = capture(1.7);
+            let diff = 0;
+            for (let i = 0; i < a.data.length; i += 4) {
+              if ([0, 1, 2].some(c => Math.abs(a.data[i+c] - b.data[i+c]) >= 8)) diff++;
+            }
+            window.gateCanopyProof = { diff, draws: [a.draws, b.draws], instances: canopy.count, error: gl.getError() };
+          } finally {
+            game.time.elapsed = oldTime;
+          }
+          return;
+        }
         if (!window.__TIKK_TEST_FIXTURES__ || window.__TIKK_FIXTURE_PROOF__) return;
         const batch = game.worldRoot.getObjectByName('tikk-gate-street-hardware');
         const { geometry } = batch;
@@ -85,6 +113,22 @@ try {
   assert.equal(proof.oldDraws, proof.nextDraws);
   assert.equal(proof.worldRootBatches, 1);
   assert.equal(proof.glError, 0);
+  const measure = async () => {
+    await frame.evaluate(() => { window.gateCanopyProof = null; window.captureGateCanopy = true; });
+    await frame.waitForFunction(() => window.gateCanopyProof, null, { timeout: 85000 });
+    return frame.evaluate(() => window.gateCanopyProof);
+  };
+  const moving = await measure();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const steady = await measure();
+  assert.ok(moving.diff > 25, JSON.stringify({moving, steady}));
+  assert.equal(steady.diff, 0, 'reduced motion renders the same frame across wind phases');
+  assert.ok(moving.instances > 0 && steady.instances === moving.instances);
+  assert.deepEqual(moving.draws, [moving.draws[0], moving.draws[0]]);
+  assert.deepEqual(steady.draws, moving.draws);
+  assert.equal(moving.error, 0);
+  assert.equal(steady.error, 0);
+  console.log('Gate Road canopy / mobile WebGL:', { moving, steady });
   assert.deepEqual(faults, []);
   assert.deepEqual(external, []);
   if (process.env.TIKK_SCREENSHOT_DIR) {
