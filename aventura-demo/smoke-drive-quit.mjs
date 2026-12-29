@@ -126,12 +126,13 @@ try {
   await frame.waitForFunction(() => document.querySelector('#tikk-driving-run')?.textContent.includes('GPS manual · Acciones: GPS o salir'));
   assert.doesNotMatch(await board.innerText(), /B: GPS/);
   assert.deepEqual(await holdArc(), {visible:false,count:0});
-  await frame.evaluate(() => {
+  const firstObjective = await frame.evaluate(() => {
     const g = window.__game;
     const p = g.state.blips.find(b => b.id === 'tikk-driving-run').position;
     const v = g.vehicles.playerVehicle;
     v.body.setTranslation({ x:p.x, y:(g.physics.groundHeightAt(p.x,p.z) ?? p.y)+.6, z:p.z },true);
     v.body.setLinvel({x:0,y:0,z:0},true);
+    return {...p};
   });
   await frame.waitForFunction(() => {
     const arc = window.__game.worldRoot.getObjectByName('tikk-driving-hold-arc');
@@ -149,6 +150,23 @@ try {
   // Navigation immediately clears a guided pin if Dan is already there; the next stop is distant.
   await frame.waitForFunction(p => { const w=window.__game.navigation.waypoint; return w?.x===p.x && w?.z===p.z; },objective);
   assert.deepEqual((await read()).pin,objective);
+  // After demonstrating the real hold at Marea, park on the flat starter avenue.
+  // If the car stays at Marea it can legitimately start holding again on restart.
+  const parked = await frame.evaluate(() => {
+    const g = window.__game, x = -198.25, z = -773;
+    const v = g.vehicles.playerVehicle;
+    const y = g.physics.groundHeightAt(x,z);
+    if (!Number.isFinite(y) || g.systems.get('tikk-driving').stops.some(
+      ({position:p}) => Math.hypot(x-p.x,z-p.z) < 25)) throw Error('Restart fixture is not clear of checkpoints');
+    v.body.setTranslation({x,y:y+.6,z},true);
+    v.body.setLinvel({x:0,y:0,z:0},true);
+    v.body.setAngvel({x:0,y:0,z:0},true);
+    return {x,z};
+  });
+  await frame.waitForFunction(({x,z}) => {
+    const p = window.__game.vehicles.playerVehicle.position;
+    return Math.hypot(x-p.x,z-p.z) < 1;
+  },parked);
   await button('Acciones').tap();
   await button('Reiniciar prueba').tap();
   await frame.waitForFunction(() => {
@@ -156,8 +174,11 @@ try {
     return board?.textContent.includes('1/3 · Estación Marea') &&
       board.textContent.includes('Inicio sin tiempo') && board.textContent.includes('Centradas 0/3');
   });
-  assert.deepEqual(await read(), {...baseline,pin:(await read()).pin,mounted:true,visible:true});
-  assert.notDeepEqual((await read()).pin, objective);
+  assert.deepEqual(await read(), {...baseline,pin:firstObjective,mounted:true,visible:true});
+  assert.ok(await frame.evaluate(({x,z}) => {
+    const p = window.__game.vehicles.playerVehicle.position;
+    return Math.hypot(x-p.x,z-p.z) < 2;
+  },parked),'restart does not teleport the mounted car');
   assert.deepEqual(await holdArc(), {visible:false,count:0});
   await button('Acciones').tap();
   await button('Salir de la prueba').tap();
