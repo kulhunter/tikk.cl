@@ -155,6 +155,14 @@ class ResidentBrain implements PedBrain {
  private trafficHold=0;
  private noticeRemaining=0;
  private noticeReadyAt=0;
+ private hornUntil=0;
+ private hornReadyAt=0;
+ private readonly hornPoint=new Vector3();
+ hearHorn(source:V3,now:number):void {
+  if(now<this.hornReadyAt)return;
+  this.hornPoint.set(source.x,source.y,source.z);
+  this.hornUntil=now+.55;this.hornReadyAt=now+5;
+ }
  noticePlayer(now:number):void {
   if(now<this.noticeReadyAt)return;
   this.noticeRemaining=.85;
@@ -197,6 +205,14 @@ class ResidentBrain implements PedBrain {
    const sidewalk=ctx.game.world.roadGraph.nearestSidewalkPoint(ped.position);
    if(sidewalk&&Math.hypot(sidewalk.point.x-ped.position.x,sidewalk.point.z-ped.position.z)<1.1){
     ped.stop();ped.face(ctx.playerPosition);return;
+   }
+  }
+  // A brief glance is safe on the curb; never divert or stop in the road.
+  if(ctx.game.time.realElapsed<this.hornUntil&&!ctx.game.ui?.isModal&&!ctx.game.ui?.dialogue.active
+    &&!ctx.game.state.interior&&this.trafficHold<=0){
+   const sidewalk=ctx.game.world.roadGraph.nearestSidewalkPoint(ped.position);
+   if(sidewalk&&Math.hypot(sidewalk.point.x-ped.position.x,sidewalk.point.z-ped.position.z)<1.1){
+    ped.stop();ped.face(this.hornPoint);return;
    }
   }
   if(distance<=stopDistance){
@@ -503,9 +519,20 @@ export const residentInteractionModule = {
  create:(game)=>{
   const names=new PortNames(game);
   const access=new TalkAccess();
+  let offHorn:(()=>void)|undefined;
   return {
   init(){
    metResidents.clear();visits.clear();
+   offHorn=game.events.on('vehicle:horn',({vehicle})=>{
+    if(vehicle!==game.vehicles?.playerVehicle||game.state.interior!==null||game.ui?.isModal||game.ui?.dialogue.active)return;
+    const p=vehicle.position,now=game.time.realElapsed;
+    for(const id of PORT_POSTS.keys()){
+     const record=residentPeds.get(id);
+     if(!record?.ped.isAlive||record.ped.brain!==record.brain)continue;
+     const q=record.ped.position;
+     if((q.x-p.x)**2+(q.z-p.z)**2<=144&&access.allows(game,p,q))record.brain.hearHorn(p,now);
+    }
+   });
    game.save.register(VISIT_SLOT,{
     serialize:()=>[...visits.entries()],
     deserialize(data:unknown){
@@ -529,6 +556,7 @@ export const residentInteractionModule = {
    }
   },
   dispose(){
+   offHorn?.();
    game.ui?.clearPrompt(TALK_KEY);
    promptedResident=null;talkingTo=null;
    game.save.unregister(VISIT_SLOT);

@@ -17,7 +17,7 @@ try {
  await page.goto(url.href,{waitUntil:'domcontentloaded'});
  await page.frameLocator('#world').getByRole('button',{name:'Jugar como Dan'}).click({timeout:60000});
  const inner=page.frames().find(f=>f.url().includes('/aventura-demo/leonida/'));
- await inner.waitForFunction(()=>window.__GAME_READY__&&window.__game.peds?.all.some(p=>p.brain?.residentId));
+ await inner.waitForFunction(()=>window.__GAME_READY__&&window.__game.peds?.all.some(p=>p.brain?.residentId==='resident-6'));
  const result=await inner.evaluate(()=>{
   const g=window.__game;
   const ped=g.peds.all.find(p=>p.brain?.residentId);
@@ -44,6 +44,43 @@ try {
  });
  assert.deepEqual(result,{approaching:'wait',turned:true,held:'wait',resumes:'walk',
   parked:'walk',distant:'walk',elevated:'walk',blocked:'wait',looksAtStoppedCar:true,creeping:'wait',beside:'walk',movingAwayFromOverlap:'walk',farFromDan:'walk',skipped:true});
+ const horn=await inner.evaluate(()=>{
+  const g=window.__game;
+  const ped=g.peds.all.find(p=>p.brain?.residentId==='resident-6');
+  const brain=ped.brain, p=ped.position;
+  const ghost={position:{x:p.x+4,y:p.y,z:p.z}};
+  const property=Object.getOwnPropertyDescriptor(g.vehicles,'playerVehicle');
+  const savedRay=g.physics.raycastInto;
+  const savedNear=g.world.roadGraph.nearestSidewalkPoint;
+  const blockedResult={};
+  const now=g.time.realElapsed;
+  const emit=()=>g.events.emit('vehicle:horn',{vehicle:ghost});
+  Object.defineProperty(g.vehicles,'playerVehicle',{configurable:true,value:ghost});
+  try{
+   g.physics.raycastInto=()=>true; emit();
+   blockedResult.wall=brain.hornUntil===0;
+   g.physics.raycastInto=()=>false;
+   ghost.position.y+=3;emit();ghost.position.y-=3;
+   blockedResult.floor=brain.hornUntil===0;
+   ghost.position.x+=20;emit();ghost.position.x-=20;
+   blockedResult.distance=brain.hornUntil===0;
+   g.events.emit('vehicle:horn',{vehicle:{position:ghost.position}});
+   blockedResult.otherCar=brain.hornUntil===0;
+   emit();const deadline=brain.hornUntil;
+   let stopped=false, look=false;
+   g.world.roadGraph.nearestSidewalkPoint=()=>({point:p});
+   brain.update({position:p,stop(){stopped=true},face(v){look=v.x===ghost.position.x&&v.z===ghost.position.z}},
+    {game:g,playerDistance:7},.016);
+   ghost.position.z+=1;emit();
+   return {...blockedResult, reacted:deadline>now, stopped, look, cooldown:brain.hornUntil===deadline&&brain.hornPoint.z!==ghost.position.z};
+  }finally{
+   if(property)Object.defineProperty(g.vehicles,'playerVehicle',property);
+   else delete g.vehicles.playerVehicle;
+   g.physics.raycastInto=savedRay;
+   g.world.roadGraph.nearestSidewalkPoint=savedNear;
+  }
+ });
+ assert.deepEqual(horn,{wall:true,floor:true,distance:true,otherCar:true,reacted:true,stopped:true,look:true,cooldown:true});
  assert.deepEqual(faults,[]);
- console.log('PASS real entry and resident runtime: yields, looks, resumes; waits for blocked crossings at low speed, then resumes; ignores roadside cars and permits clearing overlap.');
+ console.log('PASS real entry and resident runtime: yields, looks, resumes; waits for blocked crossings at low speed, then resumes; ignores roadside cars permits clearing overlap, and reacts once to a nearby visible player horn.');
 }finally{await browser.close()}
