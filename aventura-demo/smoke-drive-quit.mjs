@@ -108,6 +108,10 @@ try {
   await done();
   await frame.evaluate(() => window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyX',bubbles:true})));
   assert.deepEqual(await read(), {...baseline, pin:alternate, mounted:true, visible:false});
+  const holdArc = () => frame.evaluate(() => {
+    const arc = window.__game.worldRoot.getObjectByName('tikk-driving-hold-arc');
+    return {visible:arc.visible, count:arc.geometry.drawRange.count};
+  });
   // A player-set pin survives an actual checkpoint, but the touch action can retarget.
   await start();
   await button('Mapa').tap();
@@ -121,6 +125,7 @@ try {
   // Navigation is already updated, but the driving banner follows the next game tick.
   await frame.waitForFunction(() => document.querySelector('#tikk-driving-run')?.textContent.includes('GPS manual · Acciones: GPS o salir'));
   assert.doesNotMatch(await board.innerText(), /B: GPS/);
+  assert.deepEqual(await holdArc(), {visible:false,count:0});
   await frame.evaluate(() => {
     const g = window.__game;
     const p = g.state.blips.find(b => b.id === 'tikk-driving-run').position;
@@ -128,7 +133,15 @@ try {
     v.body.setTranslation({ x:p.x, y:(g.physics.groundHeightAt(p.x,p.z) ?? p.y)+.6, z:p.z },true);
     v.body.setLinvel({x:0,y:0,z:0},true);
   });
+  await frame.waitForFunction(() => {
+    const arc = window.__game.worldRoot.getObjectByName('tikk-driving-hold-arc');
+    const bar = document.querySelector('#tikk-driving-run progress');
+    const count = arc.geometry.drawRange.count;
+    return arc.visible && count > 24 && count < 250 && !bar.hidden &&
+      count === Math.floor(bar.value / bar.max * 48) * 6;
+  });
   await frame.waitForFunction(() => window.__game.state.blips.some(b => b.id === 'tikk-driving-run' && b.label.includes('Comedor')));
+  assert.deepEqual(await holdArc(), {visible:false,count:0});
   assert.deepEqual((await read()).pin,playerPin);
   await button('Acciones').tap();
   await button('Retomar GPS de la prueba').tap();
@@ -145,6 +158,7 @@ try {
   });
   assert.deepEqual(await read(), {...baseline,pin:(await read()).pin,mounted:true,visible:true});
   assert.notDeepEqual((await read()).pin, objective);
+  assert.deepEqual(await holdArc(), {visible:false,count:0});
   await button('Acciones').tap();
   await button('Salir de la prueba').tap();
   await done();

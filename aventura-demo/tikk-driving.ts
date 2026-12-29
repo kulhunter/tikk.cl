@@ -8,6 +8,7 @@ const COURIER = 'tikk-coast-run';
 const TIME_LIMIT = 160;
 const STOP_RADIUS = 7.5;
 const HOLD = 1.4;
+const HOLD_SEGMENTS = 48;
 const PRECISION_RADIUS = 3.2;
 const PRECISION_SPEED = 2;
 const PRECISION_SETTLE = .8; // The driver can finish braking during the ordinary hold.
@@ -36,6 +37,9 @@ class PortDrive implements GameSystem {
   private readonly holdProgress = document.createElement('progress');
   private readonly marker = new Group();
   private readonly geometry = new RingGeometry(6.6, 7, 48);
+  private readonly holdRing = new RingGeometry(5.73, 6.18, HOLD_SEGMENTS, 1, Math.PI / 2);
+  private readonly holdPaint = new MeshBasicMaterial({ color: 0xa3f9cf, side: DoubleSide, transparent: true, opacity: .92 });
+  private readonly holdArc = new Mesh(this.holdRing, this.holdPaint);
   private readonly precisionRing = new RingGeometry(PRECISION_RADIUS - .12, PRECISION_RADIUS, 36);
   private readonly precisionPaint = new MeshBasicMaterial({ color: 0x79ddff, side: DoubleSide, transparent: true, opacity: .8 });
   private readonly gemGeometry = new OctahedronGeometry(.54);
@@ -75,7 +79,12 @@ class PortDrive implements GameSystem {
     center.rotation.x = -Math.PI / 2;
     center.position.y = .015;
     center.name = 'tikk-driving-precision-ring';
-    this.marker.add(ring, this.gem, center);
+    this.holdArc.rotation.x = -Math.PI / 2;
+    this.holdArc.position.y = .02;
+    this.holdArc.name = 'tikk-driving-hold-arc';
+    this.holdArc.visible = false;
+    this.holdRing.setDrawRange(0, 0);
+    this.marker.add(ring, this.gem, center, this.holdArc);
     this.marker.name = ID;
     this.marker.visible = false;
     g.worldRoot.add(this.marker);
@@ -179,6 +188,8 @@ class PortDrive implements GameSystem {
     this.marker.removeFromParent();
     this.panel.remove();
     this.geometry.dispose();
+    this.holdRing.dispose();
+    this.holdPaint.dispose();
     this.precisionRing.dispose();
     this.precisionPaint.dispose();
     this.gemGeometry.dispose();
@@ -199,6 +210,10 @@ class PortDrive implements GameSystem {
     if (this.holdProgress.hidden !== hidden) this.holdProgress.hidden = hidden;
     const progress = hidden ? 0 : Math.min(value, HOLD);
     if (this.holdProgress.value !== progress) this.holdProgress.value = progress;
+    // RingGeometry uses two triangles (six indices) per angular segment.
+    const count = Math.floor(progress / HOLD * HOLD_SEGMENTS) * 6;
+    this.holdArc.visible = count > 0;
+    if (this.holdRing.drawRange.count !== count) this.holdRing.setDrawRange(0, count);
   }
 
   private go(index: number): void {
