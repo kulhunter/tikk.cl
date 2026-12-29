@@ -107,15 +107,52 @@ try {
   await inner.waitForFunction(t=>document.querySelector('.dialogue-text')?.textContent!==t,original);
   await advance.tap();
   await dialogue.waitFor({state:'hidden'});
-  await talk.waitFor({state:'visible'});
-  await talk.tap();
-  await dialogue.waitFor({state:'visible'});
+  const visitPorts=async ids=>inner.evaluate(ids=>{
+    const g=window.__game,port=g.systems.get('tikk-port');
+    const own=Object.getOwnPropertyDescriptor(g.player,'position');
+    try{
+      for(const id of ids){
+        const {door,doorHeading}=g.world.landmarks.byId(id);
+        const pos=g.player.position.clone().set(door.x+2*Math.sin(doorHeading),door.y,door.z+2*Math.cos(doorHeading));
+        Object.defineProperty(g.player,'position',{configurable:true,value:pos});
+        port.update();
+      }
+      return port.tourRemaining;
+    }finally{
+      if(own)Object.defineProperty(g.player,'position',own);
+      else delete g.player.position;
+    }
+  },ids);
+  const readTourLine=async expected=>{
+    await talk.waitFor({state:'visible'});
+    await talk.tap();
+    await dialogue.waitFor({state:'visible'});
+    for(let i=0;i<2;i++){
+      const current=await line.textContent();
+      await advance.tap();
+      await inner.waitForFunction(t=>document.querySelector('.dialogue-text')?.textContent!==t,current);
+    }
+    assert.equal(await line.textContent(),expected);
+  };
+  const pin=()=>inner.evaluate(()=>window.__game.navigation.waypoint);
+  const originalPin=await inner.evaluate(()=>{
+    const g=window.__game,p=g.player.position;
+    const pin={x:p.x+45,y:p.y,z:p.z+38};
+    g.navigation.setWaypoint(pin);
+    return pin;
+  });
+  assert.equal(await visitPorts(['waffle_hut']),2);
+  await readTourLine('Te quedan dos locales por conocer. En el mapa puedes marcar el más cercano.');
   await endChat.tap();
   await dialogue.waitFor({state:'hidden'});
   await endChat.waitFor({state:'hidden'});
-  await talk.waitFor({state:'visible'});
-  await talk.tap();
-  await dialogue.waitFor({state:'visible'});
+  assert.equal(await visitPorts(['store_gellhorn']),1);
+  await readTourLine('Te queda un local por conocer. Puedes marcarlo en Lugares del puerto.');
+  await endChat.tap();
+  await dialogue.waitFor({state:'hidden'});
+  assert.equal(await visitPorts(['gas_station']),0);
+  await readTourLine('Ya pasaste por los tres locales. Gracias por recorrer el barrio, Dan.');
+  assert.deepEqual(await pin(),originalPin,'tour advice does not set or clear the GPS');
   await inner.evaluate(()=>window.__game.player.teleport(window.fixture.pt(12)));
   await dialogue.waitFor({state:'hidden'});
   await inner.evaluate(()=>{
@@ -127,5 +164,5 @@ try {
   await inner.evaluate(()=>window.__game.ui.dialogueBox.update(null,11));
   assert.equal(await inner.evaluate(()=>window.__game.ui.dialogue.active),false,'mission dialogue still auto-advances');
   assert.deepEqual(errors,[]);
-  console.log('PASS from homepage: named walk-up dialogue, safe touch when target changes, wall/floor rejection, touch rotation, manual advance and explicit conversation exit, durable visit, distance exit and unchanged timed mission lines.');
+  console.log('PASS from homepage: named walk-up dialogue, safe touch when target changes, wall/floor rejection, touch rotation, manual advance and explicit conversation exit, tour-aware dialogue, durable visit, distance exit and unchanged timed mission lines.');
 } finally {await browser.close();}

@@ -228,6 +228,11 @@ class Port implements GameSystem {
     }
   }
 
+  get tourRemaining(): number | null {
+    if (!this.spots.length) return null;
+    return this.spots.reduce((count, spot) => count + Number(!this.seen.has(spot.data.id)), 0);
+  }
+
   serialize(): unknown { return [...this.seen]; }
 
   deserialize(data: unknown): void {

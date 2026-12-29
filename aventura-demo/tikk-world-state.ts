@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import type { Game } from './core/Game';
 import type { IPed, IVehicle, PedBrain, PedContext, V3 } from './core/entities';
 import { Random } from './core/Random';
-import { PRIORITY, type SystemModule } from './core/System';
+import { PRIORITY, type GameSystem, type SystemModule } from './core/System';
 import type { DialogueLine } from './core/peers';
 import { SidewalkNav } from './systems/peds/brains/SidewalkNav';
 import { Groups, type RaycastHit } from './physics/Physics';
@@ -473,7 +473,17 @@ function updateInteraction(game:Game,access:TalkAccess):void {
   :post&&phase==='going-home'?'Voy de vuelta a casa; ya salí del turno.':null;
  if(shiftHint)lines.push({speaker:resident.name,text:shiftHint});
  else lines.push({speaker:resident.name,text:residentLine(resident,activeState??{day:1,minute:0})});
- if(first&&post)lines.push({speaker:resident.name,text:post.tip});
+ if(post){
+  const remaining=game.systems.get<GameSystem & { readonly tourRemaining: number|null }>('tikk-port')?.tourRemaining;
+  const tip=remaining===0
+   ? 'Ya pasaste por los tres locales. Gracias por recorrer el barrio, Dan.'
+   : remaining===1
+    ? 'Te queda un local por conocer. Puedes marcarlo en Lugares del puerto.'
+    : remaining===2
+     ? 'Te quedan dos locales por conocer. En el mapa puedes marcar el más cercano.'
+     : first ? post.tip : null;
+  if(tip)lines.push({speaker:resident.name,text:tip});
+ }
  talkingTo=resident.id;
  void ui.dialogue.show(lines.map(line=>({...line,seconds:Infinity})));
  window.dispatchEvent(new CustomEvent('tikk-resident-talk',{detail:{id:resident.id}}));
