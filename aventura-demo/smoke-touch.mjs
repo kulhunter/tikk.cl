@@ -175,6 +175,21 @@ try {
     });
     throw new Error(`Held accelerator failed from ${JSON.stringify(mounted)}: ${JSON.stringify(snapshot)}`, { cause: err });
   }
+  // A different finger can apply the handbrake without dropping the held accelerator.
+  const handbrake = await view.getByRole('button', { name: 'Freno de mano', exact: true }).boundingBox();
+  assert.ok(handbrake);
+  await touch('touchStart', [gasFinger, center(handbrake, 3)]);
+  await frame.waitForFunction(() => {
+    const g = window.__game;
+    return g.input.isDown('KeyW') && g.input.isDown('Space') && g.vehicles.playerVehicle.controls.handbrake;
+  }, null, { timeout: 3500 });
+  await touch('touchCancel', []);
+  await frame.waitForFunction(() => {
+    const g = window.__game;
+    return !g.input.isDown('KeyW') && !g.input.isDown('Space') && !g.vehicles.playerVehicle.controls.handbrake;
+  }, null, { timeout: 3500 });
+  await touch('touchStart', [gasFinger]);
+  await frame.waitForFunction(() => window.__game.input.isDown('KeyW'));
   // The brake must take over even while the accelerator finger remains down.
   await touch('touchStart', [gasFinger, center(brake, 2)]);
   await frame.waitForFunction(() => {
@@ -208,7 +223,7 @@ try {
   await desktop.goto(new URL('aventura-demo/leonida/?world=offline', base).href, { waitUntil: 'domcontentloaded' });
   await desktop.waitForFunction(ready);
   assert.equal(await desktop.locator('#tikk-touch').isVisible(), false);
-  console.log('Touch smoke (iPhone 11 emulation): walk/look multitouch, cancel, map/GPS detour retained across coastal checkpoint, enter/drive/exit vehicle, brake overrides held accelerator and reaches reverse, pause; desktop overlay stays hidden.');
+  console.log('Touch smoke (iPhone 11 emulation): walk/look multitouch, cancel, map/GPS detour retained across coastal checkpoint, enter/drive/exit vehicle, handbrake and accelerator can be held together; service brake overrides accelerator and reaches reverse, pause; desktop overlay stays hidden.');
 } finally {
   await browser.close();
 }

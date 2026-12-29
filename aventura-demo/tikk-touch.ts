@@ -568,11 +568,13 @@ class Touch implements GameSystem {
     const signal = this.controller.signal;
     el.addEventListener('pointerdown', e => {
       if (!this.playing || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      // A second finger must be able to brake without lifting the accelerator first.
-      // Drop the old hold rather than reviving it when the brake is released.
-      if (this.holds.size) {
-        const [id, press] = this.holds.entries().next().value!;
-        if (e.pointerType !== 'touch' || !this.mounted || code !== 'KeyS' || press.code !== 'KeyW') return;
+      if (this.holds.has(e.pointerId)) return;
+      for (const [id, press] of this.holds) {
+        if (e.pointerType !== 'touch' || !this.mounted) return;
+        // Mounted handbrake is independent; throttle and service brake still share one slot.
+        if ((code === 'Space') !== (press.code === 'Space')) continue;
+        if (code !== 'KeyS' || press.code !== 'KeyW') return;
+        // Do not revive the accelerator automatically when the brake is released.
         this.holds.delete(id);
         this.game.input.release('KeyW');
       }
