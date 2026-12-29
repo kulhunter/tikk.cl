@@ -54,6 +54,7 @@ class Touch implements GameSystem {
   private vehicleButton!: HTMLButtonElement;
   private nearbyButton!: HTMLButtonElement;
   private specialButton!: HTMLButtonElement;
+  private sprintButton!: HTMLButtonElement;
   private acceleratorButton!: HTMLButtonElement;
   private reverseButton!: HTMLButtonElement;
   private vehicleTap: { id: number; x: number; y: number; cancelled: boolean } | null = null;
@@ -126,6 +127,9 @@ class Touch implements GameSystem {
     this.bindVehicleTap();
     this.specialButton = this.button(this.controls, 'Saltar');
     this.specialButton.classList.add('tikk-touch-special');
+    this.sprintButton = this.button(this.controls, 'Correr');
+    this.sprintButton.title = 'Mantén pulsado mientras mueves el joystick';
+    this.bindHold(this.sprintButton, 'ShiftLeft');
     this.acceleratorButton = this.button(this.controls, 'Acelerar');
     this.acceleratorButton.classList.add('tikk-touch-accelerator');
     this.acceleratorButton.hidden = true;
@@ -278,6 +282,7 @@ class Touch implements GameSystem {
       this.play.classList.toggle('is-driving', this.mounted);
       this.acceleratorButton.hidden = !this.mounted;
       this.reverseButton.hidden = !this.mounted;
+      this.sprintButton.hidden = this.mounted;
       this.vehicleButton.textContent = this.mounted ? 'Bajar' : 'Subir';
       if (this.cameraButton) this.cameraButton.textContent = this.mounted ? 'Centrar cámara' : 'Cambiar vista';
       this.specialButton.textContent = this.mounted ? 'Freno de mano' : 'Saltar';

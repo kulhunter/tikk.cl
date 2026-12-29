@@ -49,6 +49,24 @@ try {
   await touch('touchCancel', []);
   await frame.waitForFunction(() => !window.__game.input.isDown('KeyW'));
 
+  // The second finger can hold the native sprint control without moving the joystick hand.
+  const sprint = view.getByRole('button', { name: 'Correr', exact: true });
+  const run = await sprint.boundingBox();
+  assert.ok(run && run.width >= 44 && run.height >= 44 && run.x >= stick.x + stick.width,
+    'sprint is a full-size target separate from the joystick');
+  const runFinger = { x: run.x + run.width / 2, y: run.y + run.height / 2, id: 3 };
+  await touch('touchStart', [{ x: sx, y: sy, id: 1 }, runFinger]);
+  await touch('touchMove', [{ x: sx, y: sy - 38, id: 1 }, runFinger]);
+  await frame.waitForFunction(() => {
+    const g = window.__game;
+    return g.input.isDown('KeyW') && g.input.isDown('ShiftLeft') && g.systems.get('player').moveInput.sprint;
+  });
+  await touch('touchCancel', []);
+  await frame.waitForFunction(() => {
+    const g = window.__game;
+    return !g.input.isDown('KeyW') && !g.input.isDown('ShiftLeft') && !g.systems.get('player').moveInput.sprint;
+  });
+
   await view.getByRole('button', { name: 'Mapa', exact: true }).tap();
   await view.locator('.fullmap').waitFor();
   const map = await view.locator('.fullmap canvas').boundingBox();
@@ -118,6 +136,7 @@ try {
   });
   await view.getByRole('button', { name: 'Subir', exact: true }).tap();
   await frame.waitForFunction(() => window.__game.player.isMounted);
+  await sprint.waitFor({state:'hidden'});
   await frame.evaluate(() => {
     const g = window.__game;
     const car = g.vehicles.playerVehicle;
@@ -223,7 +242,7 @@ try {
   await desktop.goto(new URL('aventura-demo/leonida/?world=offline', base).href, { waitUntil: 'domcontentloaded' });
   await desktop.waitForFunction(ready);
   assert.equal(await desktop.locator('#tikk-touch').isVisible(), false);
-  console.log('Touch smoke (iPhone 11 emulation): walk/look multitouch, cancel, map/GPS detour retained across coastal checkpoint, enter/drive/exit vehicle, handbrake and accelerator can be held together; service brake overrides accelerator and reaches reverse, pause; desktop overlay stays hidden.');
+  console.log('Touch smoke (iPhone 11 emulation): walk/look multitouch, native sprint and touch cancellation, map/GPS detour retained across coastal checkpoint, enter/drive/exit vehicle, handbrake and accelerator can be held together; service brake overrides accelerator and reaches reverse, pause; desktop overlay stays hidden.');
 } finally {
   await browser.close();
 }
