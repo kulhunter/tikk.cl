@@ -261,13 +261,19 @@ class ResidentBrain implements PedBrain {
     if(blocksNextSteps(car,pos,nx,nz,Math.min(1.55,distance))){closest=car;break;}
     continue;
    }
-   if(Math.abs((nx*vx+nz*vz)/vehicleSpeed)>.83)continue;
+   const alignment=(nx*vx+nz*vz)/vehicleSpeed;
+   // A car heading straight toward the pedestrian matters too. A same-direction
+   // vehicle ahead is pulling away; for a head-on approach use the narrower
+   // vehicle width so activity in the adjacent lane does not halt the route.
+   if(alignment>.83)continue;
    const rx=car.position.x-pos.x,rz=car.position.z-pos.z;
    if(rx*vx+rz*vz>=0)continue;
    const relX=vx-nx*speed,relZ=vz-nz*speed;
    const t=-(rx*relX+rz*relZ)/Math.max(.01,relX*relX+relZ*relZ);
    if(t<=0||t>time)continue;
-   const clearance=Math.min(2.2,1.05+car.length*.12);
+   const width=(car as IVehicle&{width?:number}).width;
+   const halfWidth=typeof width==='number'&&Number.isFinite(width)&&width>0?width/2:.95;
+   const clearance=alignment<-.83?Math.min(2.2,halfWidth+.48):Math.min(2.2,1.05+car.length*.12);
    if((rx+relX*t)**2+(rz+relZ*t)**2<clearance**2){closest=car;time=t;}
   }
   // Avoid visible start/stop flicker between adjacent physics updates.
