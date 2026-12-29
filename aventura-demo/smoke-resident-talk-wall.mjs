@@ -87,10 +87,13 @@ try {
   assert.ok(save.includes(ids[1])&&!save.includes(ids[0]));
   const dialogue=ui.locator('.dialogue.tikk-resident-dialogue');
   const advance=ui.getByRole('button',{name:'Continuar diálogo',exact:true});
+  const endChat=ui.getByRole('button',{name:'Terminar charla',exact:true});
   const line=dialogue.locator('.dialogue-text');
   const original=await line.textContent();
   async function checkLayout(){
-    const bubble=await dialogue.boundingBox(),button=await advance.boundingBox();
+    const bubble=await dialogue.boundingBox(),button=await advance.boundingBox(),end=await endChat.boundingBox();
+    assert.ok(end&&end.x>=0&&end.x+end.width<=page.viewportSize().width&&end.x+end.width<=button?.x,
+      'end and continue have separate targets within the viewport');
     assert.ok(bubble&&button&&bubble.x>=0&&bubble.y>=0&&bubble.x+bubble.width<=page.viewportSize().width);
     assert.ok(bubble.y+bubble.height<=button.y,'dialogue remains above the touch button');
     assert.equal(await dialogue.locator('.dialogue-hint').isVisible(),false,'no keyboard hint on touch');
@@ -107,14 +110,22 @@ try {
   await talk.waitFor({state:'visible'});
   await talk.tap();
   await dialogue.waitFor({state:'visible'});
+  await endChat.tap();
+  await dialogue.waitFor({state:'hidden'});
+  await endChat.waitFor({state:'hidden'});
+  await talk.waitFor({state:'visible'});
+  await talk.tap();
+  await dialogue.waitFor({state:'visible'});
   await inner.evaluate(()=>window.__game.player.teleport(window.fixture.pt(12)));
   await dialogue.waitFor({state:'hidden'});
   await inner.evaluate(()=>{
     const ui=window.__game.ui;
-    void ui.dialogue.show([{speaker:'Prueba',text:'Una línea de misión.',seconds:.1}]);
-    ui.dialogueBox.update(null,.2);
+    void ui.dialogue.show([{speaker:'Prueba',text:'Una línea de misión.',seconds:10}]);
   });
+  await advance.waitFor({state:'visible'});
+  assert.equal(await endChat.count(),0,'timed mission dialogue does not show the optional end action');
+  await inner.evaluate(()=>window.__game.ui.dialogueBox.update(null,11));
   assert.equal(await inner.evaluate(()=>window.__game.ui.dialogue.active),false,'mission dialogue still auto-advances');
   assert.deepEqual(errors,[]);
-  console.log('PASS from homepage: named walk-up dialogue, safe touch when target changes, wall/floor rejection, touch rotation and manual advance, durable visit, distance exit and unchanged timed mission lines.');
+  console.log('PASS from homepage: named walk-up dialogue, safe touch when target changes, wall/floor rejection, touch rotation, manual advance and explicit conversation exit, durable visit, distance exit and unchanged timed mission lines.');
 } finally {await browser.close();}

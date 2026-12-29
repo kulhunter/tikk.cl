@@ -95,6 +95,7 @@ const edits = [
     replacements: [
       ["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"],
       ["  readonly playerVehicle: IVehicle | null;", "  readonly playerVehicle: IVehicle | null;\n  readonly entryPending: boolean;\n  togglePlayerLights(): void;"],
+      ["    show(lines: DialogueLine[]): Promise<void>;", "    readonly atOwnPace?: boolean;\n    show(lines: DialogueLine[]): Promise<void>;"],
       ["  readonly isPaused: boolean;", "  setTouchMapOpen?(open: boolean): void;\n  recenterMap?(): void;\n  centerMapAt?(position: { x: number; z: number }): void;\n  readonly isPaused: boolean;"],
     ],
   },
@@ -342,6 +343,7 @@ const edits = [
   {
     path: 'src/ui/Dialogue.ts',
     replacements: [
+      ["  get active(): boolean {", "  get atOwnPace(): boolean {\n    const run = this.run;\n    return run?.lines[run.index]?.seconds === Infinity;\n  }\n\n  get active(): boolean {"],
       ["  private readonly text: HTMLElement;", "  private readonly text: HTMLElement;\n  private readonly hint: HTMLElement;"],
       ["    this.el.append(this.speaker, this.text, el('span', 'dialogue-hint', 'Space'));", `    this.hint = el('span', 'dialogue-hint', 'Espacio');
     this.el.setAttribute('role', 'status');

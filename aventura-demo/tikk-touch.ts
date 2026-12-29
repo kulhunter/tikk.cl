@@ -60,6 +60,7 @@ class Touch implements GameSystem {
   private suppressVehicleClickUntil = 0;
   private exitPress: { armed: boolean; seenFixed: boolean; attempts: number; gap: number } | null = null;
   private talkButton!: HTMLButtonElement;
+  private endDialogueButton!: HTMLButtonElement;
   private lightsButton!: HTMLButtonElement;
   private driveButton!: HTMLButtonElement;
   private leaveDriveButton!: HTMLButtonElement;
@@ -195,6 +196,11 @@ class Touch implements GameSystem {
       button.hidden = true;
       this.lastRideMapButton = button;
     }
+    this.endDialogueButton = this.button(this.dialogueTools, 'Terminar charla', () => {
+      const ui = this.game.ui;
+      if (!ui?.isModal && ui?.dialogue.atOwnPace) ui.dialogue.hide();
+    });
+    this.endDialogueButton.hidden = true;
     this.button(this.dialogueTools, 'Continuar diálogo', () => this.tap('Space'));
     this.button(this.dispatchTools, 'Cerrar despacho', () => this.tap('KeyN'));
 
@@ -263,6 +269,7 @@ class Touch implements GameSystem {
       this.lastRideMapButton.hidden = hideLastRide;
     }
     this.dialogueTools.hidden = !dialogue;
+    this.endDialogueButton.hidden = !dialogue || !view?.dialogue.atOwnPace;
     this.dispatchTools.hidden = !inDispatch;
     if (this.mounted !== this.game.player.isMounted) {
       // Do not carry a walking direction, a pedal or a gesture into a different drive mode.
