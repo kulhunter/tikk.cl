@@ -61,10 +61,18 @@ try {
     const g = window.__game;
     return g.input.isDown('KeyW') && g.input.isDown('ShiftLeft') && g.systems.get('player').moveInput.sprint;
   });
+  const jump = await view.getByRole('button', { name: 'Saltar', exact: true }).boundingBox();
+  assert.ok(jump, 'the jump button is available while sprinting');
+  const jumpFinger = { x: jump.x + jump.width / 2, y: jump.y + jump.height / 2, id: 4 };
+  await touch('touchStart', [{ x: sx, y: sy - 38, id: 1 }, runFinger, jumpFinger]);
+  await frame.waitForFunction(() => {
+    const g = window.__game, move = g.systems.get('player').moveInput;
+    return g.input.isDown('KeyW') && move.sprint && move.jump;
+  }, null, { timeout: 3500 });
   await touch('touchCancel', []);
   await frame.waitForFunction(() => {
-    const g = window.__game;
-    return !g.input.isDown('KeyW') && !g.input.isDown('ShiftLeft') && !g.systems.get('player').moveInput.sprint;
+    const g = window.__game, move = g.systems.get('player').moveInput;
+    return !g.input.isDown('KeyW') && !g.input.isDown('ShiftLeft') && !g.input.isDown('Space') && !move.sprint && !move.jump;
   });
 
   await view.getByRole('button', { name: 'Mapa', exact: true }).tap();
@@ -259,7 +267,7 @@ try {
   await desktop.goto(new URL('aventura-demo/leonida/?world=offline', base).href, { waitUntil: 'domcontentloaded' });
   await desktop.waitForFunction(ready);
   assert.equal(await desktop.locator('#tikk-touch').isVisible(), false);
-  console.log('Touch smoke (iPhone 11 emulation): walk/look multitouch, native sprint and touch cancellation, map/GPS detour retained across coastal checkpoint, enter/drive/exit vehicle, handbrake and accelerator can be held together; service brake overrides accelerator and reaches reverse, pause; desktop overlay stays hidden.');
+  console.log('Touch smoke (iPhone 11 emulation): walk/look multitouch, native sprint + jump and touch cancellation, map/GPS detour retained across coastal checkpoint, enter/drive/exit vehicle, handbrake and accelerator can be held together; service brake overrides accelerator and reaches reverse, pause; desktop overlay stays hidden.');
 } finally {
   await browser.close();
 }

@@ -590,7 +590,13 @@ class Touch implements GameSystem {
       if (!this.playing || (e.pointerType === 'mouse' && e.button !== 0)) return;
       if (this.holds.has(e.pointerId)) return;
       for (const [id, press] of this.holds) {
-        if (e.pointerType !== 'touch' || !this.mounted) return;
+        if (e.pointerType !== 'touch') return;
+        if (!this.mounted) {
+          // Keep sprint and jump independent, just like on keyboard.
+          if ((code === 'ShiftLeft' && press.code === 'Space') ||
+              (code === 'Space' && press.code === 'ShiftLeft')) continue;
+          return;
+        }
         // Mounted handbrake is independent; throttle and service brake still share one slot.
         if ((code === 'Space') !== (press.code === 'Space')) continue;
         if (code !== 'KeyS' || press.code !== 'KeyW') return;
