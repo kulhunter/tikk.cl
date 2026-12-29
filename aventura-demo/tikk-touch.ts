@@ -711,7 +711,9 @@ class Touch implements GameSystem {
     const length = Math.hypot(dx, dy);
     const scale = length > radius ? radius / length : 1;
     this.thumb.style.translate = `${dx * scale}px ${dy * scale}px`;
-    const inside = length < radius * .25;
+    // Enter movement at 25%, but keep it until the thumb returns below 17%.
+    // This prevents jitter from stuttering at the edge when walking or steering.
+    const inside = length < radius * (this.moveKeys.size ? .17 : .25);
     // Angle-derived eight-way directions at all travel distances.
     const threshold = length * .39;
     const desired = [!inside && dy < -threshold, !inside && dx < -threshold, !inside && dy > threshold, !inside && dx > threshold];

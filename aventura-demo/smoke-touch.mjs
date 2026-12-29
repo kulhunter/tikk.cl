@@ -49,6 +49,21 @@ try {
   await touch('touchCancel', []);
   await frame.waitForFunction(() => !window.__game.input.isDown('KeyW'));
 
+  // Near centre, small thumb oscillations must not stutter or start unintended motion.
+  const radius = Math.max(20, stick.width * .36);
+  const moveThumb = fraction => touch('touchMove', [{ x: sx, y: sy - radius * fraction, id: 1 }]);
+  const isForward = () => frame.evaluate(() => window.__game.input.isDown('KeyW'));
+  await touch('touchStart', [{ x: sx, y: sy, id: 1 }]);
+  await moveThumb(.21);
+  assert.equal(await isForward(), false, 'initial neutral zone still rejects small thumb movement');
+  await moveThumb(.35);
+  await frame.waitForFunction(() => window.__game.input.isDown('KeyW'));
+  await moveThumb(.21);
+  assert.equal(await isForward(), true, 'partial return does not stutter at the engage threshold');
+  await moveThumb(.10);
+  await frame.waitForFunction(() => !window.__game.input.isDown('KeyW'));
+  await touch('touchEnd', []);
+
   // The second finger can hold the native sprint control without moving the joystick hand.
   const sprint = view.getByRole('button', { name: 'Correr', exact: true });
   const run = await sprint.boundingBox();
