@@ -101,6 +101,33 @@ try {
   await mob.ui.getByRole('button', { name: 'Continuar' }).tap({ timeout: 60000 });
   await mob.frame().waitForFunction(() => window.__game.systems.get('tikk-coast')?.serialize().guide === 'seen');
   assert.equal(await mob.guide.getByRole('button', { name: 'Marcar el comedor' }).isVisible(), false);
+  const recoveryPhone = await browser.newContext({ ...devices['iPhone SE'], defaultBrowserType: 'chromium', viewport: { width: 320, height: 568 } });
+  const recovery = await setup(recoveryPhone, true);
+  await recovery.guide.getByRole('button', { name: 'Marcar el comedor' }).tap();
+  const original = await recovery.frame().evaluate(() => ({ ...window.__game.navigation.waypoint }));
+  const restore = recovery.guide.getByRole('button', { name: 'Volver a marcar el comedor' });
+  const detour = await recovery.frame().evaluate(() => {
+    const g = window.__game;
+    const p = g.player.position;
+    const other = { x: p.x + 45, y: p.y, z: p.z + 38 };
+    g.navigation.setWaypoint(other);
+    return other;
+  });
+  assert.equal(await restore.count(), 0, 'a personal route is not replaced');
+  assert.deepEqual(await recovery.frame().evaluate(() => window.__game.navigation.waypoint), detour);
+  await recovery.ui.getByRole('button', { name: 'Mapa', exact: true }).tap();
+  await recovery.ui.getByRole('button', { name: 'Quitar ruta GPS', exact: true }).tap();
+  await recovery.ui.getByRole('button', { name: 'Cerrar mapa', exact: true }).tap();
+  await restore.tap();
+  const restored = await recovery.frame().evaluate(() => {
+    const g = window.__game;
+    const saved = JSON.parse(localStorage.getItem('leonida.save.main')).systems;
+    return { waypoint: saved.navigation.waypoint, elapsed: g.systems.get('tikk-coast').time,
+      objective: g.state.blips.some(b => b.id === 'tikk-coast-run') };
+  });
+  assert.deepEqual(restored, { waypoint: original, elapsed: 0, objective: false });
+  await restore.waitFor({ state: 'hidden' });
+  await recoveryPhone.close();
   // Keep the raw CDP gestures in their own fresh context: mobile Chromium can
   // suppress a synthesized click immediately after an emulated drag.
   await phone.close();
@@ -135,7 +162,7 @@ try {
   await swipe.frame().waitForFunction(() => innerWidth > innerHeight);
   await swipeThroughGuide();
   assert.deepEqual(faults, []);
-  console.log('PASS mobile: 320×568 and 568×320 camera drags through guide text, minimap/Actions separate, dismissal persists');
+  console.log('PASS mobile: 320×568 and 568×320 camera drags through guide text, minimap/Actions separate, route recovery without starting, dismissal persists');
 } finally {
   await browser.close();
 }

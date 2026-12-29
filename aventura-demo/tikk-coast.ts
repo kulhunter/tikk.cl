@@ -110,7 +110,10 @@ class CoastRun implements GameSystem {
     } else if (!this.target && this.canAct() && this.nearFirstStop()) {
       this.draw(g.input.pointerLocked ? 'idle' : 'near', 'Encargo de la Costa · Recoge las fotos en el comedor. J para iniciar.');
     } else if (!this.target && this.guide === 'marked') {
-      this.draw('idle', 'Ve al Comedor El Faro. El tiempo empieza cuando aceptas el encargo.');
+      const canRestore = this.canRestoreGuidePin();
+      this.draw(canRestore ? 'restore' : 'idle', canRestore
+        ? 'El Comedor El Faro sigue pendiente. Volver a marcarlo no inicia el tiempo.'
+        : 'Ve al Comedor El Faro. El tiempo empieza cuando aceptas el encargo.');
     } else {
       this.draw('idle', text);
     }
@@ -143,6 +146,12 @@ class CoastRun implements GameSystem {
     return Math.hypot(p.x - door.x, p.z - door.z) < GUIDE_RADIUS;
   }
 
+  private canRestoreGuidePin(): boolean {
+    const g = this.game;
+    return this.guide === 'marked' && this.canAct() && !this.nearFirstStop()
+      && !g.input.pointerLocked && !!g.navigation && !g.navigation.waypoint;
+  }
+
   private useGuide(): void {
     if (!this.canAct() || this.target) return;
     if (this.guide === 'new') {
@@ -151,6 +160,9 @@ class CoastRun implements GameSystem {
       this.game.save.save();
     } else if (this.nearFirstStop()) {
       this.startRun();
+    } else if (this.canRestoreGuidePin()) {
+      this.game.navigation?.setWaypoint(this.spot(0));
+      this.game.save.save();
     }
   }
 
@@ -168,7 +180,7 @@ class CoastRun implements GameSystem {
     this.goTo(0);
   }
 
-  private draw(mode: 'new' | 'near' | 'idle', text: string): void {
+  private draw(mode: 'new' | 'near' | 'restore' | 'idle', text: string): void {
     if (this.label.textContent !== text) this.label.textContent = text;
     const show = mode !== 'idle';
     if (this.panel.dataset.mode === mode) return;
@@ -176,7 +188,8 @@ class CoastRun implements GameSystem {
     this.guideActions.hidden = !show;
     this.guideActions.style.display = show ? 'flex' : 'none';
     this.skipButton.hidden = mode !== 'new';
-    this.mapButton.textContent = mode === 'new' ? 'Marcar el comedor' : 'Iniciar encargo';
+    this.mapButton.textContent = mode === 'new' ? 'Marcar el comedor'
+      : mode === 'restore' ? 'Volver a marcar el comedor' : 'Iniciar encargo';
     this.panel.style.cssText = 'position:absolute;background:#091624eb;color:#f0fffc;border-left:3px solid #7effdb;padding:9px 13px;border-radius:5px;font:600 12px/1.45 system-ui;box-sizing:border-box;'
       + (show
         ? 'inset:clamp(70px,18vh,132px) auto auto 50% !important;transform:translateX(-50%);z-index:23;width:min(calc(100vw - 24px),clamp(266px,calc(30vh + 106px),322px));max-width:none !important;pointer-events:none;'
