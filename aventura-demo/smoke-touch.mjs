@@ -252,6 +252,25 @@ try {
     const g = window.__game;
     return g.input.isDown('KeyS') && !g.input.isDown('KeyW');
   }, null, { timeout: 3500 });
+  await frame.evaluate(() => {
+    const input = window.__game.input;
+    const hold = input.hold;
+    let gasDuringBrake = false, keyboardClick = false;
+    const gas = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Acelerar');
+    gas.addEventListener('click', e => { keyboardClick = e.isTrusted && e.detail === 0; }, {capture:true,once:true});
+    input.hold = function (code, ...args) {
+      if (code === 'KeyW') gasDuringBrake = true;
+      return hold.call(this, code, ...args);
+    };
+    window.inspectBrakePriority = () => {
+      input.hold = hold;
+      return { keyboardClick, gasDuringBrake, brakeStillDown: input.isDown('KeyS') };
+    };
+  });
+  await gasControl.press('Enter');
+  assert.deepEqual(await frame.evaluate(() => window.inspectBrakePriority()), {
+    keyboardClick: true, gasDuringBrake: false, brakeStillDown: true,
+  }, 'keyboard acceleration cannot override a held touch brake');
   await frame.waitForFunction(() => window.__game.vehicles.playerVehicle.state.forwardSpeed < -.35);
   await touch('touchEnd', []);
   await frame.waitForFunction(() => {

@@ -662,7 +662,21 @@ class Touch implements GameSystem {
       else this.game.input.release(code);
     };
     for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(event, release, { signal });
-    el.addEventListener('click', e => { if (e.detail === 0) this.tap(code); }, { signal });
+    el.addEventListener('click', e => {
+      if (e.detail !== 0 || !this.playing) return;
+      // Keyboard and assistive activations share the pedals' pointer priority.
+      // Do not pulse a held key; the pulse cleanup would release its other owner.
+      for (const [id, press] of this.holds) {
+        if (press.code === code) return;
+        if (!this.mounted || (code === 'Space') !== (press.code === 'Space')) continue;
+        if (code !== 'KeyS' || press.code !== 'KeyW') return;
+        this.holds.delete(id);
+        this.game.input.release('KeyW');
+      }
+      if (this.mounted && code === 'KeyW' && this.pulses.has('KeyS')) return;
+      if (this.mounted && code === 'KeyS' && this.pulses.delete('KeyW')) this.game.input.release('KeyW');
+      this.tap(code);
+    }, { signal });
   }
 
   private bindDrag(el: HTMLElement, mode: 'stick' | 'look'): void {
