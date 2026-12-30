@@ -270,6 +270,7 @@ class Port implements GameSystem {
     }
     const playing = !g.ui?.isModal && !g.input.isBlocked && !g.state.interior && g.player.isAlive;
     this.visitLeft = Math.max(0, this.visitLeft - g.time.realDt);
+    let rearApproach = false;
     for (const spot of this.spots) {
       // Skip exterior details out of sight instead of adding work for every city block.
       const distance = Math.hypot(p.x - spot.center.x, p.z - spot.center.z);
@@ -332,7 +333,10 @@ class Port implements GameSystem {
       const dx = p.x - spot.door.x, dz = p.z - spot.door.z;
       if (Math.hypot(dx, dz) > 7 || Math.abs(p.y - spot.door.y) > 2.5) continue;
       // A visit is an approach to the street-facing entrance, not proximity through the building.
-      if (dx * spot.outwardX + dz * spot.outwardZ < -.25) continue;
+      if (dx * spot.outwardX + dz * spot.outwardZ < -.25) {
+        rearApproach = true;
+        continue;
+      }
       this.seen.add(spot.data.id);
       this.refreshMap();
       this.visitText = `${spot.data.name} · ${this.seen.size}/${this.spots.length} lugares del puerto`;
@@ -349,8 +353,12 @@ class Port implements GameSystem {
       g.save.save();
     }
     if (this.label) {
-      this.label.hidden = !playing || this.visitLeft <= 0;
-      if (this.label.textContent !== this.visitText) this.label.textContent = this.visitText;
+      // Explain why a nearby unvisited façade did not count, without making
+      // another discovery announcement or displacing a just-earned reward.
+      const text = this.visitLeft > 0 ? this.visitText
+        : rearApproach ? 'La entrada está del lado de la calle.' : '';
+      this.label.hidden = !playing || !text;
+      if (this.label.textContent !== text) this.label.textContent = text;
     }
   }
 

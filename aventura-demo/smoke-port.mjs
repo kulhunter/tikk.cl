@@ -142,6 +142,8 @@ try {
     const g = window.__game;
     const port = g.systems.get('tikk-port');
     const ownPosition = Object.getOwnPropertyDescriptor(g.player, 'position');
+    const banner = document.getElementById('tikk-port-discoveries');
+    const hint = [];
     try {
       for (const id of ids) {
         const { door, doorHeading } = g.world.landmarks.byId(id);
@@ -149,8 +151,14 @@ try {
         const p = { x: door.x - 2 * Math.sin(doorHeading), y: door.y, z: door.z - 2 * Math.cos(doorHeading) };
         Object.defineProperty(g.player, 'position', { value: p, configurable: true });
         port.update();
+        hint.push(banner.hidden ? null : banner.textContent);
+        Object.defineProperty(g.player, 'position', { value: {...p, y:p.y+12}, configurable:true });
+        port.update();
+        if (!banner.hidden) throw Error('Entrance hint must disappear at a different level');
       }
       return {
+        hint,
+        status: document.getElementById('tikk-port-discovery-status').textContent,
         visited: port.serialize(),
         blocked: g.input.isBlocked,
         playing: g.player.isAlive && !g.player.isMounted && !g.ui.isModal && !g.state.interior,
@@ -160,7 +168,10 @@ try {
       else delete g.player.position;
     }
   }, ids);
-  assert.deepEqual(behind, { visited: [], blocked: false, playing: true },
+  assert.deepEqual(behind, {
+    hint: ids.map(() => 'La entrada está del lado de la calle.'), status: '',
+    visited: [], blocked: false, playing: true,
+  },
     'standing behind a facade does not count as visiting the entrance from the street');
   const portList = frameView.locator('.tikk-port-map-places');
   const nextPlace = portList.getByRole('button', {name:'Marcar próximo lugar', exact:true});
