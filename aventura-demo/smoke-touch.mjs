@@ -65,20 +65,33 @@ try {
   await touch('touchEnd', []);
 
   // Wavering at the forward/diagonal boundary must not flicker the strafe key.
-  const heading = dx => touch('touchMove', [{ x: sx + dx, y: sy - 32, id: 1 }]);
-  const movement = () => frame.evaluate(() => {
-    const input = window.__game.input;
-    return { forward: input.isDown('KeyW'), right: input.isDown('KeyD') };
+  await view.locator('.tikk-touch-stick').evaluate(el => {
+    const sample = e => {
+      if (e.isTrusted && e.pointerType === 'touch') window.steerSample = [e.clientX, e.clientY];
+    };
+    el.addEventListener('pointermove', sample);
+    window.stopSteerSample = () => el.removeEventListener('pointermove', sample);
   });
+  const heading = async dx => {
+    const x = sx + dx, y = sy - 55;
+    await touch('touchMove', [{ x, y, id: 1 }]);
+    // CDP may acknowledge dispatch before a coalesced pointermove reaches the game.
+    // Wait for this exact move, not simply for stale keys to match expectations.
+    await frame.waitForFunction(([x,y]) => {
+      const p = window.steerSample;
+      return p && Math.abs(p[0]-x) < 1.5 && Math.abs(p[1]-y) < 1.5;
+    }, [x,y]);
+    return frame.evaluate(() => {
+      const input = window.__game.input;
+      return { forward: input.isDown('KeyW'), right: input.isDown('KeyD') };
+    });
+  };
   await touch('touchStart', [{ x: sx, y: sy, id: 1 }]);
-  await heading(14);
-  assert.deepEqual(await movement(), { forward: true, right: false });
-  await heading(20);
-  assert.deepEqual(await movement(), { forward: true, right: true });
-  await heading(14);
-  assert.deepEqual(await movement(), { forward: true, right: true });
-  await heading(8);
-  assert.deepEqual(await movement(), { forward: true, right: false });
+  assert.deepEqual(await heading(24), { forward: true, right: false });
+  assert.deepEqual(await heading(34), { forward: true, right: true });
+  assert.deepEqual(await heading(24), { forward: true, right: true });
+  assert.deepEqual(await heading(12), { forward: true, right: false });
+  await frame.evaluate(() => { window.stopSteerSample(); delete window.stopSteerSample; delete window.steerSample; });
   await touch('touchEnd', []);
   await frame.waitForFunction(() => !window.__game.input.isDown('KeyW') && !window.__game.input.isDown('KeyD'));
 
