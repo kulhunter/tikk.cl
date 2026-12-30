@@ -53,6 +53,7 @@ class Touch implements GameSystem {
   private playing = false;
   private modeButton!: HTMLButtonElement;
   private cameraButton: HTMLButtonElement | null = null;
+  private footCameraCenter: HTMLButtonElement | null = null;
   private vehicleButton!: HTMLButtonElement;
   private nearbyButton!: HTMLButtonElement;
   private specialButton!: HTMLButtonElement;
@@ -165,6 +166,17 @@ class Touch implements GameSystem {
       camera.setOrbit(car.heading + Math.PI, .15);
       camera.snap();
     });
+    if (this.cameraButton) {
+      this.footCameraCenter = this.button(this.actions, 'Centrar detrás de Dan', () => {
+        const g = this.game;
+        if (!this.playing || g.input.isBlocked || g.player.isMounted || !g.player.isAlive ||
+            g.camera.mode !== 'thirdPerson') return;
+        this.setActions(false);
+        g.camera.setOrbit(g.player.heading + Math.PI, .15);
+        g.camera.snap();
+      });
+      this.footCameraCenter.hidden = true;
+    }
     this.button(this.actions, 'Interactuar', () => this.action('KeyE'));
     this.talkButton = this.button(this.actions, 'Conversar', () => this.action('KeyY'));
     this.button(this.actions, 'Encargo de la Costa', () => this.action('KeyJ'));
@@ -619,6 +631,10 @@ class Touch implements GameSystem {
   }
 
   private refreshVehicleActions(): void {
+    if (this.footCameraCenter) {
+      const g = this.game;
+      this.footCameraCenter.hidden = g.player.isMounted || !g.player.isAlive || g.camera.mode !== 'thirdPerson';
+    }
     const car = this.game.player.isMounted ? this.game.vehicles?.playerVehicle : null;
     this.lightsButton.hidden = !car || !car.isAlive || car.state.wrecked;
     this.hornButton.hidden = this.lightsButton.hidden;

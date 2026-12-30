@@ -49,6 +49,33 @@ try {
   await touch('touchCancel', []);
   await frame.waitForFunction(() => !window.__game.input.isDown('KeyW'));
 
+  // Use the real menu after panning: re-center behind Dan without switching view.
+  const cameraMenu = view.getByRole('button', { name: 'Acciones', exact: true });
+  const centerDan = view.getByRole('button', { name: 'Centrar detrás de Dan', exact: true });
+  const orbitOffset = () => frame.evaluate(() => {
+    const g = window.__game;
+    const delta = g.camera.yaw - g.player.heading - Math.PI;
+    return Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta)));
+  });
+  // Put the native orbit to one side if the heading of the preceding walk matched the pan.
+  await frame.evaluate(() => {
+    const g = window.__game;
+    g.camera.setOrbit(g.player.heading + Math.PI + 1, .35);
+  });
+  assert.ok(await orbitOffset() > .5);
+  await cameraMenu.tap();
+  await centerDan.tap();
+  await centerDan.waitFor({state:'hidden'});
+  assert.ok(await orbitOffset() < .025, 'the camera faces along the current walking heading');
+  assert.equal(await frame.evaluate(() => window.__game.camera.mode), 'thirdPerson');
+  await cameraMenu.tap();
+  await view.getByRole('button', {name:'Cambiar vista', exact:true}).tap();
+  await frame.waitForFunction(() => window.__game.camera.mode === 'firstPerson');
+  await cameraMenu.tap();
+  assert.equal(await centerDan.isVisible(), false);
+  await view.getByRole('button', {name:'Cambiar vista', exact:true}).tap();
+  await frame.waitForFunction(() => window.__game.camera.mode === 'thirdPerson');
+
   // Near centre, small thumb oscillations must not stutter or start unintended motion.
   const radius = Math.max(20, stick.width * .36);
   const moveThumb = fraction => touch('touchMove', [{ x: sx, y: sy - radius * fraction, id: 1 }]);
