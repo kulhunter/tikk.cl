@@ -441,3 +441,20 @@
 #tikk-touch .tikk-touch-map-last-route[aria-pressed="true"] {
   border-color: #82dfea;
 }
+
+/* A quiet, non-interactive confirmation while Dan stands under an awning. */
+#tikk-port-shelter:not(:empty) {
+  position: absolute;
+  top: max(87px, 26%);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  padding: 5px 9px;
+  border: 1px solid #acd8db80;
+  border-radius: 6px;
+  background: #122a34ef;
+  color: #d9f2ef;
+  font: 650 12px/1.4 system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}

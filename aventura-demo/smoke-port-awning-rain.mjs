@@ -30,6 +30,30 @@ try {
     const rain = window.__game.worldRoot.getObjectByName('tikk-port-drizzle');
     return rain?.parent.visible && rain.visible && rain.geometry.drawRange.count > 0;
   });
+  const shelterStatus = await frame.evaluate(() => {
+    const game = window.__game, port = game.systems.get('tikk-port-atmosphere');
+    const roof = port.roofs[0];
+    const el = document.getElementById('tikk-port-shelter');
+    const own = Object.getOwnPropertyDescriptor(game.player, 'position');
+    const updateAt = (x, y, z) => {
+      Object.defineProperty(game.player, 'position', {configurable:true,value:{x,y,z}});
+      port.update(0);
+      return el.textContent;
+    };
+    try {
+      const inside = updateAt(roof.x, roof.lipY - 2.5, roof.z);
+      const outside = updateAt(roof.x + roof.spanX, roof.lipY - 2.5, roof.z + roof.spanZ);
+      const above = updateAt(roof.x, roof.lipY + .1, roof.z);
+      game.time.setHour(13);
+      const dry = updateAt(roof.x, roof.lipY - 2.5, roof.z);
+      return {inside,outside,above,dry,role:el.getAttribute('role')};
+    } finally {
+      if (own) Object.defineProperty(game.player, 'position', own);
+      else delete game.player.position;
+      game.time.setHour(7.8);
+    }
+  });
+  assert.deepEqual(shelterStatus,{inside:'Bajo techo · A salvo de la llovizna',outside:'',above:'',dry:'',role:'status'});
   const result = await frame.evaluate(() => {
     const g = window.__game, r = g.renderer;
     const system = g.systems.get('tikk-port-atmosphere');

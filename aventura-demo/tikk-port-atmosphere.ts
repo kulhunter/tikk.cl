@@ -83,6 +83,7 @@ class PortAtmosphere implements GameSystem {
   private readonly rain = new LineSegments(this.rainGeometry, this.rainMaterial);
   private planted = false;
   private initialized = false;
+  private shelterStatus: HTMLDivElement | null = null;
   private local = 0;
   private rainOriginX = 0;
   private rainOriginZ = 0;
@@ -123,6 +124,16 @@ class PortAtmosphere implements GameSystem {
     for (let i = 0; i < this.dropData.length; i++) this.dropData[i] = random(i + 41);
     this.root.add(this.puddles, this.rain);
     g.worldRoot.add(this.root);
+    const ui = document.getElementById('ui');
+    if (ui && this.roofs.length) {
+      const status = document.createElement('div');
+      status.id = 'tikk-port-shelter';
+      status.className = 'tikk-port-shelter';
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-atomic', 'true');
+      ui.append(status);
+      this.shelterStatus = status;
+    }
     this.initialized = true;
   }
 
@@ -138,6 +149,17 @@ class PortAtmosphere implements GameSystem {
     this.local = outside ? MathUtils.damp(this.local, target, 2.8, Math.min(dt, .1)) : 0;
     const { drizzle, damp } = g.params.get('weather') === 'wet' ? { drizzle: 1, damp: 1 } : coastalWeather(g.time.hour);
     const amount = this.local * damp;
+    const drops = this.local * drizzle;
+    if (this.shelterStatus) {
+      const sheltered = outside && amount > .015 && drops > .08 && g.player.isAlive && !g.player.isMounted &&
+        this.roofs.some(roof => {
+          const dx = p.x - roof.x, dz = p.z - roof.z;
+          return p.y >= roof.lipY - 3.2 && p.y + 1.6 < roof.lipY &&
+            Math.abs(dx * roof.ux + dz * roof.uz) < .5 && Math.abs(dx * roof.vx + dz * roof.vz) < .5;
+        });
+      const label = sheltered ? 'Bajo techo · A salvo de la llovizna' : '';
+      if (this.shelterStatus.textContent !== label) this.shelterStatus.textContent = label;
+    }
     tikkRoadWetness(g).value = amount;
     this.root.visible = amount > .015;
     if (!this.root.visible) {
@@ -154,7 +176,6 @@ class PortAtmosphere implements GameSystem {
 
     this.puddleMaterial.color.copy(SKY_SHEEN).lerp(NIGHT_SHEEN, world.night01);
     this.puddleMaterial.opacity = .52 * amount;
-    const drops = this.local * drizzle;
     this.rain.visible = drops > .08;
     if (this.rain.visible) this.moveRain(dt, drops);
   }
@@ -268,6 +289,7 @@ class PortAtmosphere implements GameSystem {
     const g = this.game;
     tikkRoadWetness(g).value = 0;
     if (g.scene.fog === this.coastFog) g.scene.fog = g.systems.has('world') ? g.world.dayNight.fog : null;
+    this.shelterStatus?.remove();
     this.root.removeFromParent();
     this.puddles.dispose();
     this.mask?.dispose();
