@@ -44,11 +44,15 @@ try {
   const oncoming=step(),looksAtOncoming=look;
   vehicle.position.z=from.z+2.6;const adjacent=step(.3);
   vehicle.position.z=from.z;vehicle.velocity.x=6;const drivingAway=step();
+  vehicle.position.x=from.x-5;look=false;const overtaking=step(),looksBehind=look;
+  vehicle.position.z=from.z+2.6;const overtakingInAdjacentLane=step(.3);
+  vehicle.position.z=from.z;vehicle.position.x=from.x-4;vehicle.velocity.x=1.9;
+  const distantOvertake=step(.3);
   ctx.playerDistance=40;const n=queries;const farFromDan=step();
-  return {approaching,turned,held,resumes,parked,distant,elevated,blocked,looksAtStoppedCar,creeping,beside,movingAwayFromOverlap,oncoming,looksAtOncoming,adjacent,drivingAway,farFromDan,skipped:queries===n};
+  return {approaching,turned,held,resumes,parked,distant,elevated,blocked,looksAtStoppedCar,creeping,beside,movingAwayFromOverlap,oncoming,looksAtOncoming,adjacent,drivingAway,overtaking,looksBehind,overtakingInAdjacentLane,distantOvertake,farFromDan,skipped:queries===n};
  });
  assert.deepEqual(result,{approaching:'wait',turned:true,held:'wait',resumes:'walk',
-  parked:'walk',distant:'walk',elevated:'walk',blocked:'wait',looksAtStoppedCar:true,creeping:'wait',beside:'walk',movingAwayFromOverlap:'walk',oncoming:'wait',looksAtOncoming:true,adjacent:'walk',drivingAway:'walk',farFromDan:'walk',skipped:true});
+  parked:'walk',distant:'walk',elevated:'walk',blocked:'wait',looksAtStoppedCar:true,creeping:'wait',beside:'walk',movingAwayFromOverlap:'walk',oncoming:'wait',looksAtOncoming:true,adjacent:'walk',drivingAway:'walk',overtaking:'wait',looksBehind:true,overtakingInAdjacentLane:'walk',distantOvertake:'walk',farFromDan:'walk',skipped:true});
  const horn=await inner.evaluate(()=>{
   const g=window.__game;
   const ped=g.peds.all.find(p=>p.brain?.residentId==='resident-6');
@@ -87,5 +91,5 @@ try {
  });
  assert.deepEqual(horn,{wall:true,floor:true,distance:true,otherCar:true,reacted:true,stopped:true,look:true,cooldown:true});
  assert.deepEqual(faults,[]);
- console.log('PASS real entry and resident runtime: yields, looks, resumes; waits for blocked crossings at low speed, then resumes; yields to head-on traffic without stopping for the adjacent lane or a car pulling away; and reacts once to a nearby visible player horn.');
+ console.log('PASS real entry and resident runtime: yields, looks, resumes; waits for blocked crossings at low speed, then resumes; yields to head-on traffic and faster cars approaching from behind without stopping for adjacent traffic or cars pulling away; and reacts once to a nearby visible player horn.');
 }finally{await browser.close()}

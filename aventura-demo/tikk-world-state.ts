@@ -262,10 +262,8 @@ class ResidentBrain implements PedBrain {
     continue;
    }
    const alignment=(nx*vx+nz*vz)/vehicleSpeed;
-   // A car heading straight toward the pedestrian matters too. A same-direction
-   // vehicle ahead is pulling away; for a head-on approach use the narrower
-   // vehicle width so activity in the adjacent lane does not halt the route.
-   if(alignment>.83)continue;
+   // A faster vehicle can also approach from behind along the same path.
+   // Time to closest approach rejects cars pulling away or unable to catch up.
    const rx=car.position.x-pos.x,rz=car.position.z-pos.z;
    if(rx*vx+rz*vz>=0)continue;
    const relX=vx-nx*speed,relZ=vz-nz*speed;
@@ -273,7 +271,7 @@ class ResidentBrain implements PedBrain {
    if(t<=0||t>time)continue;
    const width=(car as IVehicle&{width?:number}).width;
    const halfWidth=typeof width==='number'&&Number.isFinite(width)&&width>0?width/2:.95;
-   const clearance=alignment<-.83?Math.min(2.2,halfWidth+.48):Math.min(2.2,1.05+car.length*.12);
+   const clearance=Math.abs(alignment)>.83?Math.min(2.2,halfWidth+.48):Math.min(2.2,1.05+car.length*.12);
    if((rx+relX*t)**2+(rz+relZ*t)**2<clearance**2){closest=car;time=t;}
   }
   // Avoid visible start/stop flicker between adjacent physics updates.
