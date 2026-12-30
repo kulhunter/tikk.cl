@@ -282,6 +282,37 @@ try {
   await page.emulateMedia({reducedMotion:'reduce'});
   await frame().waitForFunction(() => window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').rotation.x===-.08);
   assert.deepEqual(await cloth(), {visible:true,x:-.08,z:0}, 'Reduced Motion leaves the pennant present and still');
+  const shutter = await frame().evaluate(() => {
+    const g = window.__game, port = g.systems.get('tikk-port');
+    const spot = port.spots.find(spot => spot.data.id === 'waffle_hut');
+    const saved = { check: port.staffCheckLeft, staffed: spot.staffed, amount: spot.shutterAmount };
+    const mesh = spot.shutter;
+    const read = () => ({visible:mesh.visible, height:mesh.scale.y, top:mesh.position.y+mesh.scale.y/2});
+    // Force only the staffing sample, leaving geometry updates in the real scene.
+    // Reduced Motion was enabled above: the shutter should use the settled pose.
+    try {
+      port.staffCheckLeft = 20;
+      spot.staffed = false;
+      port.update();
+      const closed = read();
+      spot.staffed = true;
+      port.update();
+      const open = read();
+      spot.staffed = null;
+      port.update();
+      const unknown = read();
+      return {closed,open,unknown};
+    } finally {
+      spot.staffed = saved.staffed;
+      spot.shutterAmount = saved.amount;
+      port.staffCheckLeft = saved.check;
+      port.update();
+    }
+  });
+  assert.equal(shutter.closed.visible, true, 'unattended service window is covered');
+  assert.ok(Math.abs(shutter.closed.height-1.33)<1e-5 && Math.abs(shutter.closed.top-1.945)<1e-5);
+  assert.equal(shutter.open.visible, false, 'staffed service window is uncovered');
+  assert.equal(shutter.unknown.visible, false, 'unavailable staffing data does not close a window');
   await frame().evaluate(p => window.__game.player.teleport({...p,x:p.x + 84}), door);
   await frame().waitForFunction(() => !window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').visible);
 

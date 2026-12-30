@@ -11,6 +11,8 @@ import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System'
 
 const TOUR_REWARD = 60;
 const PENNANT_RANGE = 55;
+const SHUTTER_RANGE = 46;
+const SHUTTER_HEIGHT = 1.33;
 
 function harborPennantGeometry(): ShapeGeometry {
   const cloth = new Shape();
@@ -29,6 +31,7 @@ type Spot = {
   data: Place; center: V3; door: V3; outwardX: number; outwardZ: number; pin: Blip; root: Group; lamp: MeshStandardMaterial;
   sign: MeshStandardMaterial; glass: MeshStandardMaterial; glow: MeshBasicMaterial; staffLight: number;
   pennant: Mesh; pennantPhase: number;
+  shutter: Mesh | null; shutterAmount: number; staffed: boolean | null;
 };
 
 class Port implements GameSystem {
@@ -69,6 +72,18 @@ class Port implements GameSystem {
     const shade = this.makeMat('#252d32', .67, .3);
     const pennantCloth = this.makeMat('#dc8862', .94, 0);
     pennantCloth.side = DoubleSide;
+    const shutterMat = this.makeMat('#ffffff', .77, .28);
+    shutterMat.map = this.makeTexture(16, 64, c => {
+      // Narrow horizontal profiles on a reusable coastal metal finish.
+      c.fillStyle = '#53636a';
+      c.fillRect(0, 0, 16, 64);
+      for (let i = 0; i < 64; i += 8) {
+        c.fillStyle = '#677981';
+        c.fillRect(0, i, 16, 2);
+        c.fillStyle = '#37474f';
+        c.fillRect(0, i + 6, 16, 2);
+      }
+    });
     const glowMap = this.makeTexture(96, 96, (c) => {
       const gradient = c.createRadialGradient(48, 48, 0, 48, 48, 48);
       gradient.addColorStop(0, 'rgba(255,255,255,.8)');
@@ -161,9 +176,20 @@ class Port implements GameSystem {
       pennant.position.set(awningX + awningWidth / 2 - .45, 2.70, 1.51);
       pennant.visible = false;
       facade.add(pennant);
+      // One street-facing service window rolls down when its post is unattended.
+      const serviceWindow = facade.children.find(child => child.name === 'tikk-port-window');
+      const shutter = serviceWindow ? new Mesh(this.quad, shutterMat) : null;
+      if (shutter && serviceWindow) {
+        shutter.name = `tikk-port-shutter:${place.id}`;
+        shutter.position.set(serviceWindow.position.x, 1.945, .326);
+        shutter.scale.set(2.36, .01, 1);
+        shutter.visible = false;
+        facade.add(shutter);
+      }
       this.batchFacadeTrim(facade);
       this.spots.push({
         pennant, pennantPhase: PLACES.indexOf(place) * 1.9,
+        shutter, shutterAmount: 0, staffed: null,
         data: place, center: { x, y: ground, z }, door: l.door, outwardX: nx, outwardZ: nz, root: facade, lamp, sign, glass, glow, staffLight: 0,
         pin: { id: 'tikk-port:' + l.id, kind: 'contact', position: { x: l.door.x + nx * 5, y: l.door.y, z: l.door.z + nz * 5 } },
       });
@@ -234,7 +260,8 @@ class Port implements GameSystem {
       }
       if (spot.root.visible) {
         if (checkStaff) {
-          if (night > .025 && portStaffAtPost(g, spot.data.id) === true) this.staffedPlaces.add(spot.data.id);
+          spot.staffed = portStaffAtPost(g, spot.data.id);
+          if (night > .025 && spot.staffed === true) this.staffedPlaces.add(spot.data.id);
           else this.staffedPlaces.delete(spot.data.id);
         }
         const target = this.staffedPlaces.has(spot.data.id) ? night : 0;
@@ -243,6 +270,20 @@ class Port implements GameSystem {
       } else {
         this.staffedPlaces.delete(spot.data.id);
         spot.staffLight = 0;
+        spot.staffed = null;
+      }
+      if (spot.shutter) {
+        const close = spot.staffed === false ? 1 : 0;
+        // Far away, use the settled pose without animating it.
+        spot.shutterAmount = distance >= SHUTTER_RANGE || this.reduceMotion.matches
+          ? close : MathUtils.damp(spot.shutterAmount, close, 4.5, Math.min(.1, g.time.realDt));
+        if (Math.abs(close - spot.shutterAmount) < .012) spot.shutterAmount = close;
+        const height = SHUTTER_HEIGHT * spot.shutterAmount;
+        spot.shutter.visible = height > .015;
+        if (spot.shutter.visible) {
+          spot.shutter.scale.y = height;
+          spot.shutter.position.y = 1.945 - height / 2;
+        }
       }
       if (!playing || g.player.isMounted || this.seen.has(spot.data.id)) continue;
       const dx = p.x - spot.door.x, dz = p.z - spot.door.z;
