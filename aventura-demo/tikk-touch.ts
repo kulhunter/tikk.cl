@@ -235,11 +235,15 @@ class Touch implements GameSystem {
         const last = this.game.state.blips.find(b => b.kind === 'lastRide');
         const nav = this.game.navigation;
         if (!last || !nav) return;
-        if (nav.waypoint?.x === last.position.x && nav.waypoint.z === last.position.z) return;
+        if (nav.waypoint?.x === last.position.x && nav.waypoint.z === last.position.z) {
+          nav.setWaypoint(null);
+          this.game.audio.play('ui.back');
+          return;
+        }
         nav.setWaypoint({ ...last.position });
         this.game.audio.play('ui.map.pin');
       });
-      route.title = 'Marca en el GPS el lugar donde está el último auto';
+      route.title = 'Marca o quita la ruta GPS al último auto';
       route.classList.add('tikk-touch-map-last-route');
       route.hidden = true;
       this.lastRideRouteButton = route;

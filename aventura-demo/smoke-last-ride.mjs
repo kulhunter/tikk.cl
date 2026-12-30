@@ -109,6 +109,13 @@ try{
   const pin=await lastRideWaypoint();
   const current=await marker();
   assert.deepEqual({x:pin.x,z:pin.z},{x:current.position.x,z:current.position.z});
+  await gpsCar.tap();
+  await f.waitForFunction(()=>document.querySelector('.tikk-touch-map-last-route')?.getAttribute('aria-pressed')==='false');
+  assert.equal(await f.evaluate(()=>window.__game.navigation.waypoint),null,'pressed car route toggles off');
+  assert.ok(await mapCanvas.isVisible(),'toggling a car destination does not close the map');
+  await gpsCar.tap();
+  await f.waitForFunction(()=>document.querySelector('.tikk-touch-map-last-route')?.getAttribute('aria-pressed')==='true');
+  assert.deepEqual(await lastRideWaypoint(),pin,'the destination is available again after toggling it off');
   await b('Cerrar mapa').tap();
   await mapCanvas.waitFor({state:'hidden'});
   assert.deepEqual(await lastRideWaypoint(),pin);
