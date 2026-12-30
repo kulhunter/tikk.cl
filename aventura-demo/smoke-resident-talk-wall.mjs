@@ -142,12 +142,18 @@ try {
     return pin;
   });
   assert.equal(await visitPorts(['waffle_hut']),2);
-  await readTourLine('Te quedan dos locales por conocer. En el mapa puedes marcar el más cercano.');
+  const nearestVenue=await inner.evaluate(()=>{
+    const g=window.__game,p=g.player.position;
+    return [['store_gellhorn','Almacén La Dársena'],['gas_station','Estación Marea']]
+      .map(([id,name])=>{const {door}=g.world.landmarks.byId(id);return {name,d:Math.hypot(p.x-door.x,p.z-door.z)};})
+      .sort((a,b)=>a.d-b.d)[0].name;
+  });
+  await readTourLine('Te quedan dos locales por conocer. El más cercano es '+nearestVenue+'. Puedes marcarlo en Lugares del puerto.');
   await endChat.tap();
   await dialogue.waitFor({state:'hidden'});
   await endChat.waitFor({state:'hidden'});
   assert.equal(await visitPorts(['store_gellhorn']),1);
-  await readTourLine('Te queda un local por conocer. Puedes marcarlo en Lugares del puerto.');
+  await readTourLine('Te queda un local por conocer: Estación Marea. Puedes marcarlo en Lugares del puerto.');
   await endChat.tap();
   await dialogue.waitFor({state:'hidden'});
   assert.equal(await visitPorts(['gas_station']),0);

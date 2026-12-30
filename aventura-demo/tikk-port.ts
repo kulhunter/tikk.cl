@@ -268,6 +268,21 @@ class Port implements GameSystem {
     }
   }
 
+  get nextTourVenue(): string | null {
+    return this.closestUnvisited()?.data.name ?? null;
+  }
+
+  private closestUnvisited(): Spot | null {
+    const position = this.game.player.position;
+    let closest: Spot | null = null, best = Infinity;
+    for (const spot of this.spots) {
+      if (this.seen.has(spot.data.id)) continue;
+      const metres = Math.hypot(position.x - spot.door.x, position.z - spot.door.z);
+      if (metres < best) { closest = spot; best = metres; }
+    }
+    return closest;
+  }
+
   get tourRemaining(): number | null {
     if (!this.spots.length) return null;
     return this.spots.reduce((count, spot) => count + Number(!this.seen.has(spot.data.id)), 0);
@@ -345,13 +360,7 @@ class Port implements GameSystem {
     next.type = 'button';
     next.textContent = 'Marcar próximo lugar';
     next.addEventListener('click', () => {
-      const position = this.game.player.position;
-      let closest: Spot | null = null, best = Infinity;
-      for (const spot of this.spots) {
-        if (this.seen.has(spot.data.id)) continue;
-        const metres = Math.hypot(position.x - spot.door.x, position.z - spot.door.z);
-        if (metres < best) { closest = spot; best = metres; }
-      }
+      const closest = this.closestUnvisited();
       if (closest) mark(closest, next);
     });
     this.mapNext = next;

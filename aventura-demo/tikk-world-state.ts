@@ -494,13 +494,14 @@ function updateInteraction(game:Game,access:TalkAccess):void {
  if(shiftHint)lines.push({speaker:resident.name,text:shiftHint});
  else lines.push({speaker:resident.name,text:residentLine(resident,activeState??{day:1,minute:0})});
  if(post){
-  const remaining=game.systems.get<GameSystem & { readonly tourRemaining: number|null }>('tikk-port')?.tourRemaining;
+  const tour=game.systems.get<GameSystem & { readonly tourRemaining: number|null; readonly nextTourVenue: string|null }>('tikk-port');
+  const remaining=tour?.tourRemaining, next=tour?.nextTourVenue;
   const tip=remaining===0
    ? 'Ya pasaste por los tres locales. Gracias por recorrer el barrio, Dan.'
    : remaining===1
-    ? 'Te queda un local por conocer. Puedes marcarlo en Lugares del puerto.'
+    ? (next ? 'Te queda un local por conocer: '+next+'. Puedes marcarlo en Lugares del puerto.' : 'Te queda un local por conocer.')
     : remaining===2
-     ? 'Te quedan dos locales por conocer. En el mapa puedes marcar el más cercano.'
+     ? (next ? 'Te quedan dos locales por conocer. El más cercano es '+next+'. Puedes marcarlo en Lugares del puerto.' : 'Te quedan dos locales por conocer.')
      : first ? post.tip : null;
   if(tip)lines.push({speaker:resident.name,text:tip});
  }
