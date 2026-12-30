@@ -36,18 +36,26 @@ let talkingTo:string|null=null;
 const metResidents=new Set<string>();
 const residentPeds=new Map<string,ResidentPedRecord>();
 
-/** Physical staffing, not opening hours; unknown until the resident is simulated. */
-export function portStaffAtPost(game: Game, landmark: string): boolean | null {
+/** Actual simulation state, not opening hours or an estimated arrival. */
+export function portStaffStatus(game: Game, landmark: string): 'at-post' | 'on-way' | 'away' | null {
  if (activeGame !== game || !activeState) return null;
  for (const [id, post] of PORT_POSTS) {
   if (post.landmark !== landmark) continue;
   const record = residentPeds.get(id);
   if (!record?.ped.isAlive || record.ped.brain !== record.brain) return null;
   const work = portWorkPoint(game, id);
-  return Boolean(work && currentGoal(record.resident, activeState.minute) === 'work'
-   && record.brain.shiftPhase === 'working' && Math.hypot(record.ped.position.x - work.x, record.ped.position.z - work.z) <= 1.3);
+  if (!work || currentGoal(record.resident, activeState.minute) !== 'work') return 'away';
+  if (record.brain.shiftPhase === 'walking-to-work') return 'on-way';
+  return record.brain.shiftPhase === 'working' && Math.hypot(record.ped.position.x - work.x, record.ped.position.z - work.z) <= 1.3
+   ? 'at-post' : 'away';
  }
  return null;
+}
+
+/** Window lights and physical signage still only signal someone actually at their post. */
+export function portStaffAtPost(game: Game, landmark: string): boolean | null {
+ const status = portStaffStatus(game, landmark);
+ return status === null ? null : status === 'at-post';
 }
 
 function clock(minute:number):string { const m=((minute%1440)+1440)%1440; return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }

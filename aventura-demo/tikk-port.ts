@@ -5,7 +5,7 @@ import {
 import type { V3 } from '../../core/entities';
 import type { Game } from '../../core/Game';
 import { Config } from '../../core/Config';
-import { portStaffAtPost } from '../../tikk-world-state';
+import { portStaffAtPost, portStaffStatus } from '../../tikk-world-state';
 import type { Blip } from '../../core/GameState';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 
@@ -529,11 +529,13 @@ class Port implements GameSystem {
   /** Presence, not advertised hours. A resident outside simulation range is unknown. */
   private refreshMapStaff(): void {
     for (const [id, staff] of this.mapStaff) {
-      const working = portStaffAtPost(this.game, id);
-      const label = working === null ? 'Turno sin confirmar' : working ? 'Hay alguien de turno' : 'Sin encargado en el local';
+      const state = portStaffStatus(this.game, id);
+      const label = state === null ? 'Turno sin confirmar'
+        : state === 'at-post' ? 'Hay alguien de turno'
+          : state === 'on-way' ? 'En camino al local' : 'Sin encargado en el local';
       if (staff.textContent === label) continue;
       staff.textContent = label;
-      staff.classList.toggle('is-staffed', working === true);
+      staff.classList.toggle('is-staffed', state === 'at-post');
     }
   }
 

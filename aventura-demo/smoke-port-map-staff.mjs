@@ -68,7 +68,24 @@ try {
   assert.match(await merchant.getAttribute('aria-describedby'), /tikk-port-visit-store_gellhorn tikk-port-staff-store_gellhorn/);
   assert.deepEqual(await waypoint(), pin);
 
-  // Game time can pause with the full map. Refresh the status when the map is reopened.
+  // Put the real actor farther down the sidewalk. Their brain must enter the
+  // work commute; the map must not call the shop staffed until they get there.
+  await close();
+  await frame.evaluate(() => {
+    const game = window.__game, site = game.world.landmarks.byId('store_gellhorn');
+    const actor = game.peds.all.find(p => p.brain?.residentId === 'resident-3');
+    if (!actor) throw Error('Live La Dársena resident not found');
+    actor.teleport({ x: site.door.x + 12 * Math.cos(site.doorHeading), y: site.door.y,
+      z: site.door.z - 12 * Math.sin(site.doorHeading) });
+  });
+  await frame.waitForFunction(() => window.__game.peds.all.some(p =>
+    p.brain?.residentId === 'resident-3' && p.brain.shiftPhase === 'walking-to-work'));
+  await open();
+  assert.equal(await staff.innerText(), 'En camino al local');
+  assert.equal(await staff.evaluate(el => el.classList.contains('is-staffed')), false);
+  assert.deepEqual(await waypoint(), pin);
+
+  // Game time can pause with the full map. Refresh the status when reopened.
   await close();
   await frame.evaluate(() => { window.__TIKK_WORLD_STATE__.npcs.find(n => n.id === 'resident-3').goal = 'rest'; });
   await frame.waitForFunction(() => window.__game.worldRoot.getObjectByName('placa-la-darsena')?.userData.staffed === false);
@@ -86,7 +103,7 @@ try {
   await close();
   assert.deepEqual(await waypoint(), expected);
   assert.deepEqual(errors, []);
-  console.log('Port map from the real homepage: unknown, on duty, and away; GPS unchanged until tapped. Portrait and landscape.');
+  console.log('Port map from the real homepage: unknown, on duty, on the way, and away; GPS unchanged until tapped. Portrait and landscape.');
 } finally {
   await browser.close();
 }
