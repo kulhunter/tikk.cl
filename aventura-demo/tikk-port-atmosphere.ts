@@ -176,7 +176,8 @@ class PortAtmosphere implements GameSystem {
 
     this.puddleMaterial.color.copy(SKY_SHEEN).lerp(NIGHT_SHEEN, world.night01);
     this.puddleMaterial.opacity = .52 * amount;
-    this.rain.visible = drops > .08;
+    // Keep damp surfaces, fog and shelter feedback without close-camera motion.
+    this.rain.visible = drops > .08 && !this.reduceMotion.matches;
     if (this.rain.visible) this.moveRain(dt, drops);
   }
 
@@ -260,8 +261,8 @@ class PortAtmosphere implements GameSystem {
       this.segments[j + 5] = z + .021;
     }
     // Runoff falls just beyond the street-facing edge, not under the sheltered area.
-    // Keep it in the original rain draw call and skip the extra motion on request.
-    if (intensity > .25 && !this.reduceMotion.matches) {
+    // Keep it in the original rain draw call.
+    if (intensity > .25) {
       const elapsed = this.game.time.realElapsed;
       for (const roof of roofs) {
         if (Math.hypot(roof.lipX - c.x, roof.lipZ - c.z) > 9) continue;

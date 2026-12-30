@@ -112,7 +112,7 @@ try {
     assert.ok(Math.abs(actual[7] - top) < .00005, id + ': line clipped at roof height');
     assert.deepEqual(actual.slice(9), unshielded.slice(15), id + ': precipitation above the roof remains');
   }
-  // Hold the same camera and precipitation for both samples. Only the lip runoff changes.
+  // Position the camera by the roof lip and verify its ordinary runoff.
   const runoff = () => frame.evaluate(() => {
     const g = window.__game, system = g.systems.get('tikk-port-atmosphere');
     const rain = g.worldRoot.getObjectByName('tikk-port-drizzle');
@@ -137,9 +137,28 @@ try {
   assert.ok(lip.every(p => Math.abs(p.along) < .46 && p.outward > .55 &&
     p.low >= -1.81 && p.high <= .001 && p.high >= p.low));
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  assert.deepEqual(await runoff(), [], 'reduce motion disables extra runoff without altering awning shelter');
+  await frame.waitForFunction(() => window.__game.worldRoot.getObjectByName('tikk-port-drizzle')?.visible === false);
+  const reduced = await frame.evaluate(() => {
+    const g = window.__game, system = g.systems.get('tikk-port-atmosphere');
+    const rain = g.worldRoot.getObjectByName('tikk-port-drizzle');
+    const puddles = g.worldRoot.getObjectByName('tikk-port-puddles');
+    const position = rain.geometry.attributes.position;
+    const version = position.version;
+    for (let i = 0; i < 6; i++) system.update(.016);
+    return { visible: rain.visible, uploads: position.version - version,
+      wet: puddles.parent.visible && puddles.count > 0 && puddles.material.opacity > 0,
+      fog: g.scene.fog === system.coastFog, version };
+  });
+  const { version: reducedVersion, ...reducedState } = reduced;
+  assert.deepEqual(reducedState, { visible: false, uploads: 0, wet: true, fog: true },
+    'reduced motion hides running rain and leaves static weather active');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await frame.waitForFunction(version => {
+    const rain = window.__game.worldRoot.getObjectByName('tikk-port-drizzle');
+    return rain?.visible && rain.geometry.attributes.position.version > version;
+  }, reducedVersion);
   assert.equal(result.shielded, result.unshielded);
   assert.equal(result.gl, 0);
   assert.deepEqual(faults, []);
-  console.log('Mobile home, all three awnings: outside unchanged, drops clipped at the roof and none below; draw calls:', result.shielded);
+  console.log('Mobile home, all three awnings: outside unchanged, drops clipped at the roof, Reduced Motion pauses all rain uploads and keeps puddles/fog; draw calls:', result.shielded);
 } finally { await browser.close(); }
