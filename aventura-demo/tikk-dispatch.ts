@@ -28,6 +28,7 @@ class Dispatch implements GameSystem {
   private readonly materials = COLORS.map((color) => new MeshStandardMaterial({ color, roughness: .76 }));
   private readonly trim = new MeshStandardMaterial({ color: new Color('#2d302b'), metalness: .36, roughness: .55 });
   private point: V3 | null = null;
+  private frontage: { door: V3; nx: number; nz: number } | null = null;
   private open = false;
   private sorted = 0;
   private completed = false;
@@ -41,6 +42,7 @@ class Dispatch implements GameSystem {
     if (!shop || !ui) return;
     const { door, doorHeading } = shop;
     const nx = Math.sin(doorHeading), nz = Math.cos(doorHeading);
+    this.frontage = { door, nx, nz };
     // Set the player station in front of the storefront, not inside the doorway or in traffic.
     const x = door.x + nx * .58 + nz * 2.4;
     const z = door.z + nz * .58 - nx * 2.4;
@@ -147,9 +149,12 @@ class Dispatch implements GameSystem {
   }
 
   private canUse(): boolean {
-    if (!this.point) return false;
+    if (!this.point || !this.frontage) return false;
     const g = this.g;
     const p = g.player.position;
+    const { door, nx, nz } = this.frontage;
+    // The nearby prompt belongs to the sidewalk, not positions through La Dársena’s facade.
+    if ((p.x - door.x) * nx + (p.z - door.z) * nz < -.25) return false;
     return Math.hypot(p.x - this.point.x, p.z - this.point.z) <= ACCEPT_RADIUS
       && Math.abs(p.y - this.point.y) < 2 && !g.input.isBlocked && !g.player.isMounted && g.player.isAlive
       && !g.state.interior && !g.ui?.isModal && !g.ui?.dialogue.active && !g.missions?.active
