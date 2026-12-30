@@ -262,8 +262,30 @@ try {
   await frame.waitForFunction(() => window.__game.input.isDown('KeyW'));
   await touch('touchEnd', []);
   await frame.waitForFunction(() => !window.__game.input.isDown('KeyW'));
-  await view.getByRole('button', { name: 'Bajar', exact: true }).tap();
-  await frame.waitForFunction(() => !window.__game.player.isMounted);
+  const exit = view.getByRole('button', { name: 'Bajar', exact: true });
+  const exitHint = view.locator('.tikk-touch-vehicle-hint');
+  // Control just the speed input to the UI guard; the final tap dismounts normally.
+  await frame.evaluate(() => {
+    const state = window.__game.vehicles.playerVehicle.state;
+    const descriptor = Object.getOwnPropertyDescriptor(state, 'speedMs');
+    window.testExitSpeed = { value: 12, restore: () => Object.defineProperty(state, 'speedMs', descriptor) };
+    Object.defineProperty(state, 'speedMs', { configurable: true, get: () => window.testExitSpeed.value, set() {} });
+  });
+  try {
+    await exit.tap();
+    await exitHint.filter({ hasText: /^Frena para bajar$/ }).waitFor();
+    await frame.evaluate(() => { window.testExitSpeed.value = 0; });
+    await exitHint.filter({ hasText: /^Ya puedes bajar · toca Bajar$/ }).waitFor();
+    assert.equal(await frame.evaluate(() => window.__game.player.isMounted), true, 'slowing never exits automatically');
+  } finally {
+    await frame.evaluate(() => {
+      window.testExitSpeed.restore();
+      delete window.testExitSpeed;
+    });
+  }
+  await exit.tap();
+  await frame.waitForFunction(() => !window.__game.player.isMounted &&
+    document.querySelector('.tikk-touch-vehicle-hint')?.textContent === '');
   await actions.tap();
   assert.equal(await horn.count(), 0, 'horn is unavailable on foot');
   assert.equal(await frame.evaluate(() => window.playerHornEvents.length), 1);

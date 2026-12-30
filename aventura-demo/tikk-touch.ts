@@ -6,6 +6,8 @@ import './touch.css';
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const;
 const NONE = -1;
 const ENTERING_VEHICLE = 'Subiendo al auto…';
+const BRAKE_TO_EXIT = 'Frena para bajar';
+const READY_TO_EXIT = 'Ya puedes bajar · toca Bajar';
 const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyK', 'KeyE', 'KeyB'] as const;
 const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyK: 'Revisar punto', KeyE: 'Interactuar', KeyB: 'Iniciar carrera' } as const;
 
@@ -334,6 +336,12 @@ class Touch implements GameSystem {
     if (!this.actions.hidden) this.refreshVehicleActions();
     const car = ready && this.mounted ? this.game.vehicles?.playerVehicle : null;
     const speed = car?.isAlive ? car.state : null;
+    const hint = this.vehicleHint.textContent;
+    if (speed && (hint === BRAKE_TO_EXIT || hint === READY_TO_EXIT)) {
+      // Update feedback only; slowing down never dismounts automatically.
+      const nextHint = this.exitWouldHurt() ? BRAKE_TO_EXIT : READY_TO_EXIT;
+      if (hint !== nextHint) this.vehicleHint.textContent = nextHint;
+    }
     const hideSpeed = !speed;
     if (this.speedReadout.hidden !== hideSpeed) this.speedReadout.hidden = hideSpeed;
     if (speed) {
@@ -534,7 +542,7 @@ class Touch implements GameSystem {
     // Bajar is the safe mobile action; keyboard bail-out stays unchanged.
     if (this.exitWouldHurt()) {
       this.clearExitPress();
-      this.showVehicleHint('Frena para bajar');
+      this.showVehicleHint(BRAKE_TO_EXIT);
       return;
     }
     this.clearVehicleHint();
@@ -582,7 +590,7 @@ class Touch implements GameSystem {
     } else if (--press.gap === 0) {
       if (this.exitWouldHurt()) {
         this.clearExitPress();
-        this.showVehicleHint('Frena para bajar');
+        this.showVehicleHint(BRAKE_TO_EXIT);
         return;
       }
       press.attempts++;
