@@ -206,6 +206,28 @@ try {
   assert.ok(brake);
   const center = (box, id) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2, id });
   const gasFinger = center(pedal, 1);
+  // Reproduce same-frame mixed input: a keyboard-style activation queued just
+  // before a real touch reaches the pedal must still give brake priority.
+  await gasControl.evaluate(el => {
+    window.mixedPedal = null;
+    el.addEventListener('pointerdown', e => {
+      if (!e.isTrusted || e.pointerType !== 'touch') return;
+      [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Freno / Reversa').click();
+    }, { capture: true, once: true });
+    el.addEventListener('pointerdown', () => {
+      const input = window.__game.input;
+      window.mixedPedal = { gas: input.isDown('KeyW'), brake: input.isDown('KeyS') };
+    }, { once: true });
+  });
+  await touch('touchStart', [gasFinger]);
+  assert.deepEqual(await frame.evaluate(() => window.mixedPedal), { gas: false, brake: true });
+  await touch('touchEnd', []);
+  await frame.waitForFunction(() => !window.__game.input.isDown('KeyS'));
+  // A pending keyboard-style tap of the same pedal must transfer ownership to
+  // the finger and survive frame cleanup until that finger releases.
+  await gasControl.evaluate(el => el.addEventListener('pointerdown', e => {
+    if (e.isTrusted && e.pointerType === 'touch') el.click();
+  }, { capture: true, once: true }));
   const hitGas = await gasControl.evaluate(el => {
     const box = el.getBoundingClientRect();
     return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));

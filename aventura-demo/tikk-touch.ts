@@ -633,6 +633,7 @@ class Touch implements GameSystem {
     el.addEventListener('pointerdown', e => {
       if (!this.playing || (e.pointerType === 'mouse' && e.button !== 0)) return;
       if (this.holds.has(e.pointerId)) return;
+      if (this.mounted && code === 'KeyW' && this.pulses.has('KeyS')) return;
       for (const [id, press] of this.holds) {
         if (e.pointerType !== 'touch') return;
         if (!this.mounted) {
@@ -651,6 +652,8 @@ class Touch implements GameSystem {
       if (this.mounted && code === 'KeyS' && this.pulses.delete('KeyW')) this.game.input.release('KeyW');
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
+      // Transfer a pending tap to this held pointer instead of releasing it at frame end.
+      this.pulses.delete(code);
       this.holds.set(e.pointerId, { code, observed: false });
       this.game.input.hold(code);
     }, { signal });
