@@ -199,7 +199,7 @@ try {
   assert.deepEqual(await frame.evaluate(() => ({ ...window.__game.state.waypoint })), detour,
     'a deliberately selected map pin survives advancing the job');
   await view.getByRole('button', { name: 'Acciones' }).tap();
-  await view.getByRole('button', { name: 'Encargo de la Costa' }).tap();
+  await view.getByRole('button', { name: 'Retomar GPS del encargo', exact: true }).tap();
   const followsObjective = () => {
     const { blips, waypoint } = window.__game.state;
     const stop = blips.find(b => b.id === 'tikk-coast-run').position;
