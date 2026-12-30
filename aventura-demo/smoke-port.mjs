@@ -59,6 +59,55 @@ try {
   assert.equal(state.fronts, 3);
   assert.ok(state.coatings.every(c => c.width === 512 && c.height === 128 && c.shared && c.tones > 12),
     'facade weathering is baked into each shared original-size texture');
+  // Render one isolated facade from the real game with identical materials and
+  // transforms, first as batches and then as separate meshes (the old path).
+  const trimProof = await gFrame.evaluate(() => {
+    const g = window.__game, renderer = g.renderer;
+    const source = g.worldRoot.getObjectByName('tikk-port-facade:waffle_hut');
+    const scene = new g.scene.constructor();
+    const facade = source.clone();
+    facade.position.set(0, 0, 0);
+    facade.rotation.set(0, 0, 0);
+    facade.visible = true;
+    // Count the whole facade, not changes in per-piece culling.
+    facade.traverse(object => { object.frustumCulled = false; });
+    scene.add(facade);
+    const camera = g.viewCamera.clone();
+    camera.position.set(0, 2, 55);
+    camera.lookAt(0, 2, 0);
+    camera.updateMatrixWorld(true);
+    const draw = () => {
+      renderer.info.reset();
+      renderer.actualRender.call(renderer, scene, camera);
+      const {calls, triangles} = renderer.info.render;
+      return { calls, triangles };
+    };
+    const batches = facade.children.filter(m => m.name === 'tikk-port-trim-batch');
+    const batched = draw();
+    const matrix = new facade.matrix.constructor();
+    const Mesh = facade.getObjectByName('tikk-port-coating').constructor;
+    let saved = 0;
+    for (const batch of batches) {
+      for (let i = 0; i < batch.count; i++) {
+        batch.getMatrixAt(i, matrix);
+        const mesh = new Mesh(batch.geometry, batch.material);
+        mesh.frustumCulled = false;
+        mesh.matrixAutoUpdate = false;
+        mesh.matrix.copy(matrix);
+        facade.add(mesh);
+      }
+      saved += batch.count - 1;
+      facade.remove(batch);
+      batch.dispose();
+    }
+    const separate = draw();
+    return { batched, separate, saved, gl: renderer.getContext().getError() };
+  });
+  assert.ok(trimProof.saved >= 6 && trimProof.batched.calls > 0, 'facade renders multiple shared trim parts');
+  assert.equal(trimProof.separate.calls - trimProof.batched.calls, trimProof.saved);
+  assert.equal(trimProof.separate.triangles, trimProof.batched.triangles);
+  assert.equal(trimProof.gl, 0);
+  console.log('PASS facade draw calls (separate → batched):', trimProof.separate.calls, '→', trimProof.batched.calls);
   assert.ok(state.roads, 'all three places are linked by the road graph');
   assert.ok(state.labels.every((l) => l.includes('Por descubrir')));
   assert.equal(state.labels.length, 3, 'each location has exactly one map pin');

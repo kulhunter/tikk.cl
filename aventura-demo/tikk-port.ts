@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CanvasTexture, Color, DoubleSide, Group, Mesh, MeshBasicMaterial,
+  BoxGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Mesh, MeshBasicMaterial,
   MathUtils, MeshStandardMaterial, PlaneGeometry, Shape, ShapeGeometry, SRGBColorSpace,
 } from 'three';
 import type { V3 } from '../../core/entities';
@@ -39,6 +39,7 @@ class Port implements GameSystem {
   private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly materials: (MeshStandardMaterial | MeshBasicMaterial)[] = [];
   private readonly textures: CanvasTexture[] = [];
+  private readonly trimBatches: InstancedMesh[] = [];
   private readonly spots: Spot[] = [];
   private readonly seen = new Set<string>();
   private lastNight = -1;
@@ -160,6 +161,7 @@ class Port implements GameSystem {
       pennant.position.set(awningX + awningWidth / 2 - .45, 2.70, 1.51);
       pennant.visible = false;
       facade.add(pennant);
+      this.batchFacadeTrim(facade);
       this.spots.push({
         pennant, pennantPhase: PLACES.indexOf(place) * 1.9,
         data: place, center: { x, y: ground, z }, door: l.door, outwardX: nx, outwardZ: nz, root: facade, lamp, sign, glass, glow, staffLight: 0,
@@ -308,6 +310,7 @@ class Port implements GameSystem {
     this.mapPlaces?.remove();
     for (const m of this.materials) m.dispose();
     for (const t of this.textures) t.dispose();
+    for (const batch of this.trimBatches) batch.dispose();
     this.cube.dispose();
     this.quad.dispose();
   }
@@ -475,6 +478,32 @@ class Port implements GameSystem {
     texture.colorSpace = SRGBColorSpace;
     this.textures.push(texture);
     return texture;
+  }
+
+  /** Batch static opaque trim per material, keeping named rain/window anchors intact. */
+  private batchFacadeTrim(facade: Group): void {
+    const byMaterial = new Map<MeshStandardMaterial, Mesh[]>();
+    for (const child of facade.children) {
+      if (!(child instanceof Mesh) || child.geometry !== this.cube || child.name ||
+          !(child.material instanceof MeshStandardMaterial) || child.material.transparent) continue;
+      const list = byMaterial.get(child.material) ?? [];
+      list.push(child);
+      byMaterial.set(child.material, list);
+    }
+    for (const [material, parts] of byMaterial) {
+      if (parts.length < 2) continue;
+      const batch = new InstancedMesh(this.cube, material, parts.length);
+      batch.name = 'tikk-port-trim-batch';
+      parts.forEach((part, index) => {
+        part.updateMatrix();
+        batch.setMatrixAt(index, part.matrix);
+      });
+      batch.instanceMatrix.needsUpdate = true;
+      batch.computeBoundingSphere();
+      facade.remove(...parts);
+      facade.add(batch);
+      this.trimBatches.push(batch);
+    }
   }
 
   private box(group: Group, mat: MeshStandardMaterial, x: number, y: number, z: number, w: number, h: number, d: number): Mesh {
