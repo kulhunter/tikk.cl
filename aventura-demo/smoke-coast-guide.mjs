@@ -66,6 +66,7 @@ try {
   assert.equal(await desk.guide.getByRole('button', { name: 'Marcar el comedor' }).isVisible(), false);
   await pulse('KeyJ');
   await desk.frame().waitForFunction(() => window.__game.state.blips.some(b => b.id === 'tikk-coast-run'));
+  await desk.guide.getByText(/J: mostrar ruta/).waitFor();
   await ctx.close();
   console.log('PASS desktop: real title and clicks, V→N and dispatch, GPS without timer, Continue restores progress, J still starts mission');
 
@@ -127,6 +128,31 @@ try {
   });
   assert.deepEqual(restored, { waypoint: original, elapsed: 0, objective: false });
   await restore.waitFor({ state: 'hidden' });
+  const recoveryActions = recovery.ui.getByRole('button', { name: 'Acciones', exact: true });
+  await recoveryActions.tap();
+  await recovery.ui.getByRole('button', { name: 'Encargo de la Costa', exact: true }).tap();
+  await recovery.guide.getByText(/Acciones: retomar GPS/).waitFor();
+  for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+    await recovery.page.setViewportSize(viewport);
+    const manual = await recovery.frame().evaluate(() => {
+      const g = window.__game, p = g.player.position;
+      const point = { x: p.x + 48, y: p.y, z: p.z + 33 };
+      g.navigation.setWaypoint(point);
+      return point;
+    });
+    await recoveryActions.tap();
+    const retake = recovery.ui.getByRole('button', { name: 'Retomar GPS del encargo', exact: true });
+    await retake.waitFor();
+    assert.deepEqual(await recovery.frame().evaluate(() => window.__game.navigation.waypoint), manual);
+    await retake.tap();
+    await recovery.frame().waitForFunction(() => {
+      const g = window.__game;
+      const objective = g.state.blips.find(b => b.id === 'tikk-coast-run');
+      return objective && g.navigation.waypoint?.x === objective.position.x &&
+        g.navigation.waypoint.z === objective.position.z;
+    });
+    await recovery.guide.getByText(/Acciones: retomar GPS/).waitFor();
+  }
   await recoveryPhone.close();
   // Keep the raw CDP gestures in their own fresh context: mobile Chromium can
   // suppress a synthesized click immediately after an emulated drag.

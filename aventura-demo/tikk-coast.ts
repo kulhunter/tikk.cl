@@ -101,8 +101,9 @@ class CoastRun implements GameSystem {
         else this.goTo(this.stop + 1);
       }
     }
+    const routeHint = document.documentElement.classList.contains('tikk-touch-mode') ? 'Acciones: retomar GPS' : 'J: mostrar ruta';
     const text = this.target
-      ? `${this.stop + 1}/${STOPS.length} · ${STOPS[this.stop].task} · ${format(LIMIT - this.time)} · J: mostrar ruta`
+      ? `${this.stop + 1}/${STOPS.length} · ${STOPS[this.stop].task} · ${format(LIMIT - this.time)} · ${routeHint}`
       : this.message + (this.record === null ? '' : ' · Récord ' + format(this.record));
     if (!this.target && this.canAct() && this.guide === 'new') {
       if (g.input.pointerLocked) this.draw('idle', 'Primer encargo: recoge las fotos en el Comedor El Faro. J para iniciar.');
