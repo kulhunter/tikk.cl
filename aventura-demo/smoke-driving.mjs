@@ -175,6 +175,7 @@ try {
   const score = await game.evaluate(() => JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-driving']);
   assert.equal(typeof score.best, 'number');
   assert.ok(score.best > 0 && score.best < 160);
+  assert.ok(score.bestSplit > 0 && score.bestSplit < score.best, 'the record stores its own intermediate split');
   assert.equal(score.precisionClaimed, true, 'three centered stops unlock the precision bonus');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await fv.getByRole('button', { name: 'Continuar' }).click({ timeout: 60000 });
@@ -193,6 +194,7 @@ try {
       g.save.save = () => {};
       drive.deserialize(54);
       const legacy = drive.serialize();
+      let pace = '';
       const play = (offset) => {
         drive.next = 0;
         drive.elapsed = 80; // Do not set a new record, even on the third run.
@@ -209,6 +211,7 @@ try {
           for (const [i, stop] of drive.stops.entries()) {
             Object.defineProperty(g.player, 'position', { configurable: true, value: { ...stop.position, x: stop.position.x + (i === 0 ? offset : 0) } });
             for(let f = 0; f < 6; f++) drive.update();
+            if (i === 1) pace = document.querySelector('#tikk-driving-run div').textContent;
           }
         } finally {
           if (position) Object.defineProperty(g.player, 'position', position);
@@ -222,7 +225,12 @@ try {
       const wide = play(5);
       const perfect = play(0);
       const again = play(0);
-      return { legacy, wide, perfect, again, rewards, count: notifications.filter(n => n.includes('Precisión +$75')).length };
+      drive.deserialize({ best: 54, bestSplit: 40, precisionClaimed: true });
+      const slower = play(0);
+      const showsSlower = pace.includes('Parcial 42 s más lento');
+      drive.deserialize({ best: 54, bestSplit: 70 });
+      const invalid = drive.serialize();
+      return { legacy, wide, perfect, again, slower, showsSlower, invalid, rewards, count: notifications.filter(n => n.includes('Precisión +$75')).length };
     } finally {
       g.economy.add = original.add;
       g.ui.notify = original.notify;
@@ -236,6 +244,8 @@ try {
     wide: { next: -1, best: 54, precisionClaimed: false },
     perfect: { next: -1, best: 54, precisionClaimed: true },
     again: { next: -1, best: 54, precisionClaimed: true },
+    slower: { next: -1, best: 54, bestSplit: 40, precisionClaimed: true }, showsSlower: true,
+    invalid: { best: 54, precisionClaimed: false },
     rewards: [75], count: 1,
   });
   assert.deepEqual(errors, []);

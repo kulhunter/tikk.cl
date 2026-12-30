@@ -49,6 +49,8 @@ class PortDrive implements GameSystem {
   private elapsed = 0;
   private stopped = 0;
   private best: number | null = null;
+  private bestSplit: number | null = null;
+  private split: number | null = null;
   private precision = 0;
   private precisionHold = 0;
   private precisionClaimed = false;
@@ -150,6 +152,7 @@ class PortDrive implements GameSystem {
       if (this.stopped >= HOLD) {
         if (this.precisionHold >= PRECISION_SETTLE) this.precision++;
         if (this.next === this.stops.length - 1) { this.finish(true, '¡Prueba del Puerto completada!'); return; }
+        if (this.next === 1) this.split = this.elapsed;
         this.go(this.next + 1);
       }
       const clock = this.next === 0 ? 'Inicio sin tiempo' : timer(TIME_LIMIT - this.elapsed);
@@ -166,9 +169,12 @@ class PortDrive implements GameSystem {
       this.renderFeedback(advanced ? 'ahead' : phase, this.stopped);
       const way = g.navigation?.waypoint;
       const manual = way && distance(way, current.position) >= .001 ? ' · GPS manual' : '';
+      const delta = this.split !== null && this.bestSplit !== null ? Math.round(this.split - this.bestSplit) : null;
+      const pace = delta === null ? '' : delta === 0 ? ' · Parcial a ritmo de récord'
+        : ` · Parcial ${Math.abs(delta)} s ${delta < 0 ? 'más rápido' : 'más lento'}`;
       const shortcuts = touch ? 'Acciones: GPS o salir' : 'B: GPS · Mayús+B: reiniciar · X: salir';
       this.setText(`Prueba del Puerto · ${this.next + 1}/${this.stops.length} · ${current.label}`,
-        `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock}${manual} · ${shortcuts} · Centradas ${this.precision}/${this.stops.length}${this.precisionClaimed ? '' : ' · Bono $75'}`);
+        `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock}${pace}${manual} · ${shortcuts} · Centradas ${this.precision}/${this.stops.length}${this.precisionClaimed ? '' : ' · Bono $75'}`);
     } else {
       const record = this.best === null ? '' : ` · Récord ${timer(this.best)}`;
       this.renderFeedback('ahead', 0, false);
@@ -176,12 +182,17 @@ class PortDrive implements GameSystem {
     }
   }
 
-  serialize(): unknown { return { best: this.best, precisionClaimed: this.precisionClaimed }; }
+  serialize(): unknown {
+    return { best: this.best, precisionClaimed: this.precisionClaimed,
+      ...(this.bestSplit === null ? {} : { bestSplit: this.bestSplit }) };
+  }
   deserialize(data: unknown): void {
     if (this.next >= 0) this.clear();
-    const saved = typeof data === 'object' && data !== null ? data as { best?: unknown; precisionClaimed?: unknown } : null;
+    const saved = typeof data === 'object' && data !== null ? data as { best?: unknown; bestSplit?: unknown; precisionClaimed?: unknown } : null;
     const best = saved ? saved.best : data; // Old saves stored only the number.
     this.best = typeof best === 'number' && Number.isFinite(best) && best >= 0 && best <= TIME_LIMIT ? best : null;
+    const split = saved?.bestSplit;
+    this.bestSplit = this.best !== null && typeof split === 'number' && Number.isFinite(split) && split > 0 && split < this.best ? split : null;
     this.precisionClaimed = saved?.precisionClaimed === true;
   }
 
@@ -248,6 +259,7 @@ class PortDrive implements GameSystem {
     const previous = this.game.navigation?.waypoint;
     this.previousWaypoint = previous ? { ...previous } : null;
     this.elapsed = 0;
+    this.split = null;
     this.precision = 0;
     this.go(0);
   }
@@ -269,7 +281,10 @@ class PortDrive implements GameSystem {
     this.message = message;
     if (success) {
       const record = this.best === null || this.elapsed < this.best;
-      if (record) this.best = this.elapsed;
+      if (record) {
+        this.best = this.elapsed;
+        this.bestSplit = this.split;
+      }
       if (record) this.game.economy?.add(225, 'mission');
       const bonus = !this.precisionClaimed && this.precision === this.stops.length;
       if (bonus) {
