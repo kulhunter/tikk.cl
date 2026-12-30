@@ -94,9 +94,12 @@ try {
   assert.equal(await staff.innerText(), 'Sin encargado en el local');
   assert.equal(await visit.innerText(), '✓ Visitado');
   assert.deepEqual(await waypoint(), pin);
+  // The venue can sit below the fold of the scrollable option list in landscape.
+  await merchant.scrollIntoViewIfNeeded();
   const option = await merchant.boundingBox();
   const toggle = await summary.boundingBox();
-  assert.ok(option && toggle && option.y >= 0 && option.x + option.width <= 568 && option.y + option.height <= 320);
+  assert.ok(option && toggle && option.height >= 44 && option.y >= 0 && option.x >= 0 &&
+    option.x + option.width <= 568 && option.y + option.height <= 320);
   await merchant.tap();
   const expected = await frame.evaluate(() => window.__game.state.blips.find(b => b.id === 'tikk-port:store_gellhorn').position);
   assert.deepEqual(await waypoint(), expected);
