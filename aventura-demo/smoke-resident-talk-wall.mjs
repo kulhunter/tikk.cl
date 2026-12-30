@@ -28,6 +28,7 @@ try {
     if(y===null)throw Error('Flat avenue fixture missing');
     const pt=(dx,dy=0)=>({x:x+dx,y:y+dy,z});
     for(const p of [near,other]) p.brain.update=()=>p.stop();
+    other.brain.phase='standby';
     g.player.teleport(pt(0));near.teleport(pt(1.95));other.teleport(pt(-5));
     const wall=g.physics.addStaticCuboid(pt(.95,1.1),{x:.12,y:1.1,z:1.6});
     const curb=g.physics.addStaticCuboid(pt(-1.25,.075),{x:.12,y:.075,z:1.6});
@@ -85,6 +86,12 @@ try {
   assert.deepEqual(await inner.evaluate(()=>window.fixture.events),[ids[1]],'the farther resident over the low curb remains reachable');
   const save=await inner.evaluate(()=>JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-residents']);
   assert.ok(save.includes(ids[1])&&!save.includes(ids[0]));
+  const savedVisit=()=>inner.evaluate(id=>{
+    const visits=JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-resident-visits'];
+    return visits.find(entry=>entry[0]===id)?.[1];
+  },ids[1]);
+  const streetVisit=await savedVisit();
+  assert.equal(streetVisit.atWork,false);
   const dialogue=ui.locator('.dialogue.tikk-resident-dialogue');
   const advance=ui.getByRole('button',{name:'Continuar diálogo',exact:true});
   const endChat=ui.getByRole('button',{name:'Terminar charla',exact:true});
@@ -127,12 +134,14 @@ try {
     await talk.waitFor({state:'visible'});
     await talk.tap();
     await dialogue.waitFor({state:'visible'});
+    const greeting=await line.textContent();
     for(let i=0;i<2;i++){
       const current=await line.textContent();
       await advance.tap();
       await inner.waitForFunction(t=>document.querySelector('.dialogue-text')?.textContent!==t,current);
     }
     assert.equal(await line.textContent(),expected);
+    return greeting;
   };
   const pin=()=>inner.evaluate(()=>window.__game.navigation.waypoint);
   const originalPin=await inner.evaluate(()=>{
@@ -148,12 +157,21 @@ try {
       .map(([id,name])=>{const {door}=g.world.landmarks.byId(id);return {name,d:Math.hypot(p.x-door.x,p.z-door.z)};})
       .sort((a,b)=>a.d-b.d)[0].name;
   });
+  // The wall/curb fixture isolates interaction; set the frozen actor's shift
+  // phase to exercise that same day's second conversation at their work post.
+  await inner.evaluate(()=>{window.fixture.other.brain.phase='working';});
   await readTourLine('Te quedan dos locales por conocer. El más cercano es '+nearestVenue+'. Puedes marcarlo en Lugares del puerto.');
+  assert.deepEqual(await savedVisit(),{day:streetVisit.day,atWork:true});
   await endChat.tap();
   await dialogue.waitFor({state:'hidden'});
   await endChat.waitFor({state:'hidden'});
   assert.equal(await visitPorts(['store_gellhorn']),1);
-  await readTourLine('Te queda un local por conocer: Estación Marea. Puedes marcarlo en Lugares del puerto.');
+  await inner.evaluate(()=>{window.fixture.other.brain.phase='standby';});
+  const venue={'resident-3':'Almacén La Dársena','resident-5':'Estación Marea','resident-6':'Comedor El Faro'}[ids[1]];
+  const remembered=await readTourLine('Te queda un local por conocer: Estación Marea. Puedes marcarlo en Lugares del puerto.');
+  assert.equal(remembered,'Ya nos vimos hoy en '+venue+', Dan.');
+  assert.deepEqual(await savedVisit(),{day:streetVisit.day,atWork:true},
+    'another street conversation cannot erase the same-day post visit');
   await endChat.tap();
   await dialogue.waitFor({state:'hidden'});
   assert.equal(await visitPorts(['gas_station']),0);

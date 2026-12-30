@@ -517,8 +517,11 @@ function updateInteraction(game:Game,access:TalkAccess):void {
  void ui.dialogue.show(lines.map(line=>({...line,seconds:Infinity})));
  window.dispatchEvent(new CustomEvent('tikk-resident-talk',{detail:{id:resident.id}}));
  if(first)metResidents.add(resident.id);
- if(first || (post&&previous?.day!==day)){
-  if(post)visits.set(resident.id,{day,atWork:phase==='working'});
+ const atWork=phase==='working';
+ // Keep the most specific encounter of the day, even if the first was in the street.
+ const improvedVenue=post&&atWork&&previous?.atWork===false;
+ if(first || (post&&previous?.day!==day) || improvedVenue){
+  if(post)visits.set(resident.id,{day,atWork});
   game.save.save();
   if(first&&post){
    const visited=[...PORT_POSTS.keys()].filter(id=>metResidents.has(id)).length;
