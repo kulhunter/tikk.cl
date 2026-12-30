@@ -43,7 +43,10 @@ try {
     const initialPin = pin();
     pulse('KeyN');
     const unavailable = board.hidden;
-    const point = g.worldRoot.getObjectByName('tikk-dispatch').position;
+    const shelf = g.worldRoot.getObjectByName('tikk-dispatch');
+    const point = shelf.position;
+    const crates = () => shelf.children.filter(m => m.name.startsWith('tikk-dispatch-crate:')).map(m => m.visible);
+    const shelfInitial = crates();
     const shop = g.world.landmarks.byId('store_gellhorn');
     const nx = Math.sin(shop.doorHeading), nz = Math.cos(shop.doorHeading);
     const behind = { x: point.x - nx * 1.5, y: point.y, z: point.z - nz * 1.5 };
@@ -59,15 +62,18 @@ try {
     const nightVoice = /Elena.*Ya oscureció/.test(voice());
     pulse('Digit2');
     const wrongFeedback = board.textContent.includes('no coincide');
+    const shelfAfterWrong = crates();
     const buttons = [...board.querySelectorAll('button')];
     buttons[3].click();
     const tapClosed = board.hidden;
     pulse('KeyN');
     buttons[2].click();
     const partial = JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-dispatch'];
+    const shelfAfterFirst = crates();
     pulse('Digit1');
     pulse('Digit2');
     const final = dispatch.serialize();
+    const shelfAfterFinal = crates();
     const finished = board.textContent.includes('Pedidos listos');
     const completedVoice = /Elena.*Quedó todo listo/.test(voice());
     delete g.world.night01;
@@ -76,18 +82,24 @@ try {
     pulse('Digit2');
     const rewardOnce = g.state.cash === cash + 120;
     return { mounted, initialPin, unavailable, facadeBlocked, opened, wrongFeedback, tapClosed, partial, final,
-      dayVoice, nightVoice, completedVoice, finished, finalPin, rewarded, rewardOnce };
+      dayVoice, nightVoice, completedVoice, finished, finalPin, rewarded, rewardOnce,
+      shelfInitial, shelfAfterWrong, shelfAfterFirst, shelfAfterFinal };
   });
   assert.deepEqual(proof, {
     mounted: false, initialPin: 'Mesa de despacho · Almacén La Dársena', unavailable: true, facadeBlocked: true, opened: true,
     wrongFeedback: true, tapClosed: true, partial: { sorted: 1, completed: false }, final: { sorted: 3, completed: true },
     dayVoice: true, nightVoice: true, completedVoice: true, finished: true, finalPin: 'Mesa de despacho · Completada', rewarded: true, rewardOnce: true,
+    shelfInitial: [true, true, true], shelfAfterWrong: [true, true, true],
+    shelfAfterFirst: [false, true, true], shelfAfterFinal: [false, false, false],
   });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await frame.getByRole('button', { name: 'Continuar' }).click({ timeout: 60000 });
   const restored = await inner().evaluate(() => window.__game.systems.get('tikk-dispatch').serialize());
   assert.deepEqual(restored, { sorted: 3, completed: true });
+  const restoredCrates = await inner().evaluate(() => window.__game.worldRoot.getObjectByName('tikk-dispatch')
+    .children.filter(m => m.name.startsWith('tikk-dispatch-crate:')).map(m => m.visible));
+  assert.deepEqual(restoredCrates, [false, false, false], 'Continue restores the cleared shelf');
   assert.deepEqual(errors, []);
   await page.close();
   const phone = await browser.newPage({
@@ -120,6 +132,9 @@ try {
     if (viewport.width === 320) await board.getByRole('button', { name: '3 · Hielo' }).tap();
     else await board.getByRole('button', { name: '1 · Herramientas' }).tap();
     await board.getByText(viewport.width === 320 ? /Pedido 2 de 3/ : /Pedido 3 de 3/).waitFor();
+    const remaining = await mf.evaluate(() => window.__game.worldRoot.getObjectByName('tikk-dispatch')
+      .children.filter(m => m.name.startsWith('tikk-dispatch-crate:') && m.visible).length);
+    assert.equal(remaining, viewport.width === 320 ? 2 : 1);
     await mobile.getByRole('button', { name: 'Cerrar despacho', exact: true }).tap();
     await board.waitFor({ state: 'hidden' });
   }

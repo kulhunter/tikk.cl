@@ -24,6 +24,7 @@ class Dispatch implements GameSystem {
   private readonly status = document.createElement('p');
   private readonly choices: HTMLButtonElement[] = [];
   private readonly mark = new Group();
+  private readonly crates: Mesh[] = [];
   private readonly box = new BoxGeometry(1, 1, 1);
   private readonly materials = COLORS.map((color) => new MeshStandardMaterial({ color, roughness: .76 }));
   private readonly trim = new MeshStandardMaterial({ color: new Color('#2d302b'), metalness: .36, roughness: .55 });
@@ -56,10 +57,13 @@ class Dispatch implements GameSystem {
     this.mark.add(shelf);
     for (const [i, dx] of OFFSETS.entries()) {
       const crate = new Mesh(this.box, this.materials[i]);
+      crate.name = `tikk-dispatch-crate:${i}`;
       crate.position.set(dx, .86, 0);
       crate.scale.set(.48, .38, .53);
       this.mark.add(crate);
+      this.crates.push(crate);
     }
+    this.refreshCrates();
     for (const dx of [-.76, .76]) {
       for (const dz of [-.23, .23]) {
         const leg = new Mesh(this.box, this.trim);
@@ -135,6 +139,7 @@ class Dispatch implements GameSystem {
     this.completed = s.completed === true;
     const n = typeof s.sorted === 'number' && Number.isInteger(s.sorted) ? s.sorted : 0;
     this.sorted = this.completed ? JOBS.length : Math.max(0, Math.min(JOBS.length - 1, n));
+    this.refreshCrates();
     this.updatePin();
   }
 
@@ -159,6 +164,11 @@ class Dispatch implements GameSystem {
       && Math.abs(p.y - this.point.y) < 2 && !g.input.isBlocked && !g.player.isMounted && g.player.isAlive
       && !g.state.interior && !g.ui?.isModal && !g.ui?.dialogue.active && !g.missions?.active
       && !g.state.blips.some((b) => b.id === 'tikk-driving-run' || b.id === 'tikk-coast-run');
+  }
+
+  /** The shelf represents pending orders; use the existing saved count, not a second state. */
+  private refreshCrates(): void {
+    this.crates.forEach((crate, index) => { crate.visible = index >= this.sorted; });
   }
 
   private updatePin(): void {
@@ -207,6 +217,7 @@ class Dispatch implements GameSystem {
     }
     this.sorted++;
     this.completed = this.sorted === JOBS.length;
+    this.refreshCrates();
     this.draw();
     this.status.textContent = this.completed ? (this.g.economy ? '¡Pedidos listos! +$120' : '¡Pedidos listos!') : 'Caja correcta. Revisa el siguiente pedido.';
     if (this.completed) {
