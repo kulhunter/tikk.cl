@@ -124,6 +124,8 @@ class PortDrive implements GameSystem {
     if (g.input.wasPressed('KeyB')) {
       if (this.next < 0) {
         this.begin();
+      } else if (g.input.isDown('ShiftLeft') || g.input.isDown('ShiftRight')) {
+        this.restart();
       } else {
         const stop = this.stops[this.next].position;
         const current = g.navigation?.waypoint;
@@ -164,7 +166,7 @@ class PortDrive implements GameSystem {
       this.renderFeedback(advanced ? 'ahead' : phase, this.stopped);
       const way = g.navigation?.waypoint;
       const manual = way && distance(way, current.position) >= .001 ? ' · GPS manual' : '';
-      const shortcuts = touch ? 'Acciones: GPS o salir' : 'B: GPS · X: salir';
+      const shortcuts = touch ? 'Acciones: GPS o salir' : 'B: GPS · Mayús+B: reiniciar · X: salir';
       this.setText(`Prueba del Puerto · ${this.next + 1}/${this.stops.length} · ${current.label}`,
         `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock}${manual} · ${shortcuts} · Centradas ${this.precision}/${this.stops.length}${this.precisionClaimed ? '' : ' · Bono $75'}`);
     } else {

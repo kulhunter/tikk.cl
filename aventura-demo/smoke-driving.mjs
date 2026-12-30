@@ -136,6 +136,40 @@ try {
     v.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   }, OBJECTIVE);
   await completeStop(); await target('Comedor');
+  // Restart away from the first ring so it cannot legitimately start holding again.
+  const parking = await game.evaluate(() => {
+    const g = window.__game, x = -198.25, z = -773;
+    const v = g.vehicles.playerVehicle, y = g.physics.groundHeightAt(x, z);
+    const d = g.systems.get('tikk-driving');
+    if (!Number.isFinite(y) || d.stops.some(({position:p}) => Math.hypot(x-p.x,z-p.z) < 25)) throw Error('Parking overlaps a stop');
+    v.body.setTranslation({x,y:y+.6,z},true);
+    v.body.setLinvel({x:0,y:0,z:0},true);
+    v.body.setAngvel({x:0,y:0,z:0},true);
+    return {x,z,cash:g.state.cash,record:d.serialize()};
+  });
+  await game.waitForFunction(({x,z}) => {
+    const p = window.__game.player.position;
+    return Math.hypot(p.x-x,p.z-z) < 1;
+  },parking);
+  const panel = fv.locator('#tikk-driving-run');
+  assert.ok((await panel.innerText()).includes('Mayús+B: reiniciar'));
+  await pulse('KeyB');
+  await target('Comedor');
+  await page.keyboard.down('Shift');
+  try {
+    await game.waitForFunction(() => window.__game.input.isDown('ShiftLeft') || window.__game.input.isDown('ShiftRight'));
+    await page.keyboard.press('b');
+    await target('Estación');
+  } finally {
+    await page.keyboard.up('Shift');
+  }
+  const restarted = await game.evaluate(({x,z}) => {
+    const g = window.__game, d = g.systems.get('tikk-driving'), p = g.player.position;
+    return {cash:g.state.cash,record:d.serialize(),elapsed:d.elapsed,precision:d.precision,
+      mounted:g.player.isMounted,stillParked:Math.hypot(p.x-x,p.z-z)<2};
+  },parking);
+  assert.deepEqual(restarted,{cash:parking.cash,record:parking.record,elapsed:0,precision:0,mounted:true,stillParked:true});
+  await completeStop(); await target('Comedor');
   await completeStop(); await target('Almacén');
   await completeStop(); await noTarget();
   const score = await game.evaluate(() => JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-driving']);
