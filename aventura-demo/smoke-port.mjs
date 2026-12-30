@@ -279,7 +279,35 @@ try {
   await frame().waitForFunction(() => window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut')?.visible);
   const initialSway = await cloth();
   await frame().waitForFunction((x) => Math.abs(window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').rotation.x-x)>.025, initialSway.x);
-  await page.emulateMedia({reducedMotion:'reduce'});
+  const fan = () => frame().evaluate(() => {
+    const mesh = window.__game.worldRoot.getObjectByName('tikk-port-fan:waffle_hut');
+    return {visible:mesh.visible, rotation:mesh.rotation.z};
+  });
+  await frame().evaluate(() => {
+    const port = window.__game.systems.get('tikk-port');
+    const spot = port.spots.find(s => s.data.id === 'waffle_hut');
+    window.restoreFanStaff = () => { spot.staffed = null; port.staffCheckLeft = 0; delete window.restoreFanStaff; };
+    port.staffCheckLeft = 30;
+    spot.staffed = true;
+  });
+  try {
+    const initial = await fan();
+    assert.equal(initial.visible,true);
+    await frame().waitForFunction(angle => Math.abs(window.__game.worldRoot.getObjectByName('tikk-port-fan:waffle_hut').rotation.z - angle) > .2, initial.rotation);
+    const stopped = await frame().evaluate(() => {
+      const g = window.__game, port = g.systems.get('tikk-port');
+      const spot = port.spots.find(s => s.data.id === 'waffle_hut');
+      spot.staffed = false;
+      return spot.fan.rotation.z;
+    });
+    assert.equal((await fan()).rotation, stopped, 'extractor stops when the cook leaves');
+    await frame().evaluate(() => { window.__game.systems.get('tikk-port').spots.find(s => s.data.id === 'waffle_hut').staffed = true; });
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await frame().waitForFunction(() => window.__game.worldRoot.getObjectByName('tikk-port-fan:waffle_hut').rotation.z === 0);
+    assert.deepEqual(await fan(), {visible:true,rotation:0}, 'Reduced Motion keeps the extractor visible and static');
+  } finally {
+    await frame().evaluate(() => window.restoreFanStaff());
+  }
   await frame().waitForFunction(() => window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').rotation.x===-.08);
   assert.deepEqual(await cloth(), {visible:true,x:-.08,z:0}, 'Reduced Motion leaves the pennant present and still');
   const shutter = await frame().evaluate(() => {
@@ -315,6 +343,7 @@ try {
   assert.equal(shutter.unknown.visible, false, 'unavailable staffing data does not close a window');
   await frame().evaluate(p => window.__game.player.teleport({...p,x:p.x + 84}), door);
   await frame().waitForFunction(() => !window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').visible);
+  assert.equal((await fan()).visible, false, 'extractor blades are culled at a distance');
 
   await page.goto(new URL('/aventura-demo/leonida/?port=classic', url).href, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__GAME_READY__ === true);

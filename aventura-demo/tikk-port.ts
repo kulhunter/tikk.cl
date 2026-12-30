@@ -13,6 +13,7 @@ const TOUR_REWARD = 60;
 const PENNANT_RANGE = 55;
 const SHUTTER_RANGE = 46;
 const SHUTTER_HEIGHT = 1.33;
+const FAN_RANGE = 25;
 
 function harborPennantGeometry(): ShapeGeometry {
   const cloth = new Shape();
@@ -20,6 +21,23 @@ function harborPennantGeometry(): ShapeGeometry {
   cloth.lineTo(.28, -.61); cloth.lineTo(0, -.43); cloth.lineTo(-.28, -.61);
   cloth.closePath();
   return new ShapeGeometry(cloth);
+}
+/** One mesh with a hub and three swept blades, all in the wall-facing plane. */
+function harborFanGeometry(): ShapeGeometry {
+  const hub = new Shape();
+  hub.absarc(0, 0, .077, 0, Math.PI * 2, false);
+  const parts = [hub];
+  for (let i = 0; i < 3; i++) {
+    const a = i * (Math.PI * 2 / 3);
+    const blade = new Shape();
+    for (const [j, [x, y]] of ([[.065, -.016], [.12, -.095], [.25, -.05], [.26, .014], [.074, .023]] as const).entries()) {
+      const u = x * Math.cos(a) - y * Math.sin(a), v = x * Math.sin(a) + y * Math.cos(a);
+      if (j === 0) blade.moveTo(u, v); else blade.lineTo(u, v);
+    }
+    blade.closePath();
+    parts.push(blade);
+  }
+  return new ShapeGeometry(parts, 8);
 }
 const PLACES = [
   { id: 'waffle_hut', name: 'Comedor El Faro', line: 'CAFÉ · PAN CALIENTE', color: '#28716b', light: '#ffc988', finish: 'tile' },
@@ -31,6 +49,7 @@ type Spot = {
   data: Place; center: V3; door: V3; outwardX: number; outwardZ: number; pin: Blip; root: Group; lamp: MeshStandardMaterial;
   sign: MeshStandardMaterial; glass: MeshStandardMaterial; glow: MeshBasicMaterial; staffLight: number;
   pennant: Mesh; pennantPhase: number;
+  fan: Mesh | null;
   shutter: Mesh | null; shutterAmount: number; staffed: boolean | null;
 };
 
@@ -39,6 +58,7 @@ class Port implements GameSystem {
   private readonly cube = new BoxGeometry(1, 1, 1);
   private readonly quad = new PlaneGeometry(1, 1);
   private readonly pennantGeometry = harborPennantGeometry();
+  private readonly fanGeometry = harborFanGeometry();
   private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly materials: (MeshStandardMaterial | MeshBasicMaterial)[] = [];
   private readonly textures: CanvasTexture[] = [];
@@ -72,6 +92,8 @@ class Port implements GameSystem {
     const shade = this.makeMat('#252d32', .67, .3);
     const pennantCloth = this.makeMat('#dc8862', .94, 0);
     pennantCloth.side = DoubleSide;
+    const fanMat = this.makeMat('#b8abad', .74, .25);
+    fanMat.emissive.set('#393131');
     const shutterMat = this.makeMat('#ffffff', .77, .28);
     shutterMat.map = this.makeTexture(16, 64, c => {
       // Narrow horizontal profiles on a reusable coastal metal finish.
@@ -186,10 +208,20 @@ class Port implements GameSystem {
         shutter.visible = false;
         facade.add(shutter);
       }
+      // El Faro's extractor turns only while the cook is at the service post.
+      const fan = serviceWindow && place.id === 'waffle_hut' ? new Mesh(this.fanGeometry, fanMat) : null;
+      if (fan && serviceWindow) {
+        const x = serviceWindow.position.x, y = 2.29;
+        this.box(facade, frame, x, y, .205, .68, .65, .18);
+        this.box(facade, shade, x, y, .300, .58, .55, .028);
+        fan.name = 'tikk-port-fan:waffle_hut';
+        fan.position.set(x, y, .319);
+        facade.add(fan);
+      }
       this.batchFacadeTrim(facade);
       this.spots.push({
         pennant, pennantPhase: PLACES.indexOf(place) * 1.9,
-        shutter, shutterAmount: 0, staffed: null,
+        fan, shutter, shutterAmount: 0, staffed: null,
         data: place, center: { x, y: ground, z }, door: l.door, outwardX: nx, outwardZ: nz, root: facade, lamp, sign, glass, glow, staffLight: 0,
         pin: { id: 'tikk-port:' + l.id, kind: 'contact', position: { x: l.door.x + nx * 5, y: l.door.y, z: l.door.z + nz * 5 } },
       });
@@ -272,6 +304,16 @@ class Port implements GameSystem {
         spot.staffLight = 0;
         spot.staffed = null;
       }
+      if (spot.fan) {
+        // The housing remains at a distance; skip blade draw/motion there.
+        spot.fan.visible = spot.root.visible && !g.state.interior && distance < FAN_RANGE;
+        if (spot.fan.visible) {
+          if (this.reduceMotion.matches) spot.fan.rotation.z = 0;
+          else if (spot.staffed === true && !g.ui?.isModal) {
+            spot.fan.rotation.z = (spot.fan.rotation.z + 8 * Math.min(.05, g.time.realDt)) % (2 * Math.PI);
+          }
+        }
+      }
       if (spot.shutter) {
         const close = spot.staffed === false ? 1 : 0;
         // Far away, use the settled pose without animating it.
@@ -345,6 +387,7 @@ class Port implements GameSystem {
     for (const s of this.spots) this.game.navigation?.removeBlip(s.pin.id);
     this.root.removeFromParent();
     this.pennantGeometry.dispose();
+    this.fanGeometry.dispose();
     this.label?.remove();
     this.discoveryStatus?.remove();
     this.mapVisibility?.disconnect();
