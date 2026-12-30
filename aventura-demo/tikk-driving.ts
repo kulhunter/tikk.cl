@@ -142,7 +142,10 @@ class PortDrive implements GameSystem {
       if (this.next > 0) this.elapsed += g.time.realDt;
       const metres = distance(player.position, stop.position);
       const kmh = Math.abs(g.state.vehicle?.speedKmh ?? Infinity);
-      const near = metres < STOP_RADIUS && Math.abs(player.position.y - stop.position.y) < 3.5;
+      const levelDelta = player.position.y - stop.position.y;
+      const onLevel = Math.abs(levelDelta) < 3.5;
+      const near = metres < STOP_RADIUS && onLevel;
+      const wrongLevel = metres < STOP_RADIUS && !onLevel;
       const phase: DrivePhase = !near ? 'ahead' : kmh > HOLD_SPEED ? 'brake' : 'holding';
       this.stopped = phase === 'holding' ? this.stopped + g.time.realDt : 0;
       const centered = phase === 'holding' && metres < PRECISION_RADIUS && kmh <= PRECISION_SPEED;
@@ -159,13 +162,16 @@ class PortDrive implements GameSystem {
       const current = this.stops[this.next];
       // A completed non-final stop resets the HUD rather than displaying the previous stop's speed/colour.
       const advanced = current !== stop;
-      const cue = advanced || phase === 'ahead' ? 'Acércate al círculo'
-        : phase === 'brake' ? 'Frena dentro del círculo'
+      const cue = !advanced && wrongLevel ? 'El círculo está a otro nivel'
+        : advanced || phase === 'ahead' ? 'Acércate al círculo'
+          : phase === 'brake' ? 'Frena dentro del círculo'
           : metres >= PRECISION_RADIUS ? 'Precisión: centra el auto en el círculo azul'
             : kmh > PRECISION_SPEED ? 'Precisión: frena un poco más'
               : this.precisionHold >= PRECISION_SETTLE ? 'Precisión lista: mantén la parada'
                 : 'Mantén el auto detenido para precisión';
-      const goalDistance = Math.ceil(advanced ? distance(player.position, current.position) : metres);
+      const goalDistance = !advanced && wrongLevel
+        ? `${Math.ceil(Math.abs(levelDelta))} m más ${levelDelta > 0 ? 'abajo' : 'arriba'}`
+        : `${Math.ceil(advanced ? distance(player.position, current.position) : metres)} m`;
       this.renderFeedback(advanced ? 'ahead' : phase, this.stopped);
       const way = g.navigation?.waypoint;
       const manual = way && distance(way, current.position) >= .001 ? ' · GPS manual' : '';
@@ -174,7 +180,7 @@ class PortDrive implements GameSystem {
         : ` · Parcial ${Math.abs(delta)} s ${delta < 0 ? 'más rápido' : 'más lento'}`;
       const shortcuts = touch ? 'Acciones: GPS o salir' : 'B: GPS · Mayús+B: reiniciar · X: salir';
       this.setText(`Prueba del Puerto · ${this.next + 1}/${this.stops.length} · ${current.label}`,
-        `${cue} · ${goalDistance} m · ${Math.round(kmh)} km/h · ${clock}${pace}${manual} · ${shortcuts} · Centradas ${this.precision}/${this.stops.length}${this.precisionClaimed ? '' : ' · Bono $75'}`);
+        `${cue} · ${goalDistance} · ${Math.round(kmh)} km/h · ${clock}${pace}${manual} · ${shortcuts} · Centradas ${this.precision}/${this.stops.length}${this.precisionClaimed ? '' : ' · Bono $75'}`);
     } else {
       const record = this.best === null ? '' : ` · Récord ${timer(this.best)}`;
       this.renderFeedback('ahead', 0, false);

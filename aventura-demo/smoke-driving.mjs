@@ -81,7 +81,8 @@ try {
     const panel = document.getElementById(id);
     const progress = panel.querySelector('progress');
     const marker = g.worldRoot.getObjectByName(id);
-    const cue = () => panel.querySelector('div').textContent.split(' · ')[0];
+    const feedback = () => panel.querySelector('div').textContent.split(' · ');
+    const cue = () => feedback()[0];
     const originalPosition = Object.getOwnPropertyDescriptor(g.player, 'position');
     const speed = g.state.vehicle.speedKmh;
     const dt = g.time.realDt;
@@ -111,7 +112,14 @@ try {
       const ready = cue();
       g.state.vehicle.speedKmh = 22;
       drive.update();
-      return { brake, hold, reset, acquiring, slow, outside, ready };
+      const wrongLevel = (offset) => {
+        Object.defineProperty(g.player, 'position', { configurable: true, value: { ...point, y: point.y + offset } });
+        g.state.vehicle.speedKmh = 0;
+        for (let i = 0; i < 8; i++) drive.update();
+        const [message, metres] = feedback();
+        return { message, metres, phase: panel.dataset.phase, progress: progress.value, stop: drive.next };
+      };
+      return { brake, hold, reset, acquiring, slow, outside, ready, above: wrongLevel(6), below: wrongLevel(-8) };
     } finally {
       if (originalPosition) Object.defineProperty(g.player, 'position', originalPosition);
       else delete g.player.position;
@@ -127,6 +135,8 @@ try {
     slow: 'Precisión: frena un poco más',
     outside: 'Precisión: centra el auto en el círculo azul',
     ready: 'Precisión lista: mantén la parada',
+    above: { message: 'El círculo está a otro nivel', metres: '6 m más abajo', phase: 'ahead', progress: 0, stop: 0 },
+    below: { message: 'El círculo está a otro nivel', metres: '8 m más arriba', phase: 'ahead', progress: 0, stop: 0 },
   });
   const completeStop = async () => game.evaluate((id) => {
     const g = window.__game;
