@@ -64,6 +64,24 @@ try {
   await frame.waitForFunction(() => !window.__game.input.isDown('KeyW'));
   await touch('touchEnd', []);
 
+  // Wavering at the forward/diagonal boundary must not flicker the strafe key.
+  const heading = dx => touch('touchMove', [{ x: sx + dx, y: sy - 32, id: 1 }]);
+  const movement = () => frame.evaluate(() => {
+    const input = window.__game.input;
+    return { forward: input.isDown('KeyW'), right: input.isDown('KeyD') };
+  });
+  await touch('touchStart', [{ x: sx, y: sy, id: 1 }]);
+  await heading(14);
+  assert.deepEqual(await movement(), { forward: true, right: false });
+  await heading(20);
+  assert.deepEqual(await movement(), { forward: true, right: true });
+  await heading(14);
+  assert.deepEqual(await movement(), { forward: true, right: true });
+  await heading(8);
+  assert.deepEqual(await movement(), { forward: true, right: false });
+  await touch('touchEnd', []);
+  await frame.waitForFunction(() => !window.__game.input.isDown('KeyW') && !window.__game.input.isDown('KeyD'));
+
   // The second finger can hold the native sprint control without moving the joystick hand.
   const sprint = view.getByRole('button', { name: 'Correr', exact: true });
   const run = await sprint.boundingBox();

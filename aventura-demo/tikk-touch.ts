@@ -739,14 +739,17 @@ class Touch implements GameSystem {
     // Enter movement at 25%, but keep it until the thumb returns below 17%.
     // This prevents jitter from stuttering at the edge when walking or steering.
     const inside = length < radius * (this.moveKeys.size ? .17 : .25);
-    // Angle-derived eight-way directions at all travel distances.
-    const threshold = length * .39;
-    const desired = [!inside && dy < -threshold, !inside && dx < -threshold, !inside && dy > threshold, !inside && dx > threshold];
+    // Keep the existing eight-way control, but don't toggle a second axis
+    // on every tiny heading change between a cardinal and a diagonal.
+    const axes = [-dy, -dx, dy, dx];
     for (const [i, key] of MOVE.entries()) {
-      if (desired[i] && !this.moveKeys.has(key)) {
+      const held = this.moveKeys.has(key);
+      const threshold = length * (held ? .34 : .44);
+      const desired = !inside && axes[i] > threshold;
+      if (desired && !held) {
         this.moveKeys.add(key);
         this.game.input.hold(key);
-      } else if (!desired[i] && this.moveKeys.delete(key)) this.game.input.release(key);
+      } else if (!desired && this.moveKeys.delete(key)) this.game.input.release(key);
     }
   }
 
