@@ -140,6 +140,7 @@ const edits = [
   {
     path: 'src/systems/ui/index.ts',
     replacements: [
+      ["    if (this.dialogueBox.active && input.wasPressed('Space')) this.dialogueBox.advance();", "    // Before the usual Space advance, let players leave untimed conversations.\n    if (!input.isBlocked && this.dialogueBox.atOwnPace && input.wasPressed('KeyX')) {\n      this.dialogueBox.hide();\n      return;\n    }\n    if (this.dialogueBox.active && input.wasPressed('Space')) this.dialogueBox.advance();"],
       ["      get active(): boolean {\n        return self.dialogueBox?.active ?? false;", "      get atOwnPace(): boolean { return self.dialogueBox?.atOwnPace ?? false; },\n      get active(): boolean {\n        return self.dialogueBox?.active ?? false;"],
       ["  pause(): void {", "  setTouchMapOpen(open: boolean): void {\n    if (!open) { this.fullMap?.close(); return; }\n    if (!this.isModal && !this.game.input.isBlocked && !this.dialogue.active) this.openMap();\n  }\n\n  recenterMap(): void { this.fullMap?.centerOnPlayer(); }\n  centerMapAt(position: { x: number; z: number }): void { this.fullMap?.centerAt(position); }\n\n  pause(): void {"],
       ["    if (this.game.input.pointerLocked || this.isModal) return;", "    if (this.game.input.pointerLocked || this.isModal || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
@@ -354,7 +355,7 @@ const edits = [
       ["    setText(this.speaker, line.speaker);", `    const atOwnPace = line.seconds === Infinity;
     this.el.classList.toggle('tikk-resident-dialogue', atOwnPace);
     setText(this.hint, atOwnPace
-      ? \`\${run.index + 1}/\${run.lines.length} · Espacio: \${run.index === run.lines.length - 1 ? 'cerrar' : 'seguir'}\`
+      ? \`\${run.index + 1}/\${run.lines.length} · Espacio: \${run.index === run.lines.length - 1 ? 'cerrar' : 'seguir'} · X: terminar\`
       : 'Espacio');
     setText(this.speaker, line.speaker);`],
     ],

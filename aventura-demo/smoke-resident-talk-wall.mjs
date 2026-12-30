@@ -169,6 +169,35 @@ try {
   assert.equal(await endChat.count(),0,'timed mission dialogue does not show the optional end action');
   await inner.evaluate(()=>window.__game.ui.dialogueBox.update(null,11));
   assert.equal(await inner.evaluate(()=>window.__game.ui.dialogue.active),false,'mission dialogue still auto-advances');
+  const desktop = await browser.newPage({viewport:{width:1024,height:680}});
+  desktop.on('pageerror',e=>errors.push(e.message));
+  await desktop.route('**/*',r=>new URL(r.request().url()).origin===home.origin?r.continue():r.abort());
+  await desktop.addInitScript(()=>Object.defineProperty(window,'__game',{configurable:true,set(g){
+    Object.defineProperty(window,'__game',{value:g,configurable:true});g.renderer.render=()=>{};
+  }}));
+  await desktop.goto(home.href,{waitUntil:'domcontentloaded'});
+  const du=desktop.frameLocator('#world');
+  await du.getByRole('button',{name:'Jugar como Dan'}).click({timeout:60000});
+  const df=desktop.frames().find(f=>f.url().includes('/aventura-demo/leonida/'));
+  await df.waitForFunction(()=>window.__GAME_READY__&&!window.__game.ui.isModal);
+  const startLine=seconds=>df.evaluate(seconds=>{
+    void window.__game.ui.dialogue.show([{speaker:'Prueba',text:'Una charla.',seconds:seconds??Infinity}]);
+  },seconds);
+  await startLine(null);
+  const instructions=du.locator('.dialogue-hint');
+  assert.ok(await instructions.isVisible());
+  assert.match(await instructions.textContent(),/Espacio: cerrar · X: terminar/);
+  await du.locator('#game').press('x');
+  await df.waitForFunction(()=>!window.__game.ui.dialogue.active);
+  await startLine(30);
+  assert.equal(await instructions.textContent(),'Espacio');
+  await du.locator('#game').press('x');
+  await df.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await df.evaluate(()=>window.__game.ui.dialogue.active),true,'X must not interrupt a timed mission line');
+  await du.locator('#game').press('Space');
+  await df.waitForFunction(()=>!window.__game.ui.dialogue.active);
+  await desktop.close();
+  console.log('PASS desktop: X ends untimed dialogue without interrupting a mission line.');
   assert.deepEqual(errors,[]);
   console.log('PASS from homepage: named walk-up dialogue, safe touch when target changes, wall/floor rejection, touch rotation, manual advance and explicit conversation exit, tour-aware dialogue, durable visit, distance exit and unchanged timed mission lines.');
 } finally {await browser.close();}
