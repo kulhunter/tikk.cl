@@ -89,6 +89,11 @@ try {
   await close();
   await frame.evaluate(() => { window.__TIKK_WORLD_STATE__.npcs.find(n => n.id === 'resident-3').goal = 'rest'; });
   await frame.waitForFunction(() => window.__game.worldRoot.getObjectByName('placa-la-darsena')?.userData.staffed === false);
+  // Avoid normal GPS auto-arrival at the entrance while checking route retention.
+  await frame.evaluate(() => {
+    const game = window.__game, p = game.player.position;
+    game.player.teleport({ x: p.x + 28, y: p.y, z: p.z + 22 });
+  });
   await page.setViewportSize({ width: 568, height: 320 });
   await open();
   assert.equal(await staff.innerText(), 'Sin encargado en el local');
