@@ -170,6 +170,7 @@ class Port implements GameSystem {
       const signY = l.footprint.h - 1.26;
       this.box(facade, shade, 0, signY, .26, signWidth + .17, signH + .15, .19);
       const signFace = new Mesh(this.quad, sign);
+      signFace.name = `tikk-port-sign:${place.id}`;
       signFace.position.set(0, signY, .362);
       signFace.scale.set(signWidth, signH, 1);
       facade.add(signFace);
@@ -646,11 +647,41 @@ class Port implements GameSystem {
       c.fillStyle = '#15252d'; c.fillRect(0, 0, 768, 192);
       c.fillStyle = place.color; c.fillRect(17, 17, 734, 158);
       c.strokeStyle = '#edddbd'; c.lineWidth = 3; c.strokeRect(29, 29, 710, 134);
+      // Each shop gets a silhouette legible from a moving car or a small screen:
+      // a lighthouse, a crate, and a fuel pump. Paint into the same texture.
+      c.fillStyle = '#15252d'; c.fillRect(39, 40, 120, 112);
+      c.save();
+      c.translate(99, 96);
+      c.scale(.76, 1); // Recover a square icon on the wider sign face.
+      c.strokeStyle = '#e8c981'; c.fillStyle = '#fff4d6';
+      c.lineWidth = 5; c.lineJoin = 'round'; c.lineCap = 'round';
+      const mark = (pts: readonly (readonly [number, number])[], fill = false): void => {
+        c.beginPath();
+        pts.forEach(([x, y], n) => n ? c.lineTo(x, y) : c.moveTo(x, y));
+        if (fill) { c.closePath(); c.fill(); } else c.stroke();
+      };
+      if (place.finish === 'tile') {
+        mark([[-18, 29], [-11, -16], [11, -16], [18, 29]], true);
+        mark([[-14, -25], [0, -36], [14, -25], [-14, -25]]);
+        mark([[-24, -19], [-43, -9]]);
+        mark([[24, -19], [43, -9]]);
+        mark([[-30, 36], [30, 36]]);
+      } else if (place.finish === 'brick') {
+        mark([[-38, -9], [-25, -25], [25, -25], [38, -9], [38, 23], [-38, 23], [-38, -9]]);
+        mark([[-38, -9], [38, -9]]);
+        mark([[-29, 17], [30, -3]]);
+      } else {
+        mark([[-28, 29], [-28, -33], [13, -33], [13, 29], [-28, 29]]);
+        c.fillRect(-19, -24, 23, 16);
+        mark([[13, -4], [26, -4], [26, 14], [36, 14], [36, -16], [28, -24]]);
+        mark([[-36, 35], [20, 35]]);
+      }
+      c.restore();
       c.fillStyle = '#fff4d6'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.font = 'bold 64px Georgia, serif';
-      c.fillText(place.name, 384, 82, 652);
-      c.font = 'bold 21px system-ui, sans-serif';
-      c.fillText(place.line, 384, 133, 648);
+      c.font = 'bold 57px Georgia, serif';
+      c.fillText(place.name, 446, 82, 542);
+      c.font = 'bold 22px system-ui, sans-serif';
+      c.fillText(place.line, 446, 133, 542);
     });
   }
 }

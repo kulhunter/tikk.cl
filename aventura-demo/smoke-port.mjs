@@ -52,6 +52,21 @@ try {
         return { width: canvas.width, height: canvas.height, tones: tones.size,
           shared: faces.every(mesh => mesh.material.map === texture) };
       }),
+      signs: ids.map(id => {
+        const sign = root.getObjectByName('tikk-port-sign:' + id);
+        const {map, emissiveMap} = sign.material;
+        const {width, height} = map.image;
+        const {data} = map.image.getContext('2d').getImageData(40, 42, 118, 108);
+        let ink = 0;
+        const rows = [];
+        for (let y = 0; y < 108; y++) {
+          let row = 0;
+          for (let x = 0; x < 118; x++) if (data[(y * 118 + x) * 4] > 160) row++;
+          ink += row;
+          rows.push(row);
+        }
+        return {width,height,shared:map === emissiveMap,ink,rows:rows.join(',')};
+      }),
       roads: nodes.slice(1).every((to, i) => nav.astar(nodes[i], to)?.length > 0),
       labels: g.state.blips.filter((b) => ids.some((id) => b.id === 'tikk-port:' + id)).map((b) => b.label),
     };
@@ -108,6 +123,9 @@ try {
   assert.equal(trimProof.separate.triangles, trimProof.batched.triangles);
   assert.equal(trimProof.gl, 0);
   console.log('PASS facade draw calls (separate → batched):', trimProof.separate.calls, '→', trimProof.batched.calls);
+  assert.ok(state.signs.every(s => s.width === 768 && s.height === 192 && s.shared && s.ink > 180),
+    'pictograms use the original diffuse/emissive texture');
+  assert.equal(new Set(state.signs.map(s => s.rows)).size, 3, 'each port emblem has a different silhouette');
   assert.ok(state.roads, 'all three places are linked by the road graph');
   assert.ok(state.labels.every((l) => l.includes('Por descubrir')));
   assert.equal(state.labels.length, 3, 'each location has exactly one map pin');
