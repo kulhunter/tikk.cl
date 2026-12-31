@@ -454,7 +454,7 @@ class Touch implements GameSystem {
       const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
       if (!start.cancelled && inside && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 14 &&
           this.playing && this.contextCode === start.code && this.contextLabel === start.label &&
-          (start.code !== 'KeyY' || this.talkLabel() === start.label)) this.action(start.code);
+          this.nearbyLabel(start.code) === start.label) this.action(start.code);
     }, { signal });
     const cancel = (e: PointerEvent): void => {
       if (this.contextTouch?.id !== e.pointerId) return;
@@ -471,8 +471,11 @@ class Touch implements GameSystem {
     }, { signal });
   }
 
-  private talkLabel(): string {
-    return this.game.state.prompts.find(p => p.key === 'KeyY')?.text || CONTEXT_LABELS.KeyY;
+  private nearbyLabel(code: (typeof CONTEXT_CODES)[number]): string {
+    if (code === 'KeyY' || code === 'KeyK') {
+      return this.game.state.prompts.find(p => p.key === code)?.text || CONTEXT_LABELS[code];
+    }
+    return CONTEXT_LABELS[code];
   }
 
   private refreshNearby(ready: boolean): void {
@@ -486,7 +489,7 @@ class Touch implements GameSystem {
       this.nearby.hidden = !code;
       document.documentElement.classList.toggle('tikk-touch-nearby-mode', Boolean(code));
     }
-    const label = code === 'KeyY' ? this.talkLabel() : code ? CONTEXT_LABELS[code] : '';
+    const label = code ? this.nearbyLabel(code) : '';
     if (this.contextLabel !== label) {
       this.contextLabel = label;
       if (label) this.nearbyButton.textContent = label;

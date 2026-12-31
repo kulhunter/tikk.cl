@@ -7,7 +7,8 @@ const browser = await chromium.launch({ headless:true, executablePath:process.en
  args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage'] });
 const ID = 'tikk-yard-inspection';
 try {
- const page = await browser.newPage({ ...devices['iPhone 11'] });
+ const page = await browser.newPage({ ...devices['iPhone SE'], defaultBrowserType: 'chromium',
+   viewport: { width: 320, height: 568 } });
  const faults = [];
  page.on('pageerror', e => faults.push(e.message));
  await page.route('**/*', r => new URL(r.request().url()).origin === url.origin ? r.continue() : r.abort());
@@ -19,26 +20,42 @@ try {
  await page.goto(url.href,{waitUntil:'domcontentloaded'});
  await frame.getByRole('button',{name:'Jugar como Dan'}).tap({timeout:60000});
  await inner().waitForFunction(()=>window.__GAME_READY__);
- const result=await inner().evaluate(id=>{
-   const g=window.__game,s=g.systems.get(id), group=g.worldRoot.getObjectByName(id), original=g.player.position, cash=g.state.cash;
-   g.stop();
-   const pin=()=>g.state.blips.find(b=>b.id===id)?.label;
-   const press=()=>{
-     window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyK',bubbles:true}));
-     window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyK',bubbles:true}));
-     s.update();g.input.endFrame();
-   };
-   const pos=i=>Object.defineProperty(g.player,'position',{configurable:true,value:i<0?original:group.children[i].position});
-   const states=[pin()];
-   press(); states.push(s.serialize().inspected);
-   pos(1); press(); states.push(s.serialize().inspected); // Out of order.
-   pos(0); press(); states.push(pin());
-   pos(1); press(); states.push(pin());
-   pos(2); press(); states.push(pin() ?? null);
-   press();states.push(g.state.cash-cash);
-   return states;
+ const state=()=>inner().evaluate(id=>{
+   const g=window.__game;
+   return { checked:g.systems.get(id).serialize().inspected, cash:g.state.cash,
+     pin:g.state.blips.find(b=>b.id===id)?.label??null };
  },ID);
- assert.deepEqual(result,['Ronda del patio · 1/3 · Portón',0,0,'Ronda del patio · 2/3 · Carril de carga','Ronda del patio · 3/3 · Salida interior',null,90]);
+ const initial=await state();
+ assert.deepEqual({checked:initial.checked,pin:initial.pin},{checked:0,pin:'Ronda del patio · 1/3 · Portón'});
+ const place=i=>inner().evaluate(({id,i})=>{
+   const g=window.__game, marker=g.worldRoot.getObjectByName(id).children[i];
+   // Isolate the existing access radius from incidental yard collider movement.
+   Object.defineProperty(g.player,'position',{configurable:true,value:marker.position});
+ },{id:ID,i});
+ const nearby=frame.locator('.tikk-touch-nearby');
+ await place(1);
+ await inner().waitForFunction(()=>window.__game.player.position.x < -615);
+ assert.equal(await nearby.getByRole('button',{name:/Revisar|Confirmar salida/}).count(),0);
+ await inner().evaluate(()=>{
+   window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyK',bubbles:true}));
+   window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyK',bubbles:true}));
+ });
+ assert.deepEqual(await state(),initial,'out-of-order checkpoint does not advance');
+ const actions=['1/3 · Revisar portón','2/3 · Revisar carril','3/3 · Confirmar salida despejada'];
+ const pins=['Ronda del patio · 2/3 · Carril de carga','Ronda del patio · 3/3 · Salida interior',null];
+ for (const [i,label] of actions.entries()) {
+   if (i===1) await page.setViewportSize({width:568,height:320});
+   if (i===2) await page.setViewportSize({width:320,height:568});
+   await place(i);
+   const button=nearby.getByRole('button',{name:label,exact:true});
+   await button.waitFor();
+   const box=await button.boundingBox(), view=page.viewportSize();
+   assert.ok(box&&box.height>=44&&box.x>=0&&box.y>=0&&box.x+box.width<=view.width&&box.y+box.height<=view.height);
+   await button.tap();
+   await inner().waitForFunction(({id,target})=>window.__game.systems.get(id).serialize().inspected===target,{id:ID,target:i+1});
+   assert.deepEqual(await state(),{checked:i+1,cash:initial.cash+(i===2?90:0),pin:pins[i]});
+ }
+ assert.equal(await nearby.getByRole('button',{name:/Revisar|Confirmar salida/}).count(),0);
  await page.reload({waitUntil:'domcontentloaded'});
  await frame.getByRole('button',{name:'Continuar'}).tap({timeout:60000});
  await inner().waitForFunction(()=>window.__GAME_READY__);
