@@ -27,7 +27,8 @@
   pointer-events: auto;
   touch-action: manipulation;
 }
-#tikk-touch button:active,
+#tikk-touch button:active:not(.tikk-touch-pedal),
+#tikk-touch .tikk-touch-play:not(.is-driving) .tikk-touch-pedal:active,
 #tikk-touch button[aria-pressed="true"],
 #tikk-touch button[aria-expanded="true"] { background: #796142; }
 .tikk-touch-play { position: absolute; inset: 0; pointer-events: none; }
@@ -294,6 +295,10 @@
   background: #523a26ec;
   border-color: #f4d2a3b0;
   font-size: 12px;
+}
+/* Reflect accepted input, not the finger's browser :active state. */
+#tikk-touch .is-driving .tikk-touch-pedal.is-engaged {
+  box-shadow: inset 0 0 0 2px #fff0ae, 0 4px 12px #0008;
 }
 #tikk-touch .is-driving .tikk-touch-nearby {
   bottom: calc(var(--touch-safe-bottom) + 101px);

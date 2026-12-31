@@ -133,15 +133,15 @@ class Touch implements GameSystem {
     this.vehicleButton.classList.add('tikk-touch-vehicle');
     this.bindVehicleTap();
     this.specialButton = this.button(this.controls, 'Saltar');
-    this.specialButton.classList.add('tikk-touch-special');
+    this.specialButton.classList.add('tikk-touch-special', 'tikk-touch-pedal');
     this.sprintButton = this.button(this.controls, 'Correr');
     this.sprintButton.title = 'Mantén pulsado mientras mueves el joystick';
     this.bindHold(this.sprintButton, 'ShiftLeft');
     this.acceleratorButton = this.button(this.controls, 'Acelerar');
-    this.acceleratorButton.classList.add('tikk-touch-accelerator');
+    this.acceleratorButton.classList.add('tikk-touch-accelerator', 'tikk-touch-pedal');
     this.acceleratorButton.hidden = true;
     this.reverseButton = this.button(this.controls, 'Freno / Reversa');
-    this.reverseButton.classList.add('tikk-touch-reverse');
+    this.reverseButton.classList.add('tikk-touch-reverse', 'tikk-touch-pedal');
     this.reverseButton.hidden = true;
     this.reverseButton.setAttribute('aria-label', 'Freno / Reversa');
     this.reverseButton.title = 'Mantén pulsado para frenar; cuando el auto se detenga, sigue pulsando para retroceder';
@@ -353,6 +353,7 @@ class Touch implements GameSystem {
     if (!this.actions.hidden) this.refreshVehicleActions();
     const car = ready && this.mounted ? this.game.vehicles?.playerVehicle : null;
     const speed = car?.isAlive ? car.state : null;
+    this.showPedalFeedback(Boolean(speed));
     const hint = this.vehicleHint.textContent;
     if (speed && (hint === BRAKE_TO_EXIT || hint === READY_TO_EXIT)) {
       // Update feedback only; slowing down never dismounts automatically.
@@ -825,7 +826,16 @@ class Touch implements GameSystem {
     }));
   }
 
+  private showPedalFeedback(active: boolean): void {
+    const input = this.game.input;
+    const braking = active && input.isDown('KeyS');
+    this.reverseButton.classList.toggle('is-engaged', braking);
+    this.acceleratorButton.classList.toggle('is-engaged', active && !braking && input.isDown('KeyW'));
+    this.specialButton.classList.toggle('is-engaged', active && input.isDown('Space'));
+  }
+
   private reset(): void {
+    this.showPedalFeedback(false);
     this.clearExitPress();
     this.clearVehicleHint();
     this.vehicleTap = null;

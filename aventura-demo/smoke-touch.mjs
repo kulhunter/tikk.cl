@@ -288,6 +288,11 @@ try {
   assert.ok(brake);
   const center = (box, id) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2, id });
   const gasFinger = center(pedal, 1);
+  const waitPedals = labels => frame.waitForFunction(expected => {
+    const active = [...document.querySelectorAll('#tikk-touch .tikk-touch-pedal.is-engaged')];
+    return active.map(button => button.textContent.trim()).sort().join('|') === expected.sort().join('|') &&
+      active.every(button => getComputedStyle(button).boxShadow.includes('rgb(255, 240, 174)'));
+  }, labels);
   // Reproduce same-frame mixed input: a keyboard-style activation queued just
   // before a real touch reaches the pedal must still give brake priority.
   await gasControl.evaluate(el => {
@@ -335,6 +340,7 @@ try {
     });
     throw new Error(`Held accelerator failed from ${JSON.stringify(mounted)}: ${JSON.stringify(snapshot)}`, { cause: err });
   }
+  await waitPedals(['Acelerar']);
   // A different finger can apply the handbrake without dropping the held accelerator.
   const handbrake = await view.getByRole('button', { name: 'Freno de mano', exact: true }).boundingBox();
   assert.ok(handbrake);
@@ -343,19 +349,23 @@ try {
     const g = window.__game;
     return g.input.isDown('KeyW') && g.input.isDown('Space') && g.vehicles.playerVehicle.controls.handbrake;
   }, null, { timeout: 3500 });
+  await waitPedals(['Acelerar', 'Freno de mano']);
   await touch('touchCancel', []);
   await frame.waitForFunction(() => {
     const g = window.__game;
     return !g.input.isDown('KeyW') && !g.input.isDown('Space') && !g.vehicles.playerVehicle.controls.handbrake;
   }, null, { timeout: 3500 });
+  await waitPedals([]);
   await touch('touchStart', [gasFinger]);
   await frame.waitForFunction(() => window.__game.input.isDown('KeyW'));
+  await waitPedals(['Acelerar']);
   // The brake must take over even while the accelerator finger remains down.
   await touch('touchStart', [gasFinger, center(brake, 2)]);
   await frame.waitForFunction(() => {
     const g = window.__game;
     return g.input.isDown('KeyS') && !g.input.isDown('KeyW');
   }, null, { timeout: 3500 });
+  await waitPedals(['Freno / Reversa']);
   await frame.evaluate(() => {
     const input = window.__game.input;
     const hold = input.hold;
@@ -377,6 +387,7 @@ try {
   }, 'keyboard acceleration cannot override a held touch brake');
   await frame.waitForFunction(() => window.__game.vehicles.playerVehicle.state.forwardSpeed < -.35);
   await touch('touchEnd', []);
+  await waitPedals([]);
   await frame.waitForFunction(() => {
     const i = window.__game.input;
     return !i.isDown('KeyW') && !i.isDown('KeyS');
