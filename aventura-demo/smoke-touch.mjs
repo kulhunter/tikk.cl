@@ -218,6 +218,30 @@ try {
   await view.getByRole('button', { name: 'Subir', exact: true }).tap();
   await frame.waitForFunction(() => window.__game.player.isMounted);
   await sprint.waitFor({state:'hidden'});
+  const courier = await frame.evaluate(() => {
+    const g = window.__game, coast = g.systems.get('tikk-coast');
+    const { position } = g.state.blips.find(b => b.id === 'tikk-coast-run');
+    const original = Object.getOwnPropertyDescriptor(g.player, 'position');
+    const panel = document.getElementById('tikk-coast-run');
+    const waypoint = { ...g.navigation.waypoint };
+    const cash = g.economy.cash;
+    const place = (point) => {
+      Object.defineProperty(g.player, 'position', { configurable: true, value: point });
+      coast.update();
+      return { cue: panel.textContent.includes('Estaciona y baja del auto'),
+        active: panel.textContent.includes('3/3'), waypoint: { ...g.navigation.waypoint }, cash: g.economy.cash };
+    };
+    try {
+      return { waypoint, cash, mounted: g.player.isMounted, arrived: place(position),
+        above: place({ ...position, y: position.y + 4 }) };
+    } finally {
+      if (original) Object.defineProperty(g.player, 'position', original);
+      else delete g.player.position;
+    }
+  });
+  assert.equal(courier.mounted, true);
+  assert.deepEqual(courier.arrived, { cue: true, active: true, waypoint: courier.waypoint, cash: courier.cash });
+  assert.deepEqual(courier.above, { cue: false, active: true, waypoint: courier.waypoint, cash: courier.cash });
   await frame.evaluate(() => {
     const g = window.__game;
     window.playerHornEvents = [];

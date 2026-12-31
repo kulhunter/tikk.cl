@@ -89,21 +89,23 @@ class CoastRun implements GameSystem {
       else this.startRun();
     }
     const target = this.target;
+    const inDeliveryZone = target && !g.state.interior
+      && Math.hypot(player.position.x - target.x, player.position.z - target.z) < 3.1
+      && Math.abs(player.position.y - target.y) < 2.5;
     if (target) {
       this.time += g.time.realDt;
       this.gem.position.y = 1.7 + Math.sin(this.time * 3.2) * .24;
       this.gem.rotation.y = this.time;
       this.marker.visible = !g.state.interior;
       if (this.time > LIMIT) this.finish(false, 'Se acabó el tiempo.');
-      else if (!g.state.interior && !player.isMounted && Math.hypot(player.position.x - target.x, player.position.z - target.z) < 3.1
-        && Math.abs(player.position.y - target.y) < 2.5) {
+      else if (!player.isMounted && inDeliveryZone) {
         if (this.stop === STOPS.length - 1) this.finish(true, '¡Entrega completa!');
         else this.goTo(this.stop + 1);
       }
     }
     const routeHint = document.documentElement.classList.contains('tikk-touch-mode') ? 'Acciones: retomar GPS' : 'J: mostrar ruta';
     const text = this.target
-      ? `${this.stop + 1}/${STOPS.length} · ${STOPS[this.stop].task} · ${format(LIMIT - this.time)} · ${routeHint}`
+      ? `${this.stop + 1}/${STOPS.length} · ${player.isMounted && inDeliveryZone ? 'Estaciona y baja del auto' : STOPS[this.stop].task} · ${format(LIMIT - this.time)} · ${routeHint}`
       : this.message + (this.record === null ? '' : ' · Récord ' + format(this.record));
     if (!this.target && this.canAct() && this.guide === 'new') {
       if (g.input.pointerLocked) this.draw('idle', 'Primer encargo: recoge las fotos en el Comedor El Faro. J para iniciar.');
