@@ -1,3 +1,9 @@
+import {product,purchases,fulfill} from './commerce.js'
+import carrera from '../private-packages/carrera.zip'
+import penales from '../private-packages/penales.zip'
+import orbita from '../private-packages/orbita.zip'
+import caribe from '../private-packages/caribe.zip'
+const packages={carrera,penales,orbita,caribe}
 import {DurableObject} from 'cloudflare:workers'
 import {createHmac,createHash,randomBytes} from 'node:crypto'
 import {TikTokLiveConnection} from '@tokioapp/connector'
@@ -20,7 +26,7 @@ async function flow(env,path,params){
 export default {async fetch(req,env){
  const u=new URL(req.url),path=u.pathname
  if(!path.startsWith('/api/'))return env.ASSETS.fetch(req)
- if(path==='/api/health')return json({app:'tikk',games:4,checkout:enabled(env)})
+ if(path==='/api/health')return json({app:'tikk',games:4,checkout:enabled(env),sandbox:env.FLOW_MODE==='sandbox'})
  if(path==='/api/return')return Response.redirect(u.origin+'/#cuenta',303)
  if(path==='/api/confirm'&&req.method==='POST'&&enabled(env)){
   try{
@@ -50,21 +56,20 @@ export class Room extends DurableObject{
  constructor(ctx,env){super(ctx,env);this.clients=new Set();this.status=idle();this.state=newWorld();this.game='caribe';this.store=ctx.storage.kv}
  account(create){if(create)this.store.put('created',Date.now());return !!this.store.get('created')}
  confirm(v,token){
-  const order=this.store.get(v.commerceOrder)
-  if(!order||order.token!==token||order.mode!==this.env.FLOW_MODE||Number(v.amount)!==7990||v.currency!=='CLP')return fail('Orden inválida')
-  if(v.status===2&&!order.paid){
-   this.ctx.storage.transactionSync(()=>{
-    this.store.put(v.commerceOrder,{...order,paid:true})
-    this.store.put('until-'+order.mode,Math.max(Date.now(),this.store.get('until-'+order.mode)||0)+30*86400000)
-   })
-  }
+  const valid=this.ctx.storage.transactionSync(()=>fulfill(this.store,this.env.FLOW_MODE,v,token))
+  if(!valid)return fail('Orden inválida')
   return json({ok:true})
  }
  async handle(path,method,b,id,origin){
   if(!this.account(false))return fail('Cuenta inválida',401)
   const until=this.store.get('until-'+this.env.FLOW_MODE)||0,pro=until>Date.now()
   if(method==='GET'){
-   if(path==='/api/me')return json({pro,until,channel:this.store.get('channel')||'',checkout:enabled(this.env),sandbox:this.env.FLOW_MODE==='sandbox'})
+   if(path==='/api/me')return json({pro,until,owned:purchases(this.store,this.env.FLOW_MODE),channel:this.store.get('channel')||'',checkout:enabled(this.env),sandbox:this.env.FLOW_MODE==='sandbox'})
+   if(path.startsWith('/api/download/')){
+    const game=path.slice('/api/download/'.length)
+    if(!Object.hasOwn(packages,game)||!purchases(this.store,this.env.FLOW_MODE).includes(game))return fail('Compra no encontrada',403)
+    return new Response(packages[game],{headers:{'Content-Type':'application/zip','Cache-Control':'private, no-store','Content-Disposition':'attachment; filename="Tikk-'+game+'.zip"','X-Content-Type-Options':'nosniff'}})
+   }
    if(path==='/api/state')return json(this.snapshot())
    if(path==='/api/events'){
     if(this.clients.size>=8)return fail('Demasiadas ventanas',429)
@@ -77,11 +82,14 @@ export class Room extends DurableObject{
   }
   if(path==='/api/checkout'&&enabled(this.env)){
    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email||'')||b.email.length>160)return fail('Correo inválido')
+   const item=product(b.sku)
+   if(!item)return fail('Selecciona una opción válida')
+   if(purchases(this.store,this.env.FLOW_MODE).includes(item.sku))return fail('Ya tienes este juego. Descárgalo desde tu cuenta.',409)
    const order=id+'-'+randomBytes(8).toString('hex')
    try{
-    const r=await flow(this.env,'create',{commerceOrder:order,subject:'Tikk Pro 30 días',currency:'CLP',amount:7990,email:b.email,urlConfirmation:origin+'/api/confirm',urlReturn:origin+'/api/return'})
+    const r=await flow(this.env,'create',{commerceOrder:order,subject:item.subject,currency:'CLP',amount:item.price,email:b.email,urlConfirmation:origin+'/api/confirm',urlReturn:origin+'/api/return'})
     if(!r.token||!/^https:\/\/(www|sandbox)\.flow\.cl\//.test(r.url))throw Error()
-    this.store.put(order,{token:r.token,mode:this.env.FLOW_MODE})
+    this.store.put(order,{sku:item.sku,price:item.price,token:r.token,mode:this.env.FLOW_MODE})
     return json({url:r.url+'?token='+encodeURIComponent(r.token)})
    }catch{return fail('No se pudo crear el pago',502)}
   }
@@ -90,7 +98,7 @@ export class Room extends DurableObject{
   if(path!=='/api/connect')return fail('No disponible',404)
   const username=String(b.username||'').trim().replace(/^@/,'').toLowerCase(),game=b.game||'caribe'
   if(!/^[a-z0-9._]{2,24}$/.test(username)||game!=='caribe'&&!Object.hasOwn(games,game))return fail('Revisa el usuario y juego')
-  if(enabled(this.env)&&!pro&&game!=='carrera')return fail('Este juego requiere Pro',403)
+  if(enabled(this.env)&&!pro)return fail('Para emitir en línea, activa el plan de 30 días. Si compraste el juego, ábrelo en tu computador.',403)
   if(Date.now()-(this.at||0)<15000)return fail('Espera 15 segundos antes de reconectar',429)
   this.at=Date.now();this.stop();this.game=game;this.state=game==='caribe'?newWorld():createGame(game)
   this.status={...idle(),username,state:'connecting',message:'Buscando LIVE…'};this.store.put('channel',username)
@@ -124,6 +132,10 @@ export class Room extends DurableObject{
   this.timer=setInterval(()=>{
    if(!this.clients.size){this.stop();clearInterval(this.timer);this.timer=null;return}
    const now=Date.now()
+   if(this.conn&&enabled(this.env)&&now>=(this.expires||0)){
+    this.expires=this.store.get('until-'+this.env.FLOW_MODE)||0
+    if(now>=this.expires)this.stop('Finalizó tu plan online de 30 días.')
+   }
    if(this.conn&&this.status.state==='connecting'&&now-this.at>30000)this.stop('Tiempo de conexión agotado')
    const due=now-(this.last||0)>=(this.conn?(this.game==='caribe'?2000:500):12000)
    if(due){this.last=now;if(this.conn)this.game==='caribe'?tickWorld(this.state):tick(this.state)}

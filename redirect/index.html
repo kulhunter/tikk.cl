@@ -2,6 +2,6 @@
 const target=new URL('https://tikk-studio.dan-tagle.workers.dev/');
 const q=new URLSearchParams(location.search);
 for(const k of ['game','mode','obs'])if(q.has(k))target.searchParams.set(k,q.get(k));
-if(['#cuenta','#juegos','#emitir'].includes(location.hash))target.hash=location.hash;
+if(['#cuenta','#planes','#juegos','#emitir'].includes(location.hash))target.hash=location.hash;
 location.replace(target.href);
 </script><noscript><meta http-equiv="refresh" content="0;url=https://tikk-studio.dan-tagle.workers.dev/"></noscript></head><body style="background:#101113;color:white;font:20px Arial;text-align:center;padding:15vh 0"><a style="color:#ceff43" href="https://tikk-studio.dan-tagle.workers.dev/">Abrir Tikk Studio</a></body></html>
