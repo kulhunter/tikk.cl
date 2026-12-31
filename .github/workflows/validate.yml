@@ -103,6 +103,7 @@ jobs:
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-player-headlights.mjs
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-gate-ped-signals.mjs
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-gate-crosswalk-traffic.mjs
+          TIKK_TEST_URL="$site/" node aventura-demo/smoke-touch-exit-speed.mjs
       - name: Validate Poly Haven CC0 model manifests
         run: node world-server/check-polyhaven-assets.mjs
       - name: Check required files

@@ -329,6 +329,9 @@
 .tikk-touch-play:has(.tikk-touch-vehicle-hint:not(:empty)) .tikk-touch-nearby {
   bottom: calc(var(--touch-safe-bottom) + 100px);
 }
+.tikk-touch-mode:has(.tikk-touch-vehicle-hint[data-exit-obstructed]) .prompt[data-input-code="KeyF"] {
+  display: none;
+}
 .tikk-touch-mode:has(.tikk-touch-vehicle-hint:not(:empty)) .bottom-stack {
   bottom: calc(max(14px, env(safe-area-inset-bottom)) + 104px);
 }

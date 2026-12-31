@@ -1,6 +1,7 @@
 import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import { VehicleConfig } from '../../systems/vehicles/config';
+import { VEHICLE_EXIT_OBSTRUCTED } from '../../systems/vehicles/SafeVehicleExit';
 import './touch.css';
 
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const;
@@ -587,12 +588,14 @@ class Touch implements GameSystem {
   private showVehicleHint(text: string): void {
     window.clearTimeout(this.vehicleHintTimer);
     this.vehicleHint.textContent = text;
+    this.vehicleHint.toggleAttribute('data-exit-obstructed', text === VEHICLE_EXIT_OBSTRUCTED);
     this.vehicleHintTimer = window.setTimeout(() => this.clearVehicleHint(), 3200);
   }
 
   private clearVehicleHint(): void {
     window.clearTimeout(this.vehicleHintTimer);
     this.vehicleHintTimer = 0;
+    this.vehicleHint.removeAttribute('data-exit-obstructed');
     if (this.vehicleHint.textContent) this.vehicleHint.textContent = '';
   }
 
@@ -611,6 +614,9 @@ class Touch implements GameSystem {
     if (press.armed) {
       this.game.input.release('KeyF');
       if (press.seenFixed || press.attempts >= 5) {
+        if (press.seenFixed && this.game.state.prompts.some(p => p.key === 'KeyF' && p.text === VEHICLE_EXIT_OBSTRUCTED)) {
+          this.showVehicleHint(VEHICLE_EXIT_OBSTRUCTED);
+        }
         this.exitPress = null;
         return;
       }

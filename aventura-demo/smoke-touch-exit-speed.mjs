@@ -70,9 +70,32 @@ try {
   await touch('touchEnd', []);
   await hint.waitFor({ state: 'hidden', timeout: 4500 });
   assert.equal(await frame.evaluate(() => window.__game.player.isMounted), true, 'braking does not replay a previous tap');
+  await frame.evaluate(() => {
+    const g=window.__game, car=g.vehicles.playerVehicle, x=-198.25, z=-773;
+    const ground=g.physics.groundHeightAt(x,z);
+    if (ground===null) throw Error('Expected a street fixture under the parked car');
+    car.teleport({x,y:ground+.05,z},0);
+    window.exitSideBlocks=[-1,1].map(side=>g.physics.addStaticCuboid(
+      {x:x+side*1.57,y:ground+1.1,z}, {x:.21,y:1.1,z:2.9}));
+  });
+  await frame.waitForFunction(()=>window.__game.vehicles.playerVehicle?.state.speedMs < .12);
+  await button('Bajar').tap();
+  const noSpace = view.getByRole('status').filter({ hasText: 'Sin espacio para bajar' });
+  await noSpace.waitFor({ timeout: 2500 });
+  assert.equal(await frame.evaluate(()=>window.__game.player.isMounted),true);
+  const duplicate = view.locator('.prompt[data-input-code="KeyF"]');
+  assert.equal(await duplicate.count(),1,'the engine provided the blocked exit reason');
+  assert.equal(await duplicate.isVisible(),false,'the foreground touch status does not repeat the desktop prompt');
+  await frame.evaluate(() => {
+    const g=window.__game;
+    for (const block of window.exitSideBlocks) g.physics.removeCollider(block);
+  });
+  await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await frame.evaluate(()=>window.__game.player.isMounted),true,'clearing the obstruction does not replay the tap');
   await button('Bajar').tap();
   await frame.waitForFunction(() => !window.__game.player.isMounted);
   await button('Subir').waitFor();
+  await noSpace.waitFor({state:'hidden'});
   assert.deepEqual(errors, []);
   console.log('Mobile exit: Bajar at speed is refused with a bounded silent hint; braking never auto-exits; fresh tap at rest exits.');
 } finally {

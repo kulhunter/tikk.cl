@@ -5,6 +5,9 @@ import type { Game } from '../../core/Game';
 import type { Vehicle } from '../../entities/Vehicle';
 import { Groups, interactionGroups } from '../../physics/Physics';
 
+// Reuse the engine reason in the mobile vehicle status, not a duplicate collision probe.
+export const VEHICLE_EXIT_OBSTRUCTED = 'Sin espacio para bajar · mueve el auto';
+
 const DOWN = { x: 0, y: -1, z: 0 };
 const UP_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
 const GROUND = { groups: Groups.STATIC };

@@ -113,7 +113,7 @@ const edits = [
   {
     path: 'src/systems/vehicles/PlayerControl.ts',
     replacements: [
-      ["import { VehicleConfig } from './config';", "import { VehicleConfig } from './config';\nimport { safeVehicleExit } from './SafeVehicleExit';\nimport { hasVehicleEntryAccess } from './VehicleEntryAccess';"],
+      ["import { VehicleConfig } from './config';", "import { VehicleConfig } from './config';\nimport { safeVehicleExit, VEHICLE_EXIT_OBSTRUCTED } from './SafeVehicleExit';\nimport { hasVehicleEntryAccess } from './VehicleEntryAccess';"],
       ["    if (p.timer > 0) return;\n    this.pending = null;\n    this.completeEnter(v, p.carjack);", "    if (p.timer > 0) return;\n    this.pending = null;\n    if (hasVehicleEntryAccess(this.game.physics, player.position, v)) this.completeEnter(v, p.carjack);"],
       ["      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent();", "      if (c.throttle || c.brake) this.setPrompt(null);\n      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent(true);"],
       ["    this.setPrompt(`${carjack ? 'Steal' : 'Enter'} ${target.archetype.name}`);", "    this.setPrompt(`${carjack ? 'Tomar' : 'Subir a'} ${target.archetype.name}`);"],
@@ -122,7 +122,7 @@ const edits = [
       ["  enterNearest(): Vehicle | null {", "  get entryPending(): boolean { return this.pending !== null; }\n\n  enterNearest(): Vehicle | null {"],
       ["  exitCurrent(): void {", "  exitCurrent(requireClear = false): void {"],
       ["  private honk(v: Vehicle): void {", "  toggleLights(): void {\n    const v = this.vehicle;\n    const g = this.game;\n    if (!v || !v.isAlive || v.state.wrecked || !v.playerDriven || g.input.isBlocked ||\n        !g.systems.has('player') || !g.player.isAlive || !g.player.isMounted) return;\n    v.lightsOverride = !v.state.lightsOn;\n  }\n\n  honkPlayerVehicle(): void {\n    const v = this.vehicle;\n    const g = this.game;\n    if (v?.isAlive && !v.state.wrecked && v.playerDriven && !g.input.isBlocked &&\n        g.systems.has('player') && g.player.isAlive && g.player.isMounted) this.honk(v);\n  }\n\n  private honk(v: Vehicle): void {"],
-      ["    const door = v.seatDoorPosition(0, this.door);\n    v.exit(g.player.entity);", "    const door = v.seatDoorPosition(0, this.door);\n    const exit = requireClear ? safeVehicleExit(g, v, door) : door;\n    if (!exit) {\n      this.setPrompt('Sin espacio para bajar · mueve el auto');\n      return;\n    }\n    this.setPrompt(null);\n    v.exit(g.player.entity);\n    v.controls.brake = 0;"],
+      ["    const door = v.seatDoorPosition(0, this.door);\n    v.exit(g.player.entity);", "    const door = v.seatDoorPosition(0, this.door);\n    const exit = requireClear ? safeVehicleExit(g, v, door) : door;\n    if (!exit) {\n      this.setPrompt(VEHICLE_EXIT_OBSTRUCTED);\n      return;\n    }\n    this.setPrompt(null);\n    v.exit(g.player.entity);\n    v.controls.brake = 0;"],
       ["    g.player.dismount(door);", "    g.player.dismount(exit);"],
     ],
   },
@@ -270,6 +270,10 @@ const edits = [
     if (this.canvas.height !== h) this.canvas.height = h;`],
       ["    window.removeEventListener('resize', this.resize);", "    window.removeEventListener('resize', this.resize);\n    this.tikkLayoutObserver?.disconnect();"],
     ],
+  },
+  {
+    path: 'src/ui/Prompts.ts',
+    replacements: [["      const row = el('span', 'prompt');", "      const row = el('span', 'prompt');\n      row.dataset.inputCode = p.key;"]],
   },
   {
     path: 'src/ui/FullMap.ts',
