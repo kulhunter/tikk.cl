@@ -14,6 +14,7 @@ const PENNANT_RANGE = 55;
 const SHUTTER_RANGE = 46;
 const SHUTTER_HEIGHT = 1.33;
 const FAN_RANGE = 25;
+const FAN_CRUISE = 8;
 
 function harborPennantGeometry(): ShapeGeometry {
   const cloth = new Shape();
@@ -50,6 +51,7 @@ type Spot = {
   sign: MeshStandardMaterial; glass: MeshStandardMaterial; glow: MeshBasicMaterial; staffLight: number;
   pennant: Mesh; pennantPhase: number;
   fan: Mesh | null;
+  fanSpeed: number;
   shutter: Mesh | null; shutterAmount: number; staffed: boolean | null;
 };
 
@@ -222,7 +224,7 @@ class Port implements GameSystem {
       this.batchFacadeTrim(facade);
       this.spots.push({
         pennant, pennantPhase: PLACES.indexOf(place) * 1.9,
-        fan, shutter, shutterAmount: 0, staffed: null,
+        fan, fanSpeed: 0, shutter, shutterAmount: 0, staffed: null,
         data: place, center: { x, y: ground, z }, door: l.door, outwardX: nx, outwardZ: nz, root: facade, lamp, sign, glass, glow, staffLight: 0,
         pin: { id: 'tikk-port:' + l.id, kind: 'contact', position: { x: l.door.x + nx * 5, y: l.door.y, z: l.door.z + nz * 5 } },
       });
@@ -309,11 +311,20 @@ class Port implements GameSystem {
       if (spot.fan) {
         // The housing remains at a distance; skip blade draw/motion there.
         spot.fan.visible = spot.root.visible && !g.state.interior && distance < FAN_RANGE;
-        if (spot.fan.visible) {
-          if (this.reduceMotion.matches) spot.fan.rotation.z = 0;
-          else if (spot.staffed === true && !g.ui?.isModal) {
-            spot.fan.rotation.z = (spot.fan.rotation.z + 8 * Math.min(.05, g.time.realDt)) % (2 * Math.PI);
-          }
+        if (this.reduceMotion.matches) {
+          spot.fanSpeed = 0;
+          if (spot.fan.visible) spot.fan.rotation.z = 0;
+        } else if (!spot.fan.visible) {
+          spot.fanSpeed = 0;
+        } else if (!g.ui?.isModal) {
+          // The extractor spins up and coasts to a stop as the cook comes and goes.
+          const dt = MathUtils.clamp(g.time.realDt, 0, .05);
+          const running = spot.staffed === true;
+          const oldSpeed = spot.fanSpeed;
+          spot.fanSpeed = running
+            ? Math.min(FAN_CRUISE, oldSpeed + 14 * dt)
+            : Math.max(0, oldSpeed - 10 * dt);
+          spot.fan.rotation.z = (spot.fan.rotation.z + (oldSpeed + spot.fanSpeed) * .5 * dt) % (2 * Math.PI);
         }
       }
       if (spot.shutter) {
