@@ -39,6 +39,8 @@ try {
  await inner().evaluate(()=>{
    window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyK',bubbles:true}));
    window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyK',bubbles:true}));
+   // Let the live engine consume this edge before relocating to the eligible station.
+   return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  });
  assert.deepEqual(await state(),initial,'out-of-order checkpoint does not advance');
  const actions=['1/3 · Revisar portón','2/3 · Revisar carril','3/3 · Confirmar salida despejada'];
