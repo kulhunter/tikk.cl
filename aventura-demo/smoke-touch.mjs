@@ -74,8 +74,23 @@ try {
   await view.getByRole('button', {name:'Cambiar vista', exact:true}).tap();
   await frame.waitForFunction(() => window.__game.camera.mode === 'firstPerson' &&
     window.__game.actorsRoot.getObjectByName('tikk-makehuman:dan')?.visible === false);
+  const tilted = await frame.evaluate(() => {
+    const camera = window.__game.camera;
+    camera.setOrbit(camera.yaw + .55, .9);
+    return { yaw: camera.yaw, pitch: camera.pitch };
+  });
+  assert.ok(tilted.pitch > .65);
   await cameraMenu.tap();
   assert.equal(await centerDan.isVisible(), false);
+  const levelView = view.getByRole('button', { name: 'Nivelar vista', exact: true });
+  await levelView.tap();
+  await levelView.waitFor({ state: 'hidden' });
+  await frame.waitForFunction(({yaw}) => {
+    const camera=window.__game.camera;
+    return camera.mode==='firstPerson' && Math.abs(camera.pitch)<.001 &&
+      Math.abs(Math.atan2(Math.sin(camera.yaw-yaw),Math.cos(camera.yaw-yaw)))<.001;
+  }, tilted);
+  await cameraMenu.tap();
   await view.getByRole('button', {name:'Cambiar vista', exact:true}).tap();
   await frame.waitForFunction(() => window.__game.camera.mode === 'thirdPerson' &&
     window.__game.actorsRoot.getObjectByName('tikk-makehuman:dan')?.visible === true);

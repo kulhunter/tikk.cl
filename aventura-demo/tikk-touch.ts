@@ -171,10 +171,13 @@ class Touch implements GameSystem {
     if (this.cameraButton) {
       this.footCameraCenter = this.button(this.actions, 'Centrar detrás de Dan', () => {
         const g = this.game;
+        const firstPerson = g.camera.mode === 'firstPerson';
         if (!this.playing || g.input.isBlocked || g.player.isMounted || !g.player.isAlive ||
-            g.camera.mode !== 'thirdPerson') return;
+            (!firstPerson && g.camera.mode !== 'thirdPerson')) return;
         this.setActions(false);
-        g.camera.setOrbit(g.player.heading + Math.PI, .15);
+        // First person looks where the player aimed: level only the vertical tilt.
+        if (firstPerson) g.camera.setOrbit(g.camera.yaw, 0);
+        else g.camera.setOrbit(g.player.heading + Math.PI, .15);
         g.camera.snap();
       });
       this.footCameraCenter.hidden = true;
@@ -649,7 +652,11 @@ class Touch implements GameSystem {
   private refreshVehicleActions(): void {
     if (this.footCameraCenter) {
       const g = this.game;
-      this.footCameraCenter.hidden = g.player.isMounted || !g.player.isAlive || g.camera.mode !== 'thirdPerson';
+      const firstPerson = g.camera.mode === 'firstPerson';
+      this.footCameraCenter.hidden = g.player.isMounted || !g.player.isAlive ||
+        (!firstPerson && g.camera.mode !== 'thirdPerson');
+      const label = firstPerson ? 'Nivelar vista' : 'Centrar detrás de Dan';
+      if (this.footCameraCenter.textContent !== label) this.footCameraCenter.textContent = label;
     }
     const car = this.game.player.isMounted ? this.game.vehicles?.playerVehicle : null;
     this.lightsButton.hidden = !car || !car.isAlive || car.state.wrecked;
