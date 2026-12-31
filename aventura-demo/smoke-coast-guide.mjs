@@ -66,7 +66,15 @@ try {
   assert.equal(await desk.guide.getByRole('button', { name: 'Marcar el comedor' }).isVisible(), false);
   await pulse('KeyJ');
   await desk.frame().waitForFunction(() => window.__game.state.blips.some(b => b.id === 'tikk-coast-run'));
-  await desk.guide.getByText(/J: mostrar ruta/).waitFor();
+  await desk.guide.getByText(/J: mostrar ruta · X: salir/).waitFor();
+  const deskCash = await desk.frame().evaluate(() => window.__game.economy.cash);
+  await pulse('KeyX');
+  await desk.guide.getByText(/Saliste del encargo/).waitFor();
+  assert.deepEqual(await desk.frame().evaluate(() => {
+    const g = window.__game;
+    return { waypoint: g.navigation.waypoint, objective: g.state.blips.some(b => b.id === 'tikk-coast-run'),
+      marker: g.worldRoot.getObjectByName('tikk-coast-run').visible, cash: g.economy.cash };
+  }), { waypoint: null, objective: false, marker: false, cash: deskCash });
   await ctx.close();
   console.log('PASS desktop: real title and clicks, V→N and dispatch, GPS without timer, Continue restores progress, J still starts mission');
 
@@ -153,6 +161,28 @@ try {
     });
     await recovery.guide.getByText(/Acciones: retomar GPS/).waitFor();
   }
+  const manualExitPin = await recovery.frame().evaluate(() => {
+    const g = window.__game, p = g.player.position;
+    const waypoint = { x: p.x + 62, y: p.y, z: p.z + 36 };
+    g.navigation.setWaypoint(waypoint);
+    g.systems.get('tikk-coast').time = 44;
+    return { waypoint, cash: g.economy.cash };
+  });
+  await recoveryActions.tap();
+  await recovery.ui.getByRole('button', { name: 'Salir del encargo', exact: true }).tap();
+  await recovery.guide.getByText(/Saliste del encargo/).waitFor();
+  assert.deepEqual(await recovery.frame().evaluate(() => {
+    const g = window.__game;
+    return { waypoint: g.navigation.waypoint, cash: g.economy.cash,
+      active: g.state.blips.some(b => b.id === 'tikk-coast-run') };
+  }), { ...manualExitPin, active: false });
+  await recoveryActions.tap();
+  assert.equal(await recovery.ui.getByRole('button', { name: 'Salir del encargo', exact: true }).count(), 0);
+  await recovery.ui.getByRole('button', { name: 'Encargo de la Costa', exact: true }).tap();
+  await recovery.frame().waitForFunction(() => {
+    const g = window.__game, coast = g.systems.get('tikk-coast');
+    return coast.stop === 0 && coast.time < 10 && g.state.blips.some(b => b.id === 'tikk-coast-run');
+  });
   await recoveryPhone.close();
   // Keep the raw CDP gestures in their own fresh context: mobile Chromium can
   // suppress a synthesized click immediately after an emulated drag.

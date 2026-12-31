@@ -69,6 +69,7 @@ class Touch implements GameSystem {
   private hornButton!: HTMLButtonElement;
   private driveButton!: HTMLButtonElement;
   private coastButton!: HTMLButtonElement;
+  private leaveCoastButton!: HTMLButtonElement;
   private leaveDriveButton!: HTMLButtonElement;
   private restartDriveButton!: HTMLButtonElement;
   private driveInProgress = false;
@@ -181,6 +182,8 @@ class Touch implements GameSystem {
     this.button(this.actions, 'Interactuar', () => this.action('KeyE'));
     this.talkButton = this.button(this.actions, 'Conversar', () => this.action('KeyY'));
     this.coastButton = this.button(this.actions, 'Encargo de la Costa', () => this.action('KeyJ'));
+    this.leaveCoastButton = this.button(this.actions, 'Salir del encargo', () => this.action('KeyX'));
+    this.leaveCoastButton.hidden = true;
     if (this.game.systems.has('tikk-dispatch')) this.button(this.actions, 'Mesa de despacho', () => this.action('KeyN'));
     this.lightsButton = this.button(this.actions, 'Luces', () => {
       if (this.playing && this.mounted) this.game.vehicles?.togglePlayerLights();
@@ -374,6 +377,7 @@ class Touch implements GameSystem {
     const coastActive = this.game.state.blips.some(b => b.id === 'tikk-coast-run');
     const coastLabel = coastActive ? 'Retomar GPS del encargo' : 'Encargo de la Costa';
     if (this.coastButton.textContent !== coastLabel) this.coastButton.textContent = coastLabel;
+    if (this.leaveCoastButton.hidden === coastActive) this.leaveCoastButton.hidden = !coastActive;
     const talk = this.game.systems.has('tikk-residents');
     const hasPortDrive = this.game.systems.has('tikk-driving');
     const race = this.mounted && (hasPortDrive || this.game.systems.has('tikk-drive'));

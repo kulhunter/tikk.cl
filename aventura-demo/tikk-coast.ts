@@ -84,7 +84,10 @@ class CoastRun implements GameSystem {
       if (this.target && !player.isAlive) this.finish(false, 'Encargo interrumpido.');
       return;
     }
-    if (g.input.wasPressed('KeyJ') && this.canAct()) {
+    if (this.target && g.input.wasPressed('KeyX') && this.canAct()) {
+      g.input.consume('KeyX');
+      this.finish(false, 'Saliste del encargo.');
+    } else if (g.input.wasPressed('KeyJ') && this.canAct()) {
       if (this.target) g.navigation?.setWaypoint(this.target);
       else this.startRun();
     }
@@ -103,7 +106,7 @@ class CoastRun implements GameSystem {
         else this.goTo(this.stop + 1);
       }
     }
-    const routeHint = document.documentElement.classList.contains('tikk-touch-mode') ? 'Acciones: retomar GPS' : 'J: mostrar ruta';
+    const routeHint = document.documentElement.classList.contains('tikk-touch-mode') ? 'Acciones: retomar GPS o salir' : 'J: mostrar ruta · X: salir';
     const text = this.target
       ? `${this.stop + 1}/${STOPS.length} · ${player.isMounted && inDeliveryZone ? 'Estaciona y baja del auto' : STOPS[this.stop].task} · ${format(LIMIT - this.time)} · ${routeHint}`
       : this.message + (this.record === null ? '' : ' · Récord ' + format(this.record));
