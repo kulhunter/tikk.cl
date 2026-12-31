@@ -24,6 +24,13 @@ try{
  const f=page.frames().find(f=>f.url().includes('/aventura-demo/leonida/'));
  await b('Subir').waitFor();
  const marker=()=>f.evaluate(()=>window.__game.state.blips.find(b=>b.id==='tikk-last-ride')||null);
+ const expectBeacon=visible=>f.waitForFunction(visible=>{
+   const g=window.__game, mesh=g.worldRoot.getObjectByName('tikk-last-ride-beacon');
+   if (mesh?.visible!==visible) return false;
+   if (!visible) return true;
+   const car=window.parkedTest.position, p=mesh.position;
+   return Math.hypot(car.x-p.x,car.z-p.z)<.05 && p.y>car.y+1.6 && mesh.material.depthTest;
+ },visible);
  const noMarker=()=>f.waitForFunction(()=>!window.__game.state.blips.some(b=>b.id==='tikk-last-ride'));
  const mapCanvas=ui.locator('.fullmap canvas');
  const initial=await f.evaluate(()=>{
@@ -46,6 +53,7 @@ try{
  await f.waitForFunction(()=>window.__game.state.blips.some(b=>b.id==='tikk-last-ride'));
  const mark=await marker();
  assert.equal(mark.kind,'lastRide');
+ await expectBeacon(false);
  assert.deepEqual(await f.evaluate(()=>({...window.__game.navigation.waypoint})),initial);
  const distance=await f.evaluate(()=>{
    const p=window.parkedTest.position, q=window.__game.state.blips.find(b=>b.id==='tikk-last-ride').position;
@@ -119,7 +127,9 @@ try{
   await b('Cerrar mapa').tap();
   await mapCanvas.waitFor({state:'hidden'});
   assert.deepEqual(await lastRideWaypoint(),pin);
+  await expectBeacon(true);
   await f.evaluate(point=>window.__game.navigation.setWaypoint(point),initial);
+  await expectBeacon(false);
  }
  await f.evaluate(()=>window.__game.player.teleport(window.lastWalkBack));
  await b('Subir').tap();await b('Bajar').waitFor();await noMarker();
@@ -131,6 +141,7 @@ try{
   g.vehicles.spawn('sedan',{x:p.x,y:p.y,z:p.z+6},0,{parked:true});
  });
  await noMarker();
+ await expectBeacon(false);
  // Reopening via the real touch button must not expose one stale frame.
  await b('Mapa').evaluate(button=>button.addEventListener('click',()=>{
    const map=document.querySelector('.fullmap');
@@ -146,5 +157,5 @@ try{
  assert.equal(await gpsCar.count(),0);
  assert.deepEqual(await f.evaluate(()=>({...window.__game.navigation.waypoint})),initial);
  assert.deepEqual(faults,[]);
- console.log('Home iPhone SE: physical mount and exit, map glyph and focus portrait/landscape, zoom preserved; explicit GPS to parked car, no stale marker on pool reuse.');
+ console.log('Home iPhone SE: physical mount and exit, map glyph and focus portrait/landscape, zoom preserved; explicit GPS to parked car, depth-tested beacon only on its active route, no stale marker on pool reuse.');
 }finally{await browser.close();}
