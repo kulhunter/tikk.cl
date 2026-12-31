@@ -63,6 +63,27 @@ try {
    if (i===2) await page.setViewportSize({width:320,height:568});
    await place(i);
    const button=nearby.getByRole('button',{name:label,exact:true});
+   if (i===1) {
+     await button.waitFor();
+     const menu=frame.getByRole('button',{name:'Acciones',exact:true});
+     await menu.tap();
+     await frame.getByRole('button',{name:'Encargo de la Costa',exact:true}).tap();
+     await inner().waitForFunction(id=>{
+       const g=window.__game;
+       return g.state.blips.some(b=>b.id==='tikk-coast-run') &&
+         !g.worldRoot.getObjectByName('tikk-yard-footpath').visible &&
+         !g.worldRoot.getObjectByName(id).children[1].visible;
+     },ID);
+     await button.waitFor({state:'hidden'});
+     assert.equal((await state()).checked,1);
+     assert.deepEqual(await caps(),[checkedCap,waitingCap,waitingCap]);
+     await menu.tap();
+     await frame.getByRole('button',{name:'Salir del encargo',exact:true}).tap();
+     await button.waitFor();
+     assert.equal((await state()).checked,1);
+     assert.deepEqual(await caps(),[checkedCap,activeCap,waitingCap]);
+     assert.equal(await inner().evaluate(()=>window.__game.worldRoot.getObjectByName('tikk-yard-footpath').visible),true);
+   }
    try {
      await button.waitFor({ timeout: 7000 });
    } catch (err) {

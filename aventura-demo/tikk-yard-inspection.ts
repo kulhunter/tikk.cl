@@ -83,12 +83,16 @@ class YardInspection implements GameSystem {
     const p = g.player.position;
     const entry = STATIONS[0];
     this.group.visible = !g.state.interior && Math.hypot(p.x - entry.x, p.z - entry.z) < 115;
-    this.trailGroup.visible = this.group.visible && !g.player.isMounted && g.player.isAlive && Math.abs(p.y - entry.y) < 2.7;
+    const busy = Boolean(g.missions?.active || g.state.blips.some(b => b.id === 'tikk-driving-run' || b.id === 'tikk-coast-run'));
+    // A timed job takes priority: don't lead Dan to a checkpoint he can't inspect.
+    // Keep checked posts and saved progress; only suspend the active guidance.
+    this.trailGroup.visible = !busy && this.group.visible && !g.player.isMounted && g.player.isAlive && Math.abs(p.y - entry.y) < 2.7;
+    const activeMarker = this.markers[this.next];
+    if (activeMarker) activeMarker.visible = !busy;
     const s = STATIONS[this.next];
-    const eligible = s && this.group.visible && Math.hypot(p.x - s.x, p.z - s.z) <= 2.05 &&
+    const eligible = s && !busy && this.group.visible && Math.hypot(p.x - s.x, p.z - s.z) <= 2.05 &&
       Math.abs(p.y - s.y) < 2.7 && g.player.isAlive && !g.player.isMounted &&
-      !g.input.isBlocked && !g.ui?.isModal && !g.ui?.dialogue.active &&
-      !g.missions?.active && !g.state.blips.some(b => b.id === 'tikk-driving-run' || b.id === 'tikk-coast-run');
+      !g.input.isBlocked && !g.ui?.isModal && !g.ui?.dialogue.active;
     if (!eligible || !s) {
       g.ui?.clearPrompt(KEY);
       return;
