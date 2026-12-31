@@ -36,6 +36,7 @@ class PortDrive implements GameSystem {
   private readonly telemetry = document.createElement('div');
   private readonly holdProgress = document.createElement('progress');
   private readonly marker = new Group();
+  private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly geometry = new RingGeometry(6.6, 7, 48);
   private readonly holdRing = new RingGeometry(5.73, 6.18, HOLD_SEGMENTS, 1, Math.PI / 2);
   private readonly holdPaint = new MeshBasicMaterial({ color: 0xa3f9cf, side: DoubleSide, transparent: true, opacity: .92 });
@@ -150,7 +151,7 @@ class PortDrive implements GameSystem {
       this.stopped = phase === 'holding' ? this.stopped + g.time.realDt : 0;
       const centered = phase === 'holding' && metres < PRECISION_RADIUS && kmh <= PRECISION_SPEED;
       this.precisionHold = centered ? this.precisionHold + g.time.realDt : 0;
-      this.gem.rotation.y = g.time.realElapsed;
+      if (!this.reduceMotion.matches) this.gem.rotation.y = g.time.realElapsed;
       if (this.elapsed > TIME_LIMIT) { this.finish(false, 'Se acabó el tiempo'); return; }
       if (this.stopped >= HOLD) {
         if (this.precisionHold >= PRECISION_SETTLE) this.precision++;

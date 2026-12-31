@@ -140,6 +140,18 @@ try {
   await recoveryActions.tap();
   await recovery.ui.getByRole('button', { name: 'Encargo de la Costa', exact: true }).tap();
   await recovery.guide.getByText(/Acciones: retomar GPS/).waitFor();
+  const courierMotion = () => recovery.frame().evaluate(async () => {
+    for (let i=0; i<5; i++) await new Promise(requestAnimationFrame);
+    const g=window.__game, marker=g.worldRoot.getObjectByName('tikk-coast-run'), gem=marker.children[1];
+    return { visible:marker.visible, y:gem.position.y, yaw:gem.rotation.y, time:g.systems.get('tikk-coast').time };
+  });
+  await recovery.page.emulateMedia({ reducedMotion: 'reduce' });
+  const frozen = await courierMotion(), held = await courierMotion();
+  assert.equal(frozen.visible, true);
+  assert.deepEqual([held.y,held.yaw],[frozen.y,frozen.yaw]);
+  assert.ok(held.time>frozen.time,'the courier clock is not an animation');
+  await recovery.page.emulateMedia({ reducedMotion: 'no-preference' });
+  assert.ok((await courierMotion()).yaw>held.yaw);
   for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
     await recovery.page.setViewportSize(viewport);
     const manual = await recovery.frame().evaluate(() => {

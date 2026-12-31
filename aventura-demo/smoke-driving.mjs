@@ -74,6 +74,17 @@ try {
   });
   await game.waitForFunction(() => window.__game.state.vehicle !== null);
   await pulse('KeyB'); await target('Estación');
+  const drivingMotion=()=>game.evaluate(async id=>{
+    for(let i=0;i<5;i++)await new Promise(requestAnimationFrame);
+    const marker=window.__game.worldRoot.getObjectByName(id);
+    return {visible:marker.visible,yaw:marker.children[1].rotation.y};
+  },OBJECTIVE);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const frozen=await drivingMotion();
+  assert.equal(frozen.visible,true);
+  assert.deepEqual(await drivingMotion(),frozen);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  assert.ok((await drivingMotion()).yaw>frozen.yaw);
   const feedback = await game.evaluate((id) => {
     const g = window.__game;
     const drive = g.systems.get('tikk-driving');

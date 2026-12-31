@@ -15,6 +15,7 @@ const STOPS = [
 
 class CoastRun implements GameSystem {
   private readonly marker = new Group();
+  private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly ring = new RingGeometry(2.5, 2.69, 48);
   private readonly beacon = new OctahedronGeometry(.32);
   private readonly material = new MeshBasicMaterial({ color: 0x7effdb, side: DoubleSide, transparent: true, opacity: .9 });
@@ -42,6 +43,7 @@ class CoastRun implements GameSystem {
     this.enabled = true;
     const ring = new Mesh(this.ring, this.material);
     ring.rotation.x = -Math.PI / 2;
+    this.gem.position.y = 1.7;
     this.marker.add(ring, this.gem);
     this.marker.name = ID;
     this.marker.visible = false;
@@ -97,8 +99,10 @@ class CoastRun implements GameSystem {
       && Math.abs(player.position.y - target.y) < 2.5;
     if (target) {
       this.time += g.time.realDt;
-      this.gem.position.y = 1.7 + Math.sin(this.time * 3.2) * .24;
-      this.gem.rotation.y = this.time;
+      if (!this.reduceMotion.matches) {
+        this.gem.position.y = 1.7 + Math.sin(this.time * 3.2) * .24;
+        this.gem.rotation.y = this.time;
+      }
       this.marker.visible = !g.state.interior;
       if (this.time > LIMIT) this.finish(false, 'Se acabó el tiempo.');
       else if (!player.isMounted && inDeliveryZone) {
