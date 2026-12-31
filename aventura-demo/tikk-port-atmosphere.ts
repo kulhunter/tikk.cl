@@ -86,6 +86,7 @@ class PortAtmosphere implements GameSystem {
   private shelterStatus: HTMLDivElement | null = null;
   private local = 0;
   private rainOriginX = 0;
+  private rainOriginY = Number.NaN;
   private rainOriginZ = 0;
 
   constructor(private readonly game: Game) {}
@@ -163,6 +164,7 @@ class PortAtmosphere implements GameSystem {
     tikkRoadWetness(g).value = amount;
     this.root.visible = amount > .015;
     if (!this.root.visible) {
+      this.rainOriginY = Number.NaN;
       if (g.scene.fog === this.coastFog) g.scene.fog = day.fog;
       return;
     }
@@ -179,6 +181,7 @@ class PortAtmosphere implements GameSystem {
     // Keep damp surfaces, fog and shelter feedback without close-camera motion.
     this.rain.visible = drops > .08 && !this.reduceMotion.matches;
     if (this.rain.visible) this.moveRain(dt, drops);
+    else this.rainOriginY = Number.NaN;
   }
 
   private plantPuddles(): void {
@@ -216,12 +219,17 @@ class PortAtmosphere implements GameSystem {
   private moveRain(delta: number, intensity: number): void {
     const c = this.game.viewCamera.position;
     const dt = MathUtils.clamp(delta, 0, .08);
+    const spanHeight = 7;
+    // Keep nearby drops in world space when Dan jumps or the camera enters a car.
+    // Large cuts and the first visible frame re-seed the volume around the camera.
+    const rise = (c.y - this.rainOriginY) / spanHeight;
+    const dy = Math.abs(rise) < 1 ? rise : 0;
+    this.rainOriginY = c.y;
     let dx = (c.x - this.rainOriginX) / RAIN_SIZE, dz = (c.z - this.rainOriginZ) / RAIN_SIZE;
     if (Math.abs(dx) > 1) dx = 0;
     if (Math.abs(dz) > 1) dz = 0;
     this.rainOriginX = c.x;
     this.rainOriginZ = c.z;
-    const spanHeight = 7;
     const roofs = this.nearbyRoofs;
     roofs.length = 0;
     for (const roof of this.roofs) {
@@ -232,7 +240,7 @@ class PortAtmosphere implements GameSystem {
     for (let i = 0; i < DROP_COUNT; i++) {
       const d = i * 3;
       const rx = this.dropData[d] + dt * .13 - dx;
-      const ry = this.dropData[d + 1] - dt * (1 + .26 * (i % 3));
+      const ry = this.dropData[d + 1] - dt * (1 + .26 * (i % 3)) - dy;
       const rz = this.dropData[d + 2] - dt * .048 - dz;
       this.dropData[d] = rx - Math.floor(rx);
       this.dropData[d + 1] = ry - Math.floor(ry);

@@ -78,6 +78,7 @@ try {
       ];
       const sample = () => {
         system.rainOriginX = cameraPosition.x;
+        system.rainOriginY = cameraPosition.y;
         system.rainOriginZ = cameraPosition.z;
         for (const [i,[x,y,z]] of requested.entries()) {
           system.dropData.set([(x-cameraPosition.x)/15+.5,(y-cameraPosition.y+1.1)/7,(z-cameraPosition.z)/15+.5],i*3);
@@ -112,6 +113,40 @@ try {
     assert.ok(Math.abs(actual[7] - top) < .00005, id + ': line clipped at roof height');
     assert.deepEqual(actual.slice(9), unshielded.slice(15), id + ': precipitation above the roof remains');
   }
+  const vertical = await frame.evaluate(() => {
+    const g = window.__game, system = g.systems.get('tikk-port-atmosphere');
+    const rain = g.worldRoot.getObjectByName('tikk-port-drizzle');
+    const c = g.viewCamera.position;
+    const saved = c.clone();
+    const roof = system.roofs[0];
+    try {
+      // Near the port but well outside any roof. Min/max y are one rain streak.
+      c.set(roof.x + 30, 3, roof.z + 30);
+      system.rainOriginX = c.x;
+      system.rainOriginY = c.y;
+      system.rainOriginZ = c.z;
+      system.dropData.fill(.5);
+      const sample = () => {
+        system.moveRain(0, 1 / 160);
+        return [...rain.geometry.attributes.position.array.slice(0, 6)];
+      };
+      const before = sample();
+      c.y += .8;
+      const raised = sample();
+      c.y -= 1.55;
+      const lowered = sample();
+      c.y += 26;
+      const cut = sample();
+      return { before, raised, lowered, cut, cutCameraY: c.y };
+    } finally { c.copy(saved); }
+  });
+  for (const moved of [vertical.raised, vertical.lowered]) {
+    assert.ok(moved.every((value, i) => Math.abs(value - vertical.before[i]) < .00001),
+      JSON.stringify(vertical));
+  }
+  assert.ok(vertical.cut[1] > vertical.cutCameraY && vertical.cut[1] < vertical.cutCameraY + 7,
+    'a large camera cut re-centers the drizzle envelope');
+
   // Position the camera by the roof lip and verify its ordinary runoff.
   const runoff = () => frame.evaluate(() => {
     const g = window.__game, system = g.systems.get('tikk-port-atmosphere');
@@ -119,6 +154,7 @@ try {
     const roof = system.roofs[0], camera = g.viewCamera.position;
     camera.set(roof.lipX, roof.lipY - 1, roof.lipZ + 3);
     system.rainOriginX = camera.x;
+    system.rainOriginY = camera.y;
     system.rainOriginZ = camera.z;
     system.dropData.fill(.5);
     system.moveRain(0, .8);
