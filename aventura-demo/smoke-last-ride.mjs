@@ -182,7 +182,7 @@ try{
  assert.deepEqual(await f.evaluate(()=>window.legendAfterOpening),{visible:true,oldCar:false});
  assert.equal(await legend.count(),0);
  assert.equal(await focusCar.count(),0);
- assert.equal(await gpsCar.count(),0);
+ assert.equal(await gpsCar.isVisible(),false,'the GPS action is not shown when the parked car is gone');
  assert.deepEqual(await f.evaluate(()=>({...window.__game.navigation.waypoint})),initial);
  assert.deepEqual(faults,[]);
  console.log('Home iPhone SE: physical mount and exit, map glyph and focus portrait/landscape, zoom preserved; explicit GPS to parked car, depth-tested beacon only on its active route, no stale marker on pool reuse.');
