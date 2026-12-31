@@ -1,6 +1,7 @@
 import { AdditiveBlending, CanvasTexture, Color, Matrix4, MeshBasicMaterial, PlaneGeometry, IcosahedronGeometry, InstancedMesh, Mesh, Object3D, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3, type Texture, type TextureLoader } from 'three';
 import { Config } from './core/Config';
 import type { Game } from './core/Game';
+import type { TrafficLights, SignalState } from './systems/traffic/TrafficLights';
 import { GeometryBatch } from './gfx/GeometryBatch';
 
 export async function loadStreetAlbedo(loader: TextureLoader, root: URL, anisotropy: number, kind: 'asphalt' | 'concrete'): Promise<Texture> {
@@ -183,6 +184,65 @@ function addGateLampPools(game: Game): void {
 }
 
 /** Tiny street hardware: same batch, one draw; flush to ground and non-blocking. */
+function addGatePedestrianSignals(game: Game): void {
+  const graph = game.world.roadGraph;
+  const node = graph.nodes.find(n => n.hasLight && n.position.x === -200 && n.position.z === -800);
+  if (!node) return;
+  const crossing = graph.crosswalks.find(c => c.nodeId === node.id && (() => {
+    const edge = graph.edges[c.edgeId];
+    return edge.kind === 'street' && graph.nodes[edge.a === node.id ? edge.b : edge.a].position.z > node.position.z;
+  })());
+  if (!crossing) return;
+
+  const plate = (walk: boolean): CanvasTexture => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128; canvas.height = 64;
+    const ctx = canvas.getContext('2d')!;
+    const color = walk ? '#a7f6ba' : '#ffd18a';
+    ctx.fillStyle = '#19252d'; ctx.fillRect(0, 0, 128, 64);
+    ctx.fillStyle = '#0b1518'; ctx.fillRect(4, 4, 120, 56);
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.strokeRect(8, 8, 112, 48);
+    ctx.fillStyle = color; ctx.font = 'bold 25px system-ui'; ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle'; ctx.fillText(walk ? 'CRUCE' : 'ESPERA', 64, 33);
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    return texture;
+  };
+  const wait = plate(false), walk = plate(true);
+  const mat = new MeshBasicMaterial({ map: wait, toneMapped: false });
+  const heads = new InstancedMesh(new PlaneGeometry(.88, .44), mat, 2);
+  heads.name = 'tikk-gate-pedestrian-signals';
+  const posts = new GeometryBatch(), dummy = new Object3D();
+  const midX = (crossing.a.x + crossing.b.x) / 2;
+  const midZ = (crossing.a.z + crossing.b.z) / 2;
+  for (const [i, end] of [crossing.a, crossing.b].entries()) {
+    const footX = end.x + Math.sign(end.x - midX) * .65;
+    const footZ = end.z + 1.35; // offset from the markings, not in the way of pedestrians
+    const y = crossing.a.y + .16, yaw = Math.atan2(midX - footX, midZ - footZ);
+    posts.addBox(footX, y + .82, footZ, .105, 1.64, .105, 0x414a4d);
+    const faceOffset = .065;
+    dummy.position.set(footX + Math.sin(yaw) * faceOffset, y + 1.66, footZ + Math.cos(yaw) * faceOffset);
+    dummy.rotation.y = yaw;
+    dummy.updateMatrix();
+    heads.setMatrixAt(i, dummy.matrix);
+  }
+  heads.instanceMatrix.needsUpdate = true;
+  heads.computeBoundingSphere();
+  const phase: SignalState = { green: null, yellow: false, timeToRed: Infinity };
+  heads.onBeforeRender = () => {
+    const system = game.traffic as { lights?: TrafficLights } | undefined;
+    system?.lights?.stateFor(node.id, crossing.edgeId, phase);
+    // WAIT through both clearance gaps and the yellow transition.
+    // This display does not alter turns, routing or collision.
+    const crossingOpen = phase.green === 'ew' && !phase.yellow;
+    mat.map = crossingOpen ? walk : wait;
+    heads.userData.crossingOpen = crossingOpen;
+  };
+  const poles = new Mesh(posts.build(), new MeshStandardMaterial({ vertexColors: true, roughness: .83 }));
+  poles.name = 'tikk-gate-pedestrian-signal-posts';
+  game.worldRoot.add(heads, poles);
+}
+
 export function addGateStreetHardware(game: Game): void {
   if (!game.systems.has('world')) return;
   const batch = new GeometryBatch();
@@ -272,6 +332,7 @@ export function addGateStreetHardware(game: Game): void {
   hardware.name = 'tikk-gate-street-hardware';
   game.worldRoot.add(hardware);
   addGateLampPools(game);
+  addGatePedestrianSignals(game);
 
   // A short avenue of salt-tolerant, wind-shaped trees on grass beyond the
   // existing four-meter footpaths. Seeded, three low-poly canopy lobes each.
