@@ -255,10 +255,21 @@ class ResidentBrain implements PedBrain {
  private moveUntilClear(ped:IPed,ctx:PedContext,target:V3,speed:number,dt:number):void {
   const pos=ped.position, dx=target.x-pos.x,dz=target.z-pos.z;
   const distance=Math.hypot(dx,dz);
-  if(ctx.playerDistance>26||distance<.15||!ctx.game.vehicles){
+  if(distance<.15){
    this.trafficHold=0;ped.moveToward(target,speed);return;
   }
   const nx=dx/distance,nz=dz/distance;
+  if(ctx.playerDistance<1.45&&ctx.game.player.isAlive&&!ctx.game.player.isMounted&&ctx.game.state.interior===null){
+   const p=ctx.playerPosition, rx=p.x-pos.x,rz=p.z-pos.z;
+   const ahead=rx*nx+rz*nz, lateral=Math.abs(rx*nz-rz*nx);
+   // Let the walker continue when Dan steps aside; no waypoint or shift changes.
+   if(Math.abs(p.y-pos.y)<.65&&ahead>0&&ahead<Math.min(1.18,distance+.24)&&lateral<.48){
+    ped.stop();ped.face(p);return;
+   }
+  }
+  if(ctx.playerDistance>26||!ctx.game.vehicles){
+   this.trafficHold=0;ped.moveToward(target,speed);return;
+  }
   const horizon=Math.min(1.35,distance/speed);
   const cars=ctx.game.vehicles.query(pos,22,this.nearbyTraffic);
   let closest:IVehicle|undefined,time=horizon;

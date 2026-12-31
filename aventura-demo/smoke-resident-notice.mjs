@@ -69,8 +69,27 @@ try {
   const before = await frame.evaluate(() => window.fixture.moves);
   await frame.waitForFunction(n => window.fixture.moves > n + 2, before);
   assert.equal(await frame.evaluate(() => window.fixture.faces), count);
+  const path = await frame.evaluate(() => {
+    const f = window.fixture, p = f.resident.position;
+    f.g.player.teleport({ x: p.x + .85 * Math.sin(f.heading), y: p.y, z: p.z + .85 * Math.cos(f.heading) });
+    return { faces: f.faces, work: { ...f.resident.brain.work } };
+  });
+  await frame.waitForFunction(faces => window.fixture.faces > faces + 2, path.faces, { timeout: 6500 });
+  const yielded = await frame.evaluate(async () => {
+    const f = window.fixture, before = f.moves;
+    for (let i = 0; i < 7; i++) await new Promise(requestAnimationFrame);
+    return { steps: f.moves - before, phase: f.resident.brain.shiftPhase, work: { ...f.resident.brain.work } };
+  });
+  assert.deepEqual(yielded, { steps: 0, phase: 'walking-to-work', work: path.work },
+    'the live walker yields to Dan without changing their shift or work target');
+  const movesBeforeSideStep = await frame.evaluate(() => {
+    const f = window.fixture, p = f.resident.position;
+    f.g.player.teleport({ x: p.x + 1.9 * Math.cos(f.heading), y: p.y, z: p.z - 1.9 * Math.sin(f.heading) });
+    return f.moves;
+  });
+  await frame.waitForFunction(n => window.fixture.moves > n + 2, movesBeforeSideStep, { timeout: 6500 });
   assert.deepEqual(faults, []);
-  console.log('Actual mobile homepage: resident turns toward Dan, resumes the same walk and does not pause again during cooldown.');
+  console.log('Actual mobile homepage: resident turns toward Dan, resumes the same walk and does not pause again during cooldown; yields for a blocked sidewalk and resumes when Dan steps aside.');
 } finally {
   await browser.close();
 }

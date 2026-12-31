@@ -98,6 +98,7 @@ jobs:
           curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 \
             --max-time 3 "$site/aventura-demo/leonida/" >/dev/null
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-resident-traffic.mjs
+          TIKK_TEST_URL="$site/" node aventura-demo/smoke-resident-notice.mjs
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-resident-talk-wall.mjs
       - name: Validate Poly Haven CC0 model manifests
         run: node world-server/check-polyhaven-assets.mjs
