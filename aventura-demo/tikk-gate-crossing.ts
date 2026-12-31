@@ -57,7 +57,7 @@ export function gatePedestrianRoadOccupied(game: Game, nodeId: number, edgeId: n
   if (len < 1) return false;
   const nx = vx / len, nz = vz / len;
   for (const ped of game.peds?.all ?? []) {
-    if (!ped.active || !ped.isAlive || ped.vehicle || Math.abs(ped.position.y - c.a.y) > .65) continue;
+    if (!ped.isAlive || ped.vehicle || ped.state === 'inVehicle' || Math.abs(ped.position.y - c.a.y) > .65) continue;
     const dx = ped.position.x - c.a.x, dz = ped.position.z - c.a.z;
     const along = dx * nx + dz * nz;
     if (along > .10 && along < len - .10 && Math.abs(dx * nz - dz * nx) < 1.18) return true;
