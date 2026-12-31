@@ -1,8 +1,0 @@
-# Tikk
-Tikk is a Chile-first platform for creating personalized digital gifts, interactive games and digital invitations.
-Main website: https://tikk.cl/
-Games: https://tikk.cl/jueguitos/
-Invitations: https://tikk.cl/invitaciones/
-Audience categories: couples, family, friends and pets.
-Experiences include pixel adventures, custom quizzes, conversation decks, digital letters, memory stories, surprise calendars and interactive invitations.
-Tikk links are designed to be opened on mobile and shared through messaging apps.

@@ -1,0 +1,60 @@
+name: Tikk Studio
+on:
+  push:
+    branches: [main,tikk-studio]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tikk-cloud
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm test && npm run build
+      - name: Deploy Tikk Studio
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eo pipefail
+          npx wrangler deploy | tee /tmp/deploy
+          HOST=$(grep -oE 'https://tikk-studio\.[a-zA-Z0-9-]+\.workers\.dev' /tmp/deploy | head -1)
+          curl -fsS --retry 6 --retry-all-errors "$HOST/api/health" | jq -e '.app=="tikk"'
+          curl -fsS "$HOST/" | grep -q 'Tikk'
+          curl -fsS "$HOST/api/register" -H "Origin: $HOST" -H "Content-Type: application/json" -d '{}' -c /tmp/session | jq -e '.ok'
+          curl -fsS "$HOST/api/me" -b /tmp/session | jq -e '.pro==false'
+          curl -fsS "$HOST/api/state" -b /tmp/session | jq -e '.status.state=="idle"'
+          rm /tmp/session
+  entry:
+    if: github.ref == 'refs/heads/main'
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp CNAME redirect/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: redirect
+      - uses: actions/deploy-pages@v4
+        id: pages
+      - name: Verify tikk.cl
+        run: |
+          for i in {1..12}; do
+            if curl -fsS "https://tikk.cl/?v=$GITHUB_SHA" | grep -q 'tikk-studio.dan-tagle.workers.dev'; then exit 0; fi
+            sleep 5
+          done
+          exit 1
