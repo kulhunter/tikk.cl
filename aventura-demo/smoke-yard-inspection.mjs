@@ -29,7 +29,12 @@ try {
    const cap=marker.getObjectByName('yard-checkpoint-cap');
    return { visible:marker.visible, shape:cap.scale.toArray(), count:marker.children.length };
  }),ID);
+ const trails=()=>inner().evaluate(()=> {
+   const mesh=window.__game.worldRoot.getObjectByName('tikk-yard-footpath');
+   return [...mesh.children].filter(c=>c.visible).map(c=>c.name);
+ });
  const initial=await state();
+ assert.deepEqual(await trails(), []);
  assert.deepEqual({checked:initial.checked,pin:initial.pin},{checked:0,pin:'Ronda del patio · 1/3 · Portón'});
  const activeCap={visible:true,shape:[.27,.51,.27],count:3};
  const checkedCap={visible:true,shape:[.43,.10,.36],count:3};
@@ -75,6 +80,8 @@ try {
    await button.tap();
    await inner().waitForFunction(({id,target})=>window.__game.systems.get(id).serialize().inspected===target,{id:ID,target:i+1});
    assert.deepEqual(await state(),{checked:i+1,cash:initial.cash+(i===2?90:0),pin:pins[i]});
+   assert.deepEqual(await trails(), i < 2 ? ['tikk-yard-leg-'+(i+1)] : [],
+     'only the next walkable leg is indicated');
    assert.deepEqual(await caps(),Array.from({length:3},(_,j)=>
      j<=i ? checkedCap : j===i+1 ? activeCap : waitingCap));
  }
@@ -84,6 +91,7 @@ try {
  await inner().waitForFunction(()=>window.__GAME_READY__);
  assert.deepEqual(await inner().evaluate(id=>window.__game.systems.get(id).serialize(),ID),{inspected:3});
  assert.deepEqual(await caps(),[checkedCap,checkedCap,checkedCap]);
+ assert.deepEqual(await trails(), [], 'completed save does not revive the trail');
  assert.deepEqual(faults,[]);
  console.log('PASS iPhone emulation: home, in-world checkpoints in order, one reward, Continue.');
 } finally { await browser.close() }

@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
+import { BoxGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, ShapeGeometry } from 'three';
 import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 
@@ -17,6 +17,10 @@ class YardInspection implements GameSystem {
   private readonly amber = new MeshStandardMaterial({ color: 0xffdb6e, emissive: 0xe68920, emissiveIntensity: .9 });
   private readonly green = new MeshStandardMaterial({ color: 0x7beccb, emissive: 0x318467, emissiveIntensity: .6 });
   private readonly markers: Group[] = [];
+  private readonly trailPaint = new MeshBasicMaterial({ color: 0xffdb6e, side: DoubleSide,
+    transparent: true, opacity: .76, depthWrite: false });
+  private readonly trailGroup = new Group();
+  private readonly trails: Mesh<ShapeGeometry, MeshBasicMaterial>[] = [];
   private next = 0;
   private mounted = false;
 
@@ -44,7 +48,32 @@ class YardInspection implements GameSystem {
       this.markers.push(marker);
       this.group.add(marker);
     }
-    g.worldRoot.add(this.group);
+    this.trailGroup.name = 'tikk-yard-footpath';
+    // Brief, low ground chevrons connect the checked post to the next,
+    // without adding colliders, a new route destination, or a line through buildings.
+    for (let i = 1; i < STATIONS.length; i++) {
+      const from = STATIONS[i - 1], to = STATIONS[i];
+      const signs = [.36, .53, .70].map(fraction => {
+        const x = from.x + (to.x - from.x) * fraction;
+        const z = from.z + (to.z - from.z) * fraction;
+        const arrow = new Shape();
+        arrow.moveTo(x - .36, z);
+        arrow.lineTo(x + .14, z - .37);
+        arrow.lineTo(x + .32, z - .24);
+        arrow.lineTo(x - .02, z);
+        arrow.lineTo(x + .32, z + .24);
+        arrow.lineTo(x + .14, z + .37);
+        arrow.closePath();
+        return arrow;
+      });
+      const path = new Mesh(new ShapeGeometry(signs), this.trailPaint);
+      path.name = 'tikk-yard-leg-' + i;
+      path.rotation.x = Math.PI / 2;
+      path.position.y = .055;
+      this.trailGroup.add(path);
+      this.trails.push(path);
+    }
+    g.worldRoot.add(this.group, this.trailGroup);
     this.sync();
   }
 
@@ -54,6 +83,7 @@ class YardInspection implements GameSystem {
     const p = g.player.position;
     const entry = STATIONS[0];
     this.group.visible = !g.state.interior && Math.hypot(p.x - entry.x, p.z - entry.z) < 115;
+    this.trailGroup.visible = this.group.visible && !g.player.isMounted && g.player.isAlive && Math.abs(p.y - entry.y) < 2.7;
     const s = STATIONS[this.next];
     const eligible = s && this.group.visible && Math.hypot(p.x - s.x, p.z - s.z) <= 2.05 &&
       Math.abs(p.y - s.y) < 2.7 && g.player.isAlive && !g.player.isMounted &&
@@ -87,6 +117,7 @@ class YardInspection implements GameSystem {
 
   private sync(): void {
     if (!this.mounted) return;
+    this.trails.forEach((trail, i) => { trail.visible = i === this.next - 1; });
     this.markers.forEach((m, i) => {
       m.visible = i <= this.next;
       const complete = i < this.next;
@@ -111,6 +142,9 @@ class YardInspection implements GameSystem {
     this.game.navigation?.removeBlip(ID);
     this.game.ui?.clearPrompt(KEY);
     this.group.removeFromParent();
+    this.trailGroup.removeFromParent();
+    for (const trail of this.trails) trail.geometry.dispose();
+    this.trailPaint.dispose();
     this.box.dispose();
     this.foot.dispose();
     this.amber.dispose();
