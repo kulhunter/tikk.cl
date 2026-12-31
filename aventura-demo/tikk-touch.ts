@@ -1,4 +1,5 @@
 import type { Game } from '../../core/Game';
+import type { V3 } from '../../core/entities';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import { VehicleConfig } from '../../systems/vehicles/config';
 import { VEHICLE_EXIT_OBSTRUCTED } from '../../systems/vehicles/SafeVehicleExit';
@@ -11,6 +12,10 @@ const BRAKE_TO_EXIT = 'Frena para bajar';
 const READY_TO_EXIT = 'Ya puedes bajar · toca Bajar';
 const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyK', 'KeyE', 'KeyB'] as const;
 const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyK: 'Revisar punto', KeyE: 'Interactuar', KeyB: 'Iniciar carrera' } as const;
+
+function sameMapPoint(a: V3 | null | undefined, b: V3): boolean {
+  return !!a && a.x === b.x && a.y === b.y && a.z === b.z;
+}
 
 class Touch implements GameSystem {
   private readonly controller = new AbortController();
@@ -79,6 +84,7 @@ class Touch implements GameSystem {
   private mounted = false;
   private lastRideMapButton: HTMLButtonElement | null = null;
   private lastRideRouteButton: HTMLButtonElement | null = null;
+  private lastRideDetour: { car: V3; previous: V3 } | null = null;
   private clearRouteButton: HTMLButtonElement | null = null;
   private map: HTMLCanvasElement | null = null;
   private dispatchBoard: HTMLElement | null = null;
@@ -243,12 +249,18 @@ class Touch implements GameSystem {
         const last = this.game.state.blips.find(b => b.kind === 'lastRide');
         const nav = this.game.navigation;
         if (!last || !nav) return;
-        if (nav.waypoint?.x === last.position.x && nav.waypoint.z === last.position.z) {
-          nav.setWaypoint(null);
+        const current = nav.waypoint;
+        if (sameMapPoint(current, last.position)) {
+          const detour = this.lastRideDetour;
+          this.lastRideDetour = null;
+          nav.setWaypoint(detour && sameMapPoint(current, detour.car) ? detour.previous : null);
           this.game.audio.play('ui.back');
           return;
         }
-        nav.setWaypoint({ ...last.position });
+        const car = { ...last.position };
+        // Navigation reuses its mutable waypoint vector; remember value snapshots.
+        this.lastRideDetour = current ? { car, previous: { ...current } } : null;
+        nav.setWaypoint(car);
         this.game.audio.play('ui.map.pin');
       });
       route.title = 'Marca o quita la ruta GPS al último auto';
@@ -324,8 +336,12 @@ class Touch implements GameSystem {
     if (this.clearRouteButton && this.clearRouteButton.hidden !== hideClearRoute) {
       this.clearRouteButton.hidden = hideClearRoute;
     }
-    const lastRide = inMap ? this.game.state.blips.find(b => b.kind === 'lastRide') : undefined;
-    const hideLastRide = !lastRide;
+    const lastRide = inMap || this.lastRideDetour ? this.game.state.blips.find(b => b.kind === 'lastRide') : undefined;
+    const detour = this.lastRideDetour;
+    // Recapturing a manual destination or losing the car invalidates the old detour.
+    if (detour && (!sameMapPoint(lastRide?.position, detour.car) ||
+        !sameMapPoint(this.game.navigation?.waypoint, detour.car))) this.lastRideDetour = null;
+    const hideLastRide = !inMap || !lastRide;
     const lastRoute = this.lastRideRouteButton;
     if (lastRoute) {
       const nav = this.game.navigation;
@@ -333,8 +349,10 @@ class Touch implements GameSystem {
       if (lastRoute.hidden !== hideLastRoute) lastRoute.hidden = hideLastRoute;
       if (!hideLastRoute && lastRide) {
         const pin = nav?.waypoint;
-        const active = String(pin?.x === lastRide.position.x && pin?.z === lastRide.position.z);
-        if (lastRoute.getAttribute('aria-pressed') !== active) lastRoute.setAttribute('aria-pressed', active);
+        const active = sameMapPoint(pin, lastRide.position);
+        if (lastRoute.getAttribute('aria-pressed') !== String(active)) lastRoute.setAttribute('aria-pressed', String(active));
+        const label = active && this.lastRideDetour ? 'Volver al GPS anterior' : 'GPS al último auto';
+        if (lastRoute.textContent !== label) lastRoute.textContent = label;
       }
     }
     if (this.lastRideMapButton && this.lastRideMapButton.hidden !== hideLastRide) {

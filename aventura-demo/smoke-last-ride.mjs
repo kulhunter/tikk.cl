@@ -17,7 +17,7 @@ try{
  const ui=page.frameLocator('#world');
  const b=name=>ui.getByRole('button',{name,exact:true});
  const focusCar=b('Ver último auto');
- const gpsCar=b('GPS al último auto');
+ const gpsCar=ui.locator('.tikk-touch-map-last-route');
  const lastRideWaypoint=()=>f.evaluate(()=>({...window.__game.navigation.waypoint}));
  const legend=ui.locator('.fullmap-legend-row').filter({hasText:'Último auto'});
  await b('Jugar como Dan').tap({timeout:60000});
@@ -117,9 +117,14 @@ try{
   const pin=await lastRideWaypoint();
   const current=await marker();
   assert.deepEqual({x:pin.x,z:pin.z},{x:current.position.x,z:current.position.z});
-  await gpsCar.tap();
+  const restore=b('Volver al GPS anterior');
+  await restore.waitFor();
+  const restoreBox=await restore.boundingBox();
+  assert.ok(restoreBox&&restoreBox.height>=44&&restoreBox.x>=0&&restoreBox.y>=0&&
+    restoreBox.x+restoreBox.width<=viewport.width&&restoreBox.y+restoreBox.height<=viewport.height);
+  await restore.tap();
   await f.waitForFunction(()=>document.querySelector('.tikk-touch-map-last-route')?.getAttribute('aria-pressed')==='false');
-  assert.equal(await f.evaluate(()=>window.__game.navigation.waypoint),null,'pressed car route toggles off');
+  assert.deepEqual(await lastRideWaypoint(),initial,'turning off the car detour restores the prior destination');
   assert.ok(await mapCanvas.isVisible(),'toggling a car destination does not close the map');
   await gpsCar.tap();
   await f.waitForFunction(()=>document.querySelector('.tikk-touch-map-last-route')?.getAttribute('aria-pressed')==='true');
@@ -131,6 +136,29 @@ try{
   await f.evaluate(point=>window.__game.navigation.setWaypoint(point),initial);
   await expectBeacon(false);
  }
+ // A manual destination after a detour replaces, rather than resurrects, the older backup.
+ await b('Mapa').tap();
+ await mapCanvas.waitFor();
+ const replacement=await f.evaluate(()=>{
+   const g=window.__game, point=g.world.landmarks.byId('gas_station').door;
+   return {...point};
+ });
+ await gpsCar.tap();
+ await b('Volver al GPS anterior').waitFor();
+ await f.evaluate(point=>window.__game.navigation.setWaypoint(point),replacement);
+ await b('GPS al último auto').waitFor();
+ await gpsCar.tap();
+ await b('Volver al GPS anterior').tap();
+ assert.deepEqual(await lastRideWaypoint(),replacement);
+ await b('Quitar ruta GPS').tap();
+ await f.waitForFunction(()=>!window.__game.navigation.waypoint);
+ await gpsCar.tap();
+ await f.waitForFunction(()=>document.querySelector('.tikk-touch-map-last-route')?.getAttribute('aria-pressed')==='true');
+ assert.equal(await b('Volver al GPS anterior').count(),0,'there is no backup when the detour started without a route');
+ await gpsCar.tap();
+ await f.waitForFunction(()=>!window.__game.navigation.waypoint);
+ await b('Cerrar mapa').tap();
+ await f.evaluate(point=>window.__game.navigation.setWaypoint(point),initial);
  await f.evaluate(()=>window.__game.player.teleport(window.lastWalkBack));
  await b('Subir').tap();await b('Bajar').waitFor();await noMarker();
  await b('Bajar').tap();await b('Subir').waitFor();
