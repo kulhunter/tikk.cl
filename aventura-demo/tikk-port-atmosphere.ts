@@ -3,6 +3,7 @@ import {
   LineBasicMaterial, LinearFilter, LineSegments, MathUtils, MeshBasicMaterial, Object3D, PlaneGeometry,
   RGBAFormat,
 } from 'three';
+import { tikkRoadWetness } from '../../tikk-weather-state';
 import { Config } from '../../core/Config';
 import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
@@ -11,11 +12,15 @@ const PORT = ['waffle_hut', 'store_gellhorn', 'gas_station'];
 const SPREAD = 125;
 const CAP = 24;
 const DROP_COUNT = 160;
+const DRIPS_PER_ROOF = 7;
 const RAIN_SIZE = 15;
 const DAY_HAZE = new Color('#aebbc2');
 const NIGHT_HAZE = new Color('#304a65');
 const SKY_SHEEN = new Color('#8aa2b1');
 const NIGHT_SHEEN = new Color('#304356');
+
+type Roof = { x: number; z: number; y: number; ux: number; uz: number; vx: number; vz: number; lipY: number; lipX: number; lipZ: number; spanX: number; spanZ: number };
+
 
 function random(i: number): number {
   const n = Math.sin(i * 77.351 + 94.223) * 43758.5453;
@@ -59,6 +64,8 @@ class PortAtmosphere implements GameSystem {
   private readonly root = new Group();
   private readonly coastFog = new Fog('#aebbc2', 45, 410);
   private readonly tint = new Color();
+  private readonly roofs: Roof[] = [];
+  private readonly nearbyRoofs: Roof[] = [];
   private readonly centers: { x: number; z: number }[] = [];
   private readonly puddleGeometry = new PlaneGeometry(1, 1);
   private mask?: DataTexture;
@@ -69,14 +76,17 @@ class PortAtmosphere implements GameSystem {
   });
   private readonly puddles = new InstancedMesh(this.puddleGeometry, this.puddleMaterial, CAP);
   private readonly dropData = new Float32Array(DROP_COUNT * 3);
-  private readonly segments = new Float32Array(DROP_COUNT * 6);
+  private readonly segments = new Float32Array((DROP_COUNT + PORT.length * DRIPS_PER_ROOF) * 6);
+  private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly rainGeometry = new BufferGeometry();
   private readonly rainMaterial = new LineBasicMaterial({ color: '#a4bdcc', transparent: true, depthWrite: false });
   private readonly rain = new LineSegments(this.rainGeometry, this.rainMaterial);
   private planted = false;
   private initialized = false;
+  private shelterStatus: HTMLDivElement | null = null;
   private local = 0;
   private rainOriginX = 0;
+  private rainOriginY = Number.NaN;
   private rainOriginZ = 0;
 
   constructor(private readonly game: Game) {}
@@ -88,6 +98,17 @@ class PortAtmosphere implements GameSystem {
     for (const id of PORT) {
       const place = g.world.landmarks.byId(id);
       if (place) this.centers.push(place.door);
+      const mesh = g.worldRoot.getObjectByName(`tikk-port-awning:${id}`);
+      if (mesh) {
+        // Existing flat, horizontal roof. Use its real rendered dimensions and rotation.
+        mesh.updateWorldMatrix(true, false);
+        const e = mesh.matrixWorld.elements;
+        const w2 = e[0] * e[0] + e[2] * e[2], d2 = e[8] * e[8] + e[10] * e[10];
+        this.roofs.push({ x: e[12], z: e[14], y: e[13] + Math.abs(e[5]) * .5,
+          ux: e[0] / w2, uz: e[2] / w2, vx: e[8] / d2, vz: e[10] / d2,
+          lipY: e[13] - Math.abs(e[5]) * .5, lipX: e[12] + e[8] * .57, lipZ: e[14] + e[10] * .57,
+          spanX: e[0], spanZ: e[2] });
+      }
     }
     if (!this.centers.length) return;
     this.root.name = 'tikk-port-atmosphere';
@@ -104,6 +125,16 @@ class PortAtmosphere implements GameSystem {
     for (let i = 0; i < this.dropData.length; i++) this.dropData[i] = random(i + 41);
     this.root.add(this.puddles, this.rain);
     g.worldRoot.add(this.root);
+    const ui = document.getElementById('ui');
+    if (ui && this.roofs.length) {
+      const status = document.createElement('div');
+      status.id = 'tikk-port-shelter';
+      status.className = 'tikk-port-shelter';
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-atomic', 'true');
+      ui.append(status);
+      this.shelterStatus = status;
+    }
     this.initialized = true;
   }
 
@@ -119,8 +150,21 @@ class PortAtmosphere implements GameSystem {
     this.local = outside ? MathUtils.damp(this.local, target, 2.8, Math.min(dt, .1)) : 0;
     const { drizzle, damp } = g.params.get('weather') === 'wet' ? { drizzle: 1, damp: 1 } : coastalWeather(g.time.hour);
     const amount = this.local * damp;
+    const drops = this.local * drizzle;
+    if (this.shelterStatus) {
+      const sheltered = outside && amount > .015 && drops > .08 && g.player.isAlive && !g.player.isMounted &&
+        this.roofs.some(roof => {
+          const dx = p.x - roof.x, dz = p.z - roof.z;
+          return p.y >= roof.lipY - 3.2 && p.y + 1.6 < roof.lipY &&
+            Math.abs(dx * roof.ux + dz * roof.uz) < .5 && Math.abs(dx * roof.vx + dz * roof.vz) < .5;
+        });
+      const label = sheltered ? 'Bajo techo · A salvo de la llovizna' : '';
+      if (this.shelterStatus.textContent !== label) this.shelterStatus.textContent = label;
+    }
+    tikkRoadWetness(g).value = amount;
     this.root.visible = amount > .015;
     if (!this.root.visible) {
+      this.rainOriginY = Number.NaN;
       if (g.scene.fog === this.coastFog) g.scene.fog = day.fog;
       return;
     }
@@ -134,9 +178,10 @@ class PortAtmosphere implements GameSystem {
 
     this.puddleMaterial.color.copy(SKY_SHEEN).lerp(NIGHT_SHEEN, world.night01);
     this.puddleMaterial.opacity = .52 * amount;
-    const drops = this.local * drizzle;
-    this.rain.visible = drops > .08;
+    // Keep damp surfaces, fog and shelter feedback without close-camera motion.
+    this.rain.visible = drops > .08 && !this.reduceMotion.matches;
     if (this.rain.visible) this.moveRain(dt, drops);
+    else this.rainOriginY = Number.NaN;
   }
 
   private plantPuddles(): void {
@@ -174,35 +219,86 @@ class PortAtmosphere implements GameSystem {
   private moveRain(delta: number, intensity: number): void {
     const c = this.game.viewCamera.position;
     const dt = MathUtils.clamp(delta, 0, .08);
+    const spanHeight = 7;
+    // Keep nearby drops in world space when Dan jumps or the camera enters a car.
+    // Large cuts and the first visible frame re-seed the volume around the camera.
+    const rise = (c.y - this.rainOriginY) / spanHeight;
+    const dy = Math.abs(rise) < 1 ? rise : 0;
+    this.rainOriginY = c.y;
     let dx = (c.x - this.rainOriginX) / RAIN_SIZE, dz = (c.z - this.rainOriginZ) / RAIN_SIZE;
     if (Math.abs(dx) > 1) dx = 0;
     if (Math.abs(dz) > 1) dz = 0;
     this.rainOriginX = c.x;
     this.rainOriginZ = c.z;
-    const spanHeight = 7;
+    const roofs = this.nearbyRoofs;
+    roofs.length = 0;
+    for (const roof of this.roofs) {
+      if (Math.abs(roof.x - c.x) < RAIN_SIZE / 2 + 5 && Math.abs(roof.z - c.z) < RAIN_SIZE / 2 + 5) roofs.push(roof);
+    }
+    const target = Math.round(intensity * DROP_COUNT);
+    let count = 0;
     for (let i = 0; i < DROP_COUNT; i++) {
-      const d = i * 3, j = i * 6;
+      const d = i * 3;
       const rx = this.dropData[d] + dt * .13 - dx;
-      const ry = this.dropData[d + 1] - dt * (1 + .26 * (i % 3));
+      const ry = this.dropData[d + 1] - dt * (1 + .26 * (i % 3)) - dy;
       const rz = this.dropData[d + 2] - dt * .048 - dz;
       this.dropData[d] = rx - Math.floor(rx);
       this.dropData[d + 1] = ry - Math.floor(ry);
       this.dropData[d + 2] = rz - Math.floor(rz);
-      this.segments[j] = c.x + (this.dropData[d] - .5) * RAIN_SIZE;
-      this.segments[j + 1] = c.y - 1.1 + this.dropData[d + 1] * spanHeight;
-      this.segments[j + 2] = c.z + (this.dropData[d + 2] - .5) * RAIN_SIZE;
-      this.segments[j + 3] = this.segments[j] - .055;
-      this.segments[j + 4] = this.segments[j + 1] + .20 + (i % 5) * .042;
-      this.segments[j + 5] = this.segments[j + 2] + .021;
+      if (i >= target) continue;
+      const x = c.x + (this.dropData[d] - .5) * RAIN_SIZE;
+      const y = c.y - 1.1 + this.dropData[d + 1] * spanHeight;
+      const z = c.z + (this.dropData[d + 2] - .5) * RAIN_SIZE;
+      const length = .20 + (i % 5) * .042;
+      let clip = 0;
+      for (const roof of roofs) {
+        if (y >= roof.y) continue;
+        const t = (roof.y - y) / length;
+        const ax = x - .055 * t - roof.x, az = z + .021 * t - roof.z;
+        if (Math.abs(ax * roof.ux + az * roof.uz) < .5 && Math.abs(ax * roof.vx + az * roof.vz) < .5) {
+          clip = Math.max(clip, t);
+        }
+      }
+      if (clip >= 1) continue;
+      const j = count++ * 6;
+      this.segments[j] = x - .055 * clip;
+      this.segments[j + 1] = y + length * clip;
+      this.segments[j + 2] = z + .021 * clip;
+      this.segments[j + 3] = x - .055;
+      this.segments[j + 4] = y + length;
+      this.segments[j + 5] = z + .021;
+    }
+    // Runoff falls just beyond the street-facing edge, not under the sheltered area.
+    // Keep it in the original rain draw call.
+    if (intensity > .25) {
+      const elapsed = this.game.time.realElapsed;
+      for (const roof of roofs) {
+        if (Math.hypot(roof.lipX - c.x, roof.lipZ - c.z) > 9) continue;
+        for (let i = 0; i < DRIPS_PER_ROOF; i++) {
+          const u = ((i + .5) / DRIPS_PER_ROOF - .5) * .9;
+          const phase = (elapsed * (1.18 + i * .06) + random(i + 201)) % 1;
+          const x = roof.lipX + u * roof.spanX, z = roof.lipZ + u * roof.spanZ;
+          const y = roof.lipY - phase * phase * 1.8;
+          const j = count++ * 6;
+          this.segments[j] = x;
+          this.segments[j + 1] = y;
+          this.segments[j + 2] = z;
+          this.segments[j + 3] = x;
+          this.segments[j + 4] = Math.min(roof.lipY, y + .13);
+          this.segments[j + 5] = z;
+        }
+      }
     }
     this.rainMaterial.opacity = .48 * intensity;
-    this.rainGeometry.setDrawRange(0, Math.round(intensity * DROP_COUNT) * 2);
+    this.rainGeometry.setDrawRange(0, count * 2);
     this.rainGeometry.getAttribute('position').needsUpdate = true;
   }
 
   dispose(): void {
     const g = this.game;
+    tikkRoadWetness(g).value = 0;
     if (g.scene.fog === this.coastFog) g.scene.fog = g.systems.has('world') ? g.world.dayNight.fog : null;
+    this.shelterStatus?.remove();
     this.root.removeFromParent();
     this.puddles.dispose();
     this.mask?.dispose();

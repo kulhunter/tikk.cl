@@ -1,11 +1,11 @@
 import { Vector3 } from 'three';
 import type { Game } from './core/Game';
-import type { IPed, PedBrain, PedContext, V3 } from './core/entities';
+import type { IPed, IVehicle, PedBrain, PedContext, V3 } from './core/entities';
 import { Random } from './core/Random';
-import { PRIORITY, type SystemModule } from './core/System';
+import { PRIORITY, type GameSystem, type SystemModule } from './core/System';
 import type { DialogueLine } from './core/peers';
 import { SidewalkNav } from './systems/peds/brains/SidewalkNav';
-import { Groups } from './physics/Physics';
+import { Groups, type RaycastHit } from './physics/Physics';
 
 const SNAPSHOT_URL = 'https://raw.githubusercontent.com/kulhunter/tikk.cl/main/world-server/state/world.json';
 const WORKER_URL = 'https://tikk-world.dan-tagle.workers.dev';
@@ -35,6 +35,28 @@ let promptedResident:string|null=null;
 let talkingTo:string|null=null;
 const metResidents=new Set<string>();
 const residentPeds=new Map<string,ResidentPedRecord>();
+
+/** Actual simulation state, not opening hours or an estimated arrival. */
+export function portStaffStatus(game: Game, landmark: string): 'at-post' | 'on-way' | 'away' | null {
+ if (activeGame !== game || !activeState) return null;
+ for (const [id, post] of PORT_POSTS) {
+  if (post.landmark !== landmark) continue;
+  const record = residentPeds.get(id);
+  if (!record?.ped.isAlive || record.ped.brain !== record.brain) return null;
+  const work = portWorkPoint(game, id);
+  if (!work || currentGoal(record.resident, activeState.minute) !== 'work') return 'away';
+  if (record.brain.shiftPhase === 'walking-to-work') return 'on-way';
+  return record.brain.shiftPhase === 'working' && Math.hypot(record.ped.position.x - work.x, record.ped.position.z - work.z) <= 1.3
+   ? 'at-post' : 'away';
+ }
+ return null;
+}
+
+/** Window lights and physical signage still only signal someone actually at their post. */
+export function portStaffAtPost(game: Game, landmark: string): boolean | null {
+ const status = portStaffStatus(game, landmark);
+ return status === null ? null : status === 'at-post';
+}
 
 function clock(minute:number):string { const m=((minute%1440)+1440)%1440; return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
 function panel():HTMLDivElement {
@@ -106,6 +128,24 @@ function currentGoal(resident:Resident,minute:number):string{
  return typeof llm?.expiresAtMinute==='number'&&llm.expiresAtMinute>=minute
   ? llm.action||resident.goal||'wander':resident.goal||'wander';
 }
+/** Check the next walking segment against a stopped car's oriented footprint. */
+function blocksNextSteps(car:IVehicle,pos:V3,nx:number,nz:number,range:number):boolean {
+ if(!Number.isFinite(car.heading)||!Number.isFinite(car.length))return false;
+ const dx=pos.x-car.position.x,dz=pos.z-car.position.z;
+ // Cars well off the path need no heading transform.
+ if(dx*dx+dz*dz>(range+car.length/2+1.5)**2)return false;
+ const s=Math.sin(car.heading),c=Math.cos(car.heading);
+ const candidateWidth=(car as IVehicle&{width?:number}).width;
+ const halfWidth=(typeof candidateWidth==='number'&&candidateWidth>0&&Number.isFinite(candidateWidth)?candidateWidth:1.9)/2+.28;
+ const halfLength=car.length/2+.28;
+ const x=dx*c-dz*s,z=dx*s+dz*c;
+ // If already touching a vehicle, allow walking away instead of pinning the pedestrian.
+ if(Math.abs(x)<=halfWidth&&Math.abs(z)<=halfLength&&dx*nx+dz*nz>=0)return false;
+ const vx=(nx*c-nz*s)*range/2,vz=(nx*s+nz*c)*range/2;
+ const mx=x+vx,mz=z+vz;
+ return Math.abs(mx)<=halfWidth+Math.abs(vx)&&Math.abs(mz)<=halfLength+Math.abs(vz)
+  &&Math.abs(mx*vz-mz*vx)<=halfWidth*Math.abs(vz)+halfLength*Math.abs(vx);
+}
 class ResidentBrain implements PedBrain {
  private resident:Resident;
  get residentId():string{return this.resident.id;}
@@ -119,6 +159,23 @@ class ResidentBrain implements PedBrain {
  get shiftPhase():string{return this.phase;}
  private lastTarget:V3;
  private replan=true;
+ private readonly nearbyTraffic:IVehicle[]=[];
+ private trafficHold=0;
+ private noticeRemaining=0;
+ private noticeReadyAt=0;
+ private hornUntil=0;
+ private hornReadyAt=0;
+ private readonly hornPoint=new Vector3();
+ hearHorn(source:V3,now:number):void {
+  if(now<this.hornReadyAt)return;
+  this.hornPoint.set(source.x,source.y,source.z);
+  this.hornUntil=now+.55;this.hornReadyAt=now+5;
+ }
+ noticePlayer(now:number):void {
+  if(now<this.noticeReadyAt)return;
+  this.noticeRemaining=.85;
+  this.noticeReadyAt=now+10;
+ }
  constructor(resident:Resident,rng:Random,current:V3,home:V3,work:V3){
   this.resident=resident;this.rng=rng;this.current=current;this.home=home;this.work=work;this.lastTarget=current;
  }
@@ -132,6 +189,8 @@ class ResidentBrain implements PedBrain {
  }
  update(ped:IPed,ctx:PedContext,_dt:number):void {
   const minute=activeState?.minute||0;
+  const noticing=this.noticeRemaining>0;
+  this.noticeRemaining=Math.max(0,this.noticeRemaining-_dt);
   if(talkingTo===this.resident.id&&ctx.game.ui?.dialogue.active){
    ped.stop();ped.face(ctx.playerPosition);return;
   }
@@ -146,6 +205,24 @@ class ResidentBrain implements PedBrain {
   this.phase=goal==='work'?(distance<=stopDistance?'working':'walking-to-work')
    :goal==='return_home'&&distance>stopDistance?'going-home':'standby';
   if(Math.hypot(target.x-this.lastTarget.x,target.z-this.lastTarget.z)>4){this.replan=true;this.lastTarget={x:target.x,y:target.y,z:target.z};}
+  // A nearby Dan gets a brief turn of the shoulders before the resident
+  // resumes the same path. A confirmed prompt already checks walls/height.
+  if(noticing&&promptedResident===this.resident.id&&!ctx.game.player.isMounted
+    &&ctx.playerDistance<3.1&&!ctx.game.ui?.isModal&&!ctx.game.ui?.dialogue.active
+    &&this.trafficHold<=0&&distance>stopDistance){
+   const sidewalk=ctx.game.world.roadGraph.nearestSidewalkPoint(ped.position);
+   if(sidewalk&&Math.hypot(sidewalk.point.x-ped.position.x,sidewalk.point.z-ped.position.z)<1.1){
+    ped.stop();ped.face(ctx.playerPosition);return;
+   }
+  }
+  // A brief glance is safe on the curb; never divert or stop in the road.
+  if(ctx.game.time.realElapsed<this.hornUntil&&!ctx.game.ui?.isModal&&!ctx.game.ui?.dialogue.active
+    &&!ctx.game.state.interior&&this.trafficHold<=0){
+   const sidewalk=ctx.game.world.roadGraph.nearestSidewalkPoint(ped.position);
+   if(sidewalk&&Math.hypot(sidewalk.point.x-ped.position.x,sidewalk.point.z-ped.position.z)<1.1){
+    ped.stop();ped.face(this.hornPoint);return;
+   }
+  }
   if(distance<=stopDistance){
    ped.stop();
    if((goal==='work'||goal==='socialize')&&ctx.playerDistance<4)ped.face(ctx.playerPosition);
@@ -159,7 +236,7 @@ class ResidentBrain implements PedBrain {
   if(distance<8){
    const from=graph.nearestSidewalkPoint(ped.position),to=graph.nearestSidewalkPoint(target);
    if(distance<3.2||(from&&to&&from.sidewalk.id===to.sidewalk.id)){
-    this.lastGoal=goal;this.nav.reset();this.replan=false;ped.moveToward(target,speed);return;
+    this.lastGoal=goal;this.nav.reset();this.replan=false;this.moveUntilClear(ped,ctx,target,speed,_dt);return;
    }
   }
   // SidewalkNav maximizes distance from a supplied point. Mirror the destination
@@ -171,8 +248,58 @@ class ResidentBrain implements PedBrain {
    this.replan=false;this.lastGoal=goal;
   }
   if(this.nav.reached(ped.position))this.nav.advance(graph,this.rng,awayFrom);
-  if(this.nav.sidewalk)ped.moveToward(this.nav.target,speed);else ped.stop();
+  if(this.nav.sidewalk)this.moveUntilClear(ped,ctx,this.nav.target,speed,_dt);else ped.stop();
  }
+ // Only visible named residents check local traffic; stationary workers and
+ // dialogue keep the existing behaviour. No vehicle prediction changes the route.
+ private moveUntilClear(ped:IPed,ctx:PedContext,target:V3,speed:number,dt:number):void {
+  const pos=ped.position, dx=target.x-pos.x,dz=target.z-pos.z;
+  const distance=Math.hypot(dx,dz);
+  if(distance<.15){
+   this.trafficHold=0;ped.moveToward(target,speed);return;
+  }
+  const nx=dx/distance,nz=dz/distance;
+  if(ctx.playerDistance<1.45&&ctx.game.player.isAlive&&!ctx.game.player.isMounted&&ctx.game.state.interior===null){
+   const p=ctx.playerPosition, rx=p.x-pos.x,rz=p.z-pos.z;
+   const ahead=rx*nx+rz*nz, lateral=Math.abs(rx*nz-rz*nx);
+   // Let the walker continue when Dan steps aside; no waypoint or shift changes.
+   if(Math.abs(p.y-pos.y)<.65&&ahead>0&&ahead<Math.min(1.18,distance+.24)&&lateral<.48){
+    ped.stop();ped.face(p);return;
+   }
+  }
+  if(ctx.playerDistance>26||!ctx.game.vehicles){
+   this.trafficHold=0;ped.moveToward(target,speed);return;
+  }
+  const horizon=Math.min(1.35,distance/speed);
+  const cars=ctx.game.vehicles.query(pos,22,this.nearbyTraffic);
+  let closest:IVehicle|undefined,time=horizon;
+  for(const car of cars){
+   if(!car.isAlive||Math.abs(car.position.y-pos.y)>1.5)continue;
+   const vx=car.velocity.x,vz=car.velocity.z,vehicleSpeed=Math.hypot(vx,vz);
+   if(vehicleSpeed<1.8){
+    if(blocksNextSteps(car,pos,nx,nz,Math.min(1.55,distance))){closest=car;break;}
+    continue;
+   }
+   const alignment=(nx*vx+nz*vz)/vehicleSpeed;
+   // A faster vehicle can also approach from behind along the same path.
+   // Time to closest approach rejects cars pulling away or unable to catch up.
+   const rx=car.position.x-pos.x,rz=car.position.z-pos.z;
+   if(rx*vx+rz*vz>=0)continue;
+   const relX=vx-nx*speed,relZ=vz-nz*speed;
+   const t=-(rx*relX+rz*relZ)/Math.max(.01,relX*relX+relZ*relZ);
+   if(t<=0||t>time)continue;
+   const width=(car as IVehicle&{width?:number}).width;
+   const halfWidth=typeof width==='number'&&Number.isFinite(width)&&width>0?width/2:.95;
+   const clearance=Math.abs(alignment)>.83?Math.min(2.2,halfWidth+.48):Math.min(2.2,1.05+car.length*.12);
+   if((rx+relX*t)**2+(rz+relZ*t)**2<clearance**2){closest=car;time=t;}
+  }
+  // Avoid visible start/stop flicker between adjacent physics updates.
+  if(closest){this.trafficHold=.25;ped.stop();ped.face(closest.position);return;}
+  this.trafficHold=Math.max(0,this.trafficHold-dt);
+  if(this.trafficHold>0){ped.stop();return;}
+  ped.moveToward(target,speed);
+ }
+
 }
 export function getTikkResidentId(ped:{brain?:unknown}):string|null {
  return ped.brain instanceof ResidentBrain?ped.brain.residentId:null;
@@ -325,9 +452,31 @@ class PortNames{
  }
  dispose():void{this.layer?.remove();this.layer=null;this.records.clear();}
 }
-function updateInteraction(game:Game):void {
+const TALK_WALLS = { groups:Groups.STATIC };
+class TalkAccess {
+ private readonly origin=new Vector3();
+ private readonly direction=new Vector3();
+ private readonly hit:RaycastHit={entity:null,point:new Vector3(),normal:new Vector3(),toi:0,collider:null as unknown as RaycastHit['collider']};
+ allows(game:Game,from:V3,to:V3):boolean {
+  // Talk across a curb, but not through a wall or to a different level.
+  if(Math.abs(from.y-to.y)>1.25)return false;
+  this.origin.set(from.x,from.y+1.15,from.z);
+  this.direction.set(to.x-from.x,to.y-from.y,to.z-from.z);
+  const length=this.direction.length();
+  return length<.02 || !game.physics.raycastInto(this.hit,this.origin,this.direction.multiplyScalar(1/length),length-.01,TALK_WALLS);
+ }
+}
+function updateInteraction(game:Game,access:TalkAccess):void {
  if(!game.systems.has('player')||!game.systems.has('peds')||!game.systems.has('ui'))return;
  const ui=game.ui;if(!ui)return;
+ if(ui.dialogue.active && talkingTo){
+  const record=residentPeds.get(talkingTo);
+  // A manually advanced conversation cannot outlive a departed resident or Dan.
+  if(!record?.ped.isAlive || record.ped.brain!==record.brain || !game.player.isAlive
+   || game.player.isMounted || game.state.interior!==null
+   || record.ped.position.distanceToSquared(game.player.position)>4.5*4.5
+   || !access.allows(game,game.player.position,record.ped.position))ui.dialogue.hide();
+ }
  if(!ui.dialogue.active)talkingTo=null;
  if(ui.isModal||ui.dialogue.active||game.state.interior!==null||game.player.isMounted
    ||!game.player.isAlive||game.input.isBlocked||game.missions?.active){
@@ -338,7 +487,7 @@ function updateInteraction(game:Game):void {
  for(const record of residentPeds.values()){
   if(!record.ped.isAlive||record.ped.brain!==record.brain)continue;
   const d=record.ped.position.distanceToSquared(player);
-  if(d<best){best=d;nearest=record;}
+  if(d<best&&access.allows(game,player,record.ped.position)){best=d;nearest=record;}
  }
  if(!nearest){
   if(promptedResident){ui.clearPrompt(TALK_KEY);promptedResident=null;}
@@ -347,6 +496,7 @@ function updateInteraction(game:Game):void {
  if(promptedResident!==nearest.resident.id){
   promptedResident=nearest.resident.id;
   ui.prompt(TALK_KEY,'Hablar con '+nearest.resident.name);
+  if(PORT_POSTS.has(nearest.resident.id))nearest.brain.noticePlayer(game.time.realElapsed);
  }
  if(!game.input.wasPressed(TALK_KEY))return;
  game.input.consume(TALK_KEY);
@@ -362,13 +512,27 @@ function updateInteraction(game:Game):void {
   :post&&phase==='going-home'?'Voy de vuelta a casa; ya salí del turno.':null;
  if(shiftHint)lines.push({speaker:resident.name,text:shiftHint});
  else lines.push({speaker:resident.name,text:residentLine(resident,activeState??{day:1,minute:0})});
- if(first&&post)lines.push({speaker:resident.name,text:post.tip});
+ if(post){
+  const tour=game.systems.get<GameSystem & { readonly tourRemaining: number|null; readonly nextTourVenue: string|null }>('tikk-port');
+  const remaining=tour?.tourRemaining, next=tour?.nextTourVenue;
+  const tip=remaining===0
+   ? 'Ya pasaste por los tres locales. Gracias por recorrer el barrio, Dan.'
+   : remaining===1
+    ? (next ? 'Te queda un local por conocer: '+next+'. Puedes marcarlo en Lugares del puerto.' : 'Te queda un local por conocer.')
+    : remaining===2
+     ? (next ? 'Te quedan dos locales por conocer. El más cercano es '+next+'. Puedes marcarlo en Lugares del puerto.' : 'Te quedan dos locales por conocer.')
+     : first ? post.tip : null;
+  if(tip)lines.push({speaker:resident.name,text:tip});
+ }
  talkingTo=resident.id;
- void ui.dialogue.show(lines);
+ void ui.dialogue.show(lines.map(line=>({...line,seconds:Infinity})));
  window.dispatchEvent(new CustomEvent('tikk-resident-talk',{detail:{id:resident.id}}));
  if(first)metResidents.add(resident.id);
- if(first || (post&&previous?.day!==day)){
-  if(post)visits.set(resident.id,{day,atWork:phase==='working'});
+ const atWork=phase==='working';
+ // Keep the most specific encounter of the day, even if the first was in the street.
+ const improvedVenue=post&&atWork&&previous?.atWork===false;
+ if(first || (post&&previous?.day!==day) || improvedVenue){
+  if(post)visits.set(resident.id,{day,atWork});
   game.save.save();
   if(first&&post){
    const visited=[...PORT_POSTS.keys()].filter(id=>metResidents.has(id)).length;
@@ -381,9 +545,21 @@ export const residentInteractionModule = {
  id:'tikk-residents',priority:PRIORITY.ui+3,
  create:(game)=>{
   const names=new PortNames(game);
+  const access=new TalkAccess();
+  let offHorn:(()=>void)|undefined;
   return {
   init(){
    metResidents.clear();visits.clear();
+   offHorn=game.events.on('vehicle:horn',({vehicle})=>{
+    if(vehicle!==game.vehicles?.playerVehicle||game.state.interior!==null||game.ui?.isModal||game.ui?.dialogue.active)return;
+    const p=vehicle.position,now=game.time.realElapsed;
+    for(const id of PORT_POSTS.keys()){
+     const record=residentPeds.get(id);
+     if(!record?.ped.isAlive||record.ped.brain!==record.brain)continue;
+     const q=record.ped.position;
+     if((q.x-p.x)**2+(q.z-p.z)**2<=144&&access.allows(game,p,q))record.brain.hearHorn(p,now);
+    }
+   });
    game.save.register(VISIT_SLOT,{
     serialize:()=>[...visits.entries()],
     deserialize(data:unknown){
@@ -398,7 +574,7 @@ export const residentInteractionModule = {
     },
    });
   },
-  update(){updateInteraction(game);names.update();},
+  update(){updateInteraction(game,access);names.update();},
   serialize(){return [...metResidents];},
   deserialize(data:unknown){
    metResidents.clear();
@@ -407,6 +583,7 @@ export const residentInteractionModule = {
    }
   },
   dispose(){
+   offHorn?.();
    game.ui?.clearPrompt(TALK_KEY);
    promptedResident=null;talkingTo=null;
    game.save.unregister(VISIT_SLOT);

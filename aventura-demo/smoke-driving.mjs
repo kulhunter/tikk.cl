@@ -74,6 +74,17 @@ try {
   });
   await game.waitForFunction(() => window.__game.state.vehicle !== null);
   await pulse('KeyB'); await target('Estación');
+  const drivingMotion=()=>game.evaluate(async id=>{
+    for(let i=0;i<5;i++)await new Promise(requestAnimationFrame);
+    const marker=window.__game.worldRoot.getObjectByName(id);
+    return {visible:marker.visible,yaw:marker.children[1].rotation.y};
+  },OBJECTIVE);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const frozen=await drivingMotion();
+  assert.equal(frozen.visible,true);
+  assert.deepEqual(await drivingMotion(),frozen);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  assert.ok((await drivingMotion()).yaw>frozen.yaw);
   const feedback = await game.evaluate((id) => {
     const g = window.__game;
     const drive = g.systems.get('tikk-driving');
@@ -81,6 +92,11 @@ try {
     const panel = document.getElementById(id);
     const progress = panel.querySelector('progress');
     const marker = g.worldRoot.getObjectByName(id);
+    const inner = marker.getObjectByName('tikk-driving-precision-ring');
+    const precisionRing = () => ({ width: +(inner.geometry.parameters.outerRadius - inner.geometry.parameters.innerRadius).toFixed(2),
+      color: inner.material.color.getHex() });
+    const feedback = () => panel.querySelector('div').textContent.split(' · ');
+    const cue = () => feedback()[0];
     const originalPosition = Object.getOwnPropertyDescriptor(g.player, 'position');
     const speed = g.state.vehicle.speedKmh;
     const dt = g.time.realDt;
@@ -93,9 +109,33 @@ try {
       g.state.vehicle.speedKmh = 0;
       drive.update();
       const hold = { phase: panel.dataset.phase, visible: !progress.hidden, value: progress.value, color: marker.children[0].material.color.getHex() };
+      const acquiring = cue();
+      const acquiringRing = precisionRing();
+      g.state.vehicle.speedKmh = 2.4;
+      drive.update();
+      const slow = cue();
+      Object.defineProperty(g.player, 'position', { configurable: true, value: { ...point, x: point.x + 4 } });
+      g.state.vehicle.speedKmh = 0;
+      drive.update();
+      const outside = cue();
       g.state.vehicle.speedKmh = 22;
       drive.update();
-      return { brake, hold, reset: progress.value };
+      const reset = progress.value;
+      Object.defineProperty(g.player, 'position', { configurable: true, value: point });
+      g.state.vehicle.speedKmh = 0;
+      for (let i = 0; i < 4; i++) drive.update();
+      const ready = cue(), readyRing = precisionRing();
+      g.state.vehicle.speedKmh = 22;
+      drive.update();
+      const resetRing = precisionRing();
+      const wrongLevel = (offset) => {
+        Object.defineProperty(g.player, 'position', { configurable: true, value: { ...point, y: point.y + offset } });
+        g.state.vehicle.speedKmh = 0;
+        for (let i = 0; i < 8; i++) drive.update();
+        const [message, metres] = feedback();
+        return { message, metres, phase: panel.dataset.phase, progress: progress.value, stop: drive.next };
+      };
+      return { brake, hold, reset, acquiring, acquiringRing, slow, outside, ready, readyRing, resetRing, above: wrongLevel(6), below: wrongLevel(-8) };
     } finally {
       if (originalPosition) Object.defineProperty(g.player, 'position', originalPosition);
       else delete g.player.position;
@@ -107,6 +147,15 @@ try {
     brake: { phase: 'brake', visible: false, color: 0xff8555 },
     hold: { phase: 'holding', visible: true, value: .25, color: 0x75f7c5 },
     reset: 0,
+    acquiring: 'Mantén el auto detenido para precisión',
+    slow: 'Precisión: frena un poco más',
+    outside: 'Precisión: centra el auto en el círculo azul',
+    ready: 'Precisión lista: mantén la parada',
+    acquiringRing: { width: .12, color: 0x79ddff },
+    readyRing: { width: .38, color: 0xffdf91 },
+    resetRing: { width: .12, color: 0x79ddff },
+    above: { message: 'El círculo está a otro nivel', metres: '6 m más abajo', phase: 'ahead', progress: 0, stop: 0 },
+    below: { message: 'El círculo está a otro nivel', metres: '8 m más arriba', phase: 'ahead', progress: 0, stop: 0 },
   });
   const completeStop = async () => game.evaluate((id) => {
     const g = window.__game;
@@ -116,16 +165,118 @@ try {
     v.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
   }, OBJECTIVE);
   await completeStop(); await target('Comedor');
+  // Restart away from the first ring so it cannot legitimately start holding again.
+  const parking = await game.evaluate(() => {
+    const g = window.__game, x = -198.25, z = -773;
+    const v = g.vehicles.playerVehicle, y = g.physics.groundHeightAt(x, z);
+    const d = g.systems.get('tikk-driving');
+    if (!Number.isFinite(y) || d.stops.some(({position:p}) => Math.hypot(x-p.x,z-p.z) < 25)) throw Error('Parking overlaps a stop');
+    v.body.setTranslation({x,y:y+.6,z},true);
+    v.body.setLinvel({x:0,y:0,z:0},true);
+    v.body.setAngvel({x:0,y:0,z:0},true);
+    return {x,z,cash:g.state.cash,record:d.serialize()};
+  });
+  await game.waitForFunction(({x,z}) => {
+    const p = window.__game.player.position;
+    return Math.hypot(p.x-x,p.z-z) < 1;
+  },parking);
+  const panel = fv.locator('#tikk-driving-run');
+  assert.ok((await panel.innerText()).includes('Mayús+B: reiniciar'));
+  await pulse('KeyB');
+  await target('Comedor');
+  await page.keyboard.down('Shift');
+  try {
+    await game.waitForFunction(() => window.__game.input.isDown('ShiftLeft') || window.__game.input.isDown('ShiftRight'));
+    await page.keyboard.press('b');
+    await target('Estación');
+  } finally {
+    await page.keyboard.up('Shift');
+  }
+  const restarted = await game.evaluate(({x,z}) => {
+    const g = window.__game, d = g.systems.get('tikk-driving'), p = g.player.position;
+    return {cash:g.state.cash,record:d.serialize(),elapsed:d.elapsed,precision:d.precision,
+      mounted:g.player.isMounted,stillParked:Math.hypot(p.x-x,p.z-z)<2};
+  },parking);
+  assert.deepEqual(restarted,{cash:parking.cash,record:parking.record,elapsed:0,precision:0,mounted:true,stillParked:true});
+  await completeStop(); await target('Comedor');
   await completeStop(); await target('Almacén');
   await completeStop(); await noTarget();
   const score = await game.evaluate(() => JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-driving']);
-  assert.equal(typeof score, 'number');
-  assert.ok(score > 0 && score < 160);
+  assert.equal(typeof score.best, 'number');
+  assert.ok(score.best > 0 && score.best < 160);
+  assert.ok(score.bestSplit > 0 && score.bestSplit < score.best, 'the record stores its own intermediate split');
+  assert.equal(score.precisionClaimed, true, 'three centered stops unlock the precision bonus');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await fv.getByRole('button', { name: 'Continuar' }).click({ timeout: 60000 });
   const reloaded = page.frames().find((f) => f.url().includes('/aventura-demo/leonida/'));
   await reloaded.waitForFunction(() => window.__GAME_READY__ === true);
-  assert.equal(await reloaded.evaluate(() => window.__game.systems.get('tikk-driving').serialize()), score);
+  assert.deepEqual(await reloaded.evaluate(() => window.__game.systems.get('tikk-driving').serialize()), score);
+  const extra = await reloaded.evaluate(() => {
+    const g = window.__game;
+    const drive = g.systems.get('tikk-driving');
+    const saved = drive.serialize();
+    const notifications = [], rewards = [];
+    const original = { add: g.economy.add, notify: g.ui.notify, save: g.save.save, elapsed: g.time.realDt };
+    try {
+      g.economy.add = amount => rewards.push(amount);
+      g.ui.notify = text => notifications.push(text);
+      g.save.save = () => {};
+      drive.deserialize(54);
+      const legacy = drive.serialize();
+      let pace = '';
+      const play = (offset) => {
+        drive.next = 0;
+        drive.elapsed = 80; // Do not set a new record, even on the third run.
+        drive.precision = 0;
+        drive.stopped = 0;
+        drive.precisionHold = 0;
+        const position = Object.getOwnPropertyDescriptor(g.player, 'position');
+        const mounted = Object.getOwnPropertyDescriptor(g.player, 'isMounted');
+        const vehicle = g.state.vehicle;
+        try {
+          Object.defineProperty(g.player, 'isMounted', { configurable: true, value: true });
+          g.state.vehicle = { speedKmh: 0 };
+          g.time.realDt = .25;
+          for (const [i, stop] of drive.stops.entries()) {
+            Object.defineProperty(g.player, 'position', { configurable: true, value: { ...stop.position, x: stop.position.x + (i === 0 ? offset : 0) } });
+            for(let f = 0; f < 6; f++) drive.update();
+            if (i === 1) pace = document.querySelector('#tikk-driving-run div').textContent;
+          }
+        } finally {
+          if (position) Object.defineProperty(g.player, 'position', position);
+          else delete g.player.position;
+          if (mounted) Object.defineProperty(g.player, 'isMounted', mounted);
+          else delete g.player.isMounted;
+          g.state.vehicle = vehicle;
+        }
+        return { next: drive.next, ...drive.serialize() };
+      };
+      const wide = play(5);
+      const perfect = play(0);
+      const again = play(0);
+      drive.deserialize({ best: 54, bestSplit: 40, precisionClaimed: true });
+      const slower = play(0);
+      const showsSlower = pace.includes('Parcial 42 s más lento');
+      drive.deserialize({ best: 54, bestSplit: 70 });
+      const invalid = drive.serialize();
+      return { legacy, wide, perfect, again, slower, showsSlower, invalid, rewards, count: notifications.filter(n => n.includes('Precisión +$75')).length };
+    } finally {
+      g.economy.add = original.add;
+      g.ui.notify = original.notify;
+      g.save.save = original.save;
+      g.time.realDt = original.elapsed;
+      drive.deserialize(saved);
+    }
+  });
+  assert.deepEqual(extra, {
+    legacy: { best: 54, precisionClaimed: false },
+    wide: { next: -1, best: 54, precisionClaimed: false },
+    perfect: { next: -1, best: 54, precisionClaimed: true },
+    again: { next: -1, best: 54, precisionClaimed: true },
+    slower: { next: -1, best: 54, bestSplit: 40, precisionClaimed: true }, showsSlower: true,
+    invalid: { best: 54, precisionClaimed: false },
+    rewards: [75], count: 1,
+  });
   assert.deepEqual(errors, []);
   console.log('Driving smoke passed: foot gate, GPS, mount, throttle translation, exit cancel, braking cues and hold reset, three precision stops, persisted record.');
 } finally { await browser.close(); }

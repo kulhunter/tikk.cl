@@ -1,11 +1,21 @@
 import type { Game } from '../../core/Game';
+import type { V3 } from '../../core/entities';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
+import { VehicleConfig } from '../../systems/vehicles/config';
+import { VEHICLE_EXIT_OBSTRUCTED } from '../../systems/vehicles/SafeVehicleExit';
 import './touch.css';
 
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const;
 const NONE = -1;
-const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyE', 'KeyB'] as const;
-const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyE: 'Interactuar', KeyB: 'Iniciar carrera' } as const;
+const ENTERING_VEHICLE = 'Subiendo al auto…';
+const BRAKE_TO_EXIT = 'Frena para bajar';
+const READY_TO_EXIT = 'Ya puedes bajar · toca Bajar';
+const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyK', 'KeyE', 'KeyB'] as const;
+const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyK: 'Revisar punto', KeyE: 'Interactuar', KeyB: 'Iniciar carrera' } as const;
+
+function sameMapPoint(a: V3 | null | undefined, b: V3): boolean {
+  return !!a && a.x === b.x && a.y === b.y && a.z === b.z;
+}
 
 class Touch implements GameSystem {
   private readonly controller = new AbortController();
@@ -14,10 +24,14 @@ class Touch implements GameSystem {
   private readonly stick = document.createElement('div');
   private readonly thumb = document.createElement('span');
   private readonly stickHint = document.createElement('span');
+  private readonly speedReadout = document.createElement('span');
+  private speedText = '';
   private readonly lookHint = document.createElement('span');
   private readonly nearby = document.createElement('div');
   private readonly look = document.createElement('div');
   private readonly controls = document.createElement('div');
+  private readonly vehicleHint = document.createElement('div');
+  private vehicleHintTimer = 0;
   private readonly actions = document.createElement('div');
   private readonly tools = document.createElement('div');
   private readonly modalTools = document.createElement('div');
@@ -35,7 +49,8 @@ class Touch implements GameSystem {
   private lookTravel = 0;
   private hasLooked = false;
   private contextCode: (typeof CONTEXT_CODES)[number] | null = null;
-  private contextTouch: { id: number; x: number; y: number; code: (typeof CONTEXT_CODES)[number]; cancelled: boolean } | null = null;
+  private contextLabel = '';
+  private contextTouch: { id: number; x: number; y: number; code: (typeof CONTEXT_CODES)[number]; label: string; cancelled: boolean } | null = null;
   private suppressContextClickUntil = 0;
   private mapId = NONE;
   private mapX = 0;
@@ -43,19 +58,34 @@ class Touch implements GameSystem {
   private enabled = false;
   private playing = false;
   private modeButton!: HTMLButtonElement;
+  private cameraButton: HTMLButtonElement | null = null;
+  private footCameraCenter: HTMLButtonElement | null = null;
   private vehicleButton!: HTMLButtonElement;
   private nearbyButton!: HTMLButtonElement;
   private specialButton!: HTMLButtonElement;
+  private sprintButton!: HTMLButtonElement;
   private acceleratorButton!: HTMLButtonElement;
   private reverseButton!: HTMLButtonElement;
   private vehicleTap: { id: number; x: number; y: number; cancelled: boolean } | null = null;
   private suppressVehicleClickUntil = 0;
   private exitPress: { armed: boolean; seenFixed: boolean; attempts: number; gap: number } | null = null;
   private talkButton!: HTMLButtonElement;
+  private endDialogueButton!: HTMLButtonElement;
+  private lightsButton!: HTMLButtonElement;
+  private hornButton!: HTMLButtonElement;
   private driveButton!: HTMLButtonElement;
+  private coastButton!: HTMLButtonElement;
+  private leaveCoastButton!: HTMLButtonElement;
+  private leaveDriveButton!: HTMLButtonElement;
+  private restartDriveButton!: HTMLButtonElement;
+  private driveInProgress = false;
   private raceControlShown = true;
   private talkControlShown = true;
   private mounted = false;
+  private lastRideMapButton: HTMLButtonElement | null = null;
+  private lastRideRouteButton: HTMLButtonElement | null = null;
+  private lastRideDetour: { car: V3; previous: V3 } | null = null;
+  private clearRouteButton: HTMLButtonElement | null = null;
   private map: HTMLCanvasElement | null = null;
   private dispatchBoard: HTMLElement | null = null;
   private coastPanel: HTMLElement | null = null;
@@ -77,7 +107,11 @@ class Touch implements GameSystem {
     this.stickHint.className = 'tikk-touch-stick-hint';
     this.stickHint.textContent = 'Mover';
     this.stickHint.setAttribute('aria-hidden', 'true');
-    this.stick.append(this.thumb, this.stickHint);
+    this.speedReadout.className = 'tikk-touch-speed';
+    // A changing display is not a live announcement and does not take focus.
+    this.speedReadout.setAttribute('aria-hidden', 'true');
+    this.speedReadout.hidden = true;
+    this.stick.append(this.thumb, this.stickHint, this.speedReadout);
     this.look.className = 'tikk-touch-look';
     this.look.setAttribute('aria-label', 'Arrastra para mirar');
     this.lookHint.className = 'tikk-touch-look-hint';
@@ -89,6 +123,9 @@ class Touch implements GameSystem {
     this.nearbyButton = this.button(this.nearby, 'Interactuar');
     this.bindNearbyTap();
     this.controls.className = 'tikk-touch-controls';
+    this.vehicleHint.className = 'tikk-touch-vehicle-hint';
+    this.vehicleHint.setAttribute('role', 'status');
+    this.play.append(this.vehicleHint);
     this.tools.className = 'tikk-touch-tools';
     this.actions.className = 'tikk-touch-actions';
     this.actions.id = 'tikk-touch-actions';
@@ -104,12 +141,15 @@ class Touch implements GameSystem {
     this.vehicleButton.classList.add('tikk-touch-vehicle');
     this.bindVehicleTap();
     this.specialButton = this.button(this.controls, 'Saltar');
-    this.specialButton.classList.add('tikk-touch-special');
+    this.specialButton.classList.add('tikk-touch-special', 'tikk-touch-pedal');
+    this.sprintButton = this.button(this.controls, 'Correr');
+    this.sprintButton.title = 'Mantén pulsado mientras mueves el joystick';
+    this.bindHold(this.sprintButton, 'ShiftLeft');
     this.acceleratorButton = this.button(this.controls, 'Acelerar');
-    this.acceleratorButton.classList.add('tikk-touch-accelerator');
+    this.acceleratorButton.classList.add('tikk-touch-accelerator', 'tikk-touch-pedal');
     this.acceleratorButton.hidden = true;
     this.reverseButton = this.button(this.controls, 'Freno / Reversa');
-    this.reverseButton.classList.add('tikk-touch-reverse');
+    this.reverseButton.classList.add('tikk-touch-reverse', 'tikk-touch-pedal');
     this.reverseButton.hidden = true;
     this.reverseButton.setAttribute('aria-label', 'Freno / Reversa');
     this.reverseButton.title = 'Mantén pulsado para frenar; cuando el auto se detenga, sigue pulsando para retroceder';
@@ -119,16 +159,120 @@ class Touch implements GameSystem {
     this.modeButton = this.button(this.tools, 'Acciones', () => this.setActions(this.actions.hidden));
     this.modeButton.setAttribute('aria-controls', this.actions.id);
     this.modeButton.setAttribute('aria-expanded', 'false');
-    this.button(this.tools, 'Mapa', () => { this.setActions(false); this.tap('KeyM'); });
+    // Map buttons act directly on the UI: a resize can clear queued input between frames.
+    this.button(this.tools, 'Mapa', () => { this.setActions(false); this.game.ui?.setTouchMapOpen?.(true); });
     this.button(this.tools, 'Pausa', () => { this.setActions(false); this.tap('Escape'); });
+    if (this.game.systems.has('camera')) this.cameraButton = this.button(this.actions, 'Cambiar vista', () => {
+      this.setActions(false);
+      if (!this.playing || this.game.input.isBlocked) return;
+      const camera = this.game.camera;
+      if (!this.mounted) {
+        camera.togglePerspective();
+        return;
+      }
+      const car = this.game.vehicles?.playerVehicle;
+      if (!car?.isAlive || car.state.wrecked || camera.mode !== 'vehicle') return;
+      camera.setOrbit(car.heading + Math.PI, .15);
+      camera.snap();
+    });
+    if (this.cameraButton) {
+      this.footCameraCenter = this.button(this.actions, 'Centrar detrás de Dan', () => {
+        const g = this.game;
+        const firstPerson = g.camera.mode === 'firstPerson';
+        if (!this.playing || g.input.isBlocked || g.player.isMounted || !g.player.isAlive ||
+            (!firstPerson && g.camera.mode !== 'thirdPerson')) return;
+        this.setActions(false);
+        // First person looks where the player aimed: level only the vertical tilt.
+        if (firstPerson) g.camera.setOrbit(g.camera.yaw, 0);
+        else g.camera.setOrbit(g.player.heading + Math.PI, .15);
+        g.camera.snap();
+      });
+      this.footCameraCenter.hidden = true;
+    }
     this.button(this.actions, 'Interactuar', () => this.action('KeyE'));
     this.talkButton = this.button(this.actions, 'Conversar', () => this.action('KeyY'));
-    this.button(this.actions, 'Encargo de la Costa', () => this.action('KeyJ'));
+    this.coastButton = this.button(this.actions, 'Encargo de la Costa', () => this.action('KeyJ'));
+    this.leaveCoastButton = this.button(this.actions, 'Salir del encargo', () => this.action('KeyX'));
+    this.leaveCoastButton.hidden = true;
     if (this.game.systems.has('tikk-dispatch')) this.button(this.actions, 'Mesa de despacho', () => this.action('KeyN'));
+    this.lightsButton = this.button(this.actions, 'Luces', () => {
+      if (this.playing && this.mounted) this.game.vehicles?.togglePlayerLights();
+    });
+    this.hornButton = this.button(this.actions, 'Bocina', () => {
+      if (!this.playing || !this.mounted || this.game.input.isBlocked) return;
+      this.setActions(false);
+      this.game.vehicles?.honkPlayerVehicle();
+    });
+    this.hornButton.hidden = true;
+    this.lightsButton.hidden = true;
+    this.lightsButton.setAttribute('aria-pressed', 'false');
     this.driveButton = this.button(this.actions, 'Desafío de manejo', () => this.action('KeyB'));
+    this.leaveDriveButton = this.button(this.actions, 'Salir de la prueba', () => this.action('KeyX'));
+    this.leaveDriveButton.hidden = true;
+    this.restartDriveButton = this.button(this.actions, 'Reiniciar prueba', () => {
+      this.setActions(false);
+      if (!this.playing || !this.mounted || this.game.input.isBlocked ||
+          !this.game.systems.has('tikk-driving')) return;
+      const drive = this.game.systems.get('tikk-driving') as GameSystem & { restart?: () => void };
+      drive?.restart?.();
+    });
+    this.restartDriveButton.hidden = true;
     this.button(this.modalTools, 'Alejar', () => this.mapZoom(1));
     this.button(this.modalTools, 'Acercar', () => this.mapZoom(-1));
-    this.button(this.modalTools, 'Cerrar mapa', () => this.tap('KeyM'));
+    this.button(this.modalTools, 'Cerrar mapa', () => this.game.ui?.setTouchMapOpen?.(false));
+    if (this.game.ui?.recenterMap) {
+      this.button(this.modalTools, 'Volver a Dan', () => this.game.ui?.recenterMap?.())
+        .classList.add('tikk-touch-map-center');
+    }
+    if (this.game.navigation) {
+      const clearRoute = this.button(this.modalTools, 'Quitar ruta GPS', () => {
+        const nav = this.game.navigation;
+        if (this.map?.closest<HTMLElement>('.fullmap')?.hidden !== false || !nav?.waypoint) return;
+        nav.setWaypoint(null);
+        this.game.audio.play('ui.back');
+      });
+      clearRoute.classList.add('tikk-touch-map-clear');
+      clearRoute.hidden = true;
+      this.clearRouteButton = clearRoute;
+    }
+    if (this.game.ui?.centerMapAt) {
+      const button = this.button(this.modalTools, 'Ver último auto', () => {
+        if (this.map?.closest<HTMLElement>('.fullmap')?.hidden !== false) return;
+        const last = this.game.state.blips.find(b => b.kind === 'lastRide');
+        if (last) this.game.ui?.centerMapAt?.(last.position);
+      });
+      button.classList.add('tikk-touch-map-last-ride');
+      button.hidden = true;
+      this.lastRideMapButton = button;
+      const route = this.button(this.modalTools, 'GPS al último auto', () => {
+        if (this.map?.closest<HTMLElement>('.fullmap')?.hidden !== false) return;
+        const last = this.game.state.blips.find(b => b.kind === 'lastRide');
+        const nav = this.game.navigation;
+        if (!last || !nav) return;
+        const current = nav.waypoint;
+        if (sameMapPoint(current, last.position)) {
+          const detour = this.lastRideDetour;
+          this.lastRideDetour = null;
+          nav.setWaypoint(detour && sameMapPoint(current, detour.car) ? detour.previous : null);
+          this.game.audio.play('ui.back');
+          return;
+        }
+        const car = { ...last.position };
+        // Navigation reuses its mutable waypoint vector; remember value snapshots.
+        this.lastRideDetour = current ? { car, previous: { ...current } } : null;
+        nav.setWaypoint(car);
+        this.game.audio.play('ui.map.pin');
+      });
+      route.title = 'Marca o quita la ruta GPS al último auto';
+      route.classList.add('tikk-touch-map-last-route');
+      route.hidden = true;
+      this.lastRideRouteButton = route;
+    }
+    this.endDialogueButton = this.button(this.dialogueTools, 'Terminar charla', () => {
+      const ui = this.game.ui;
+      if (!ui?.isModal && ui?.dialogue.atOwnPace) ui.dialogue.hide();
+    });
+    this.endDialogueButton.hidden = true;
     this.button(this.dialogueTools, 'Continuar diálogo', () => this.tap('Space'));
     this.button(this.dispatchTools, 'Cerrar despacho', () => this.tap('KeyN'));
 
@@ -178,6 +322,7 @@ class Touch implements GameSystem {
     this.pulses.clear();
     for (const press of this.holds.values()) press.observed = true;
     if (!this.enabled) return;
+    if (this.vehicleHint.textContent === ENTERING_VEHICLE && !this.game.vehicles?.entryPending) this.clearVehicleHint();
     const view = this.game.ui;
     const inMap = this.map?.closest<HTMLElement>('.fullmap')?.hidden === false;
     const dialogue = Boolean(!view?.isModal && view?.dialogue.active);
@@ -187,7 +332,34 @@ class Touch implements GameSystem {
     this.playing = ready;
     this.play.hidden = !ready;
     this.modalTools.hidden = !inMap;
+    const hideClearRoute = !inMap || !this.game.navigation?.waypoint;
+    if (this.clearRouteButton && this.clearRouteButton.hidden !== hideClearRoute) {
+      this.clearRouteButton.hidden = hideClearRoute;
+    }
+    const lastRide = inMap || this.lastRideDetour ? this.game.state.blips.find(b => b.kind === 'lastRide') : undefined;
+    const detour = this.lastRideDetour;
+    // Recapturing a manual destination or losing the car invalidates the old detour.
+    if (detour && (!sameMapPoint(lastRide?.position, detour.car) ||
+        !sameMapPoint(this.game.navigation?.waypoint, detour.car))) this.lastRideDetour = null;
+    const hideLastRide = !inMap || !lastRide;
+    const lastRoute = this.lastRideRouteButton;
+    if (lastRoute) {
+      const nav = this.game.navigation;
+      const hideLastRoute = hideLastRide || !nav;
+      if (lastRoute.hidden !== hideLastRoute) lastRoute.hidden = hideLastRoute;
+      if (!hideLastRoute && lastRide) {
+        const pin = nav?.waypoint;
+        const active = sameMapPoint(pin, lastRide.position);
+        if (lastRoute.getAttribute('aria-pressed') !== String(active)) lastRoute.setAttribute('aria-pressed', String(active));
+        const label = active && this.lastRideDetour ? 'Volver al GPS anterior' : 'GPS al último auto';
+        if (lastRoute.textContent !== label) lastRoute.textContent = label;
+      }
+    }
+    if (this.lastRideMapButton && this.lastRideMapButton.hidden !== hideLastRide) {
+      this.lastRideMapButton.hidden = hideLastRide;
+    }
     this.dialogueTools.hidden = !dialogue;
+    this.endDialogueButton.hidden = !dialogue || !view?.dialogue.atOwnPace;
     this.dispatchTools.hidden = !inDispatch;
     if (this.mounted !== this.game.player.isMounted) {
       // Do not carry a walking direction, a pedal or a gesture into a different drive mode.
@@ -196,14 +368,48 @@ class Touch implements GameSystem {
       this.play.classList.toggle('is-driving', this.mounted);
       this.acceleratorButton.hidden = !this.mounted;
       this.reverseButton.hidden = !this.mounted;
+      this.sprintButton.hidden = this.mounted;
       this.vehicleButton.textContent = this.mounted ? 'Bajar' : 'Subir';
+      if (this.cameraButton) this.cameraButton.textContent = this.mounted ? 'Centrar cámara' : 'Cambiar vista';
       this.specialButton.textContent = this.mounted ? 'Freno de mano' : 'Saltar';
       this.stickHint.textContent = this.mounted ? 'Girar' : 'Mover';
       this.stick.setAttribute('aria-label', this.mounted ? 'Volante táctil: gira a izquierda o derecha' : 'Joystick de movimiento');
     }
+    if (!this.actions.hidden) this.refreshVehicleActions();
+    const car = ready && this.mounted ? this.game.vehicles?.playerVehicle : null;
+    const speed = car?.isAlive ? car.state : null;
+    this.showPedalFeedback(Boolean(speed));
+    const hint = this.vehicleHint.textContent;
+    if (speed && (hint === BRAKE_TO_EXIT || hint === READY_TO_EXIT)) {
+      // Update feedback only; slowing down never dismounts automatically.
+      const nextHint = this.exitWouldHurt() ? BRAKE_TO_EXIT : READY_TO_EXIT;
+      if (hint !== nextHint) this.vehicleHint.textContent = nextHint;
+    }
+    const hideSpeed = !speed;
+    if (this.speedReadout.hidden !== hideSpeed) this.speedReadout.hidden = hideSpeed;
+    if (speed) {
+      const reverse = speed.forwardSpeed < -.35;
+      const text = (reverse ? 'R ' : '') + Math.round(speed.speedMs * 3.6) + ' km/h';
+      if (this.speedText !== text) {
+        this.speedText = this.speedReadout.textContent = text;
+        this.speedReadout.classList.toggle('is-reversing', reverse);
+      }
+    }
     // Integrating a subset of features must not expose inert shortcuts.
+    const coastActive = this.game.state.blips.some(b => b.id === 'tikk-coast-run');
+    const coastLabel = coastActive ? 'Retomar GPS del encargo' : 'Encargo de la Costa';
+    if (this.coastButton.textContent !== coastLabel) this.coastButton.textContent = coastLabel;
+    if (this.leaveCoastButton.hidden === coastActive) this.leaveCoastButton.hidden = !coastActive;
     const talk = this.game.systems.has('tikk-residents');
-    const race = this.game.systems.has('tikk-driving') || this.game.systems.has('tikk-drive');
+    const hasPortDrive = this.game.systems.has('tikk-driving');
+    const race = this.mounted && (hasPortDrive || this.game.systems.has('tikk-drive'));
+    const active = race && hasPortDrive && this.game.state.blips.some(b => b.id === 'tikk-driving-run');
+    if (this.driveInProgress !== active) {
+      this.driveInProgress = active;
+      this.driveButton.textContent = active ? 'Retomar GPS de la prueba' : 'Desafío de manejo';
+      this.leaveDriveButton.hidden = !active;
+      this.restartDriveButton.hidden = !active;
+    }
     if (this.talkControlShown !== talk) this.talkButton.hidden = !(this.talkControlShown = talk);
     if (this.raceControlShown !== race) this.driveButton.hidden = !(this.raceControlShown = race);
     this.refreshNearby(ready);
@@ -253,7 +459,7 @@ class Touch implements GameSystem {
     const btn = this.nearbyButton;
     btn.addEventListener('pointerdown', e => {
       if (e.pointerType !== 'touch' || !this.playing || !this.contextCode || this.contextTouch) return;
-      this.contextTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, code: this.contextCode, cancelled: false };
+      this.contextTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, code: this.contextCode, label: this.contextLabel, cancelled: false };
     }, { signal });
     btn.addEventListener('pointermove', e => {
       const start = this.contextTouch;
@@ -269,17 +475,29 @@ class Touch implements GameSystem {
       const r = btn.getBoundingClientRect();
       const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
       if (!start.cancelled && inside && Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 14 &&
-          this.playing && this.contextCode === start.code) this.action(start.code);
+          this.playing && this.contextCode === start.code && this.contextLabel === start.label &&
+          this.nearbyLabel(start.code) === start.label) this.action(start.code);
     }, { signal });
-    btn.addEventListener('pointercancel', e => {
-      if (this.contextTouch?.id === e.pointerId) this.contextTouch = null;
-    }, { signal });
+    const cancel = (e: PointerEvent): void => {
+      if (this.contextTouch?.id !== e.pointerId) return;
+      // Capture can be lost before an outside release reaches this button.
+      this.contextTouch = null;
+      this.suppressContextClickUntil = performance.now() + 450;
+    };
+    for (const event of ['pointercancel', 'lostpointercapture'] as const) btn.addEventListener(event, cancel, { signal });
     btn.addEventListener('click', e => {
       const pointer = e instanceof PointerEvent ? e.pointerType : '';
       if (performance.now() < this.suppressContextClickUntil &&
           (pointer === 'touch' || (!pointer && e.detail !== 0))) return;
       if (this.playing && this.contextCode) this.action(this.contextCode);
     }, { signal });
+  }
+
+  private nearbyLabel(code: (typeof CONTEXT_CODES)[number]): string {
+    if (code === 'KeyY' || code === 'KeyK') {
+      return this.game.state.prompts.find(p => p.key === code)?.text || CONTEXT_LABELS[code];
+    }
+    return CONTEXT_LABELS[code];
   }
 
   private refreshNearby(ready: boolean): void {
@@ -290,9 +508,13 @@ class Touch implements GameSystem {
     if (this.contextCode !== code) {
       this.contextTouch = null;
       this.contextCode = code;
-      if (code) this.nearbyButton.textContent = CONTEXT_LABELS[code];
       this.nearby.hidden = !code;
       document.documentElement.classList.toggle('tikk-touch-nearby-mode', Boolean(code));
+    }
+    const label = code ? this.nearbyLabel(code) : '';
+    if (this.contextLabel !== label) {
+      this.contextLabel = label;
+      if (label) this.nearbyButton.textContent = label;
     }
   }
 
@@ -337,9 +559,13 @@ class Touch implements GameSystem {
           e.clientY >= box.top && e.clientY <= box.bottom &&
           Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 14) this.useVehicle();
     }, { signal });
-    button.addEventListener('pointercancel', e => {
-      if (this.vehicleTap?.id === e.pointerId) this.vehicleTap = null;
-    }, { signal });
+    const cancel = (e: PointerEvent): void => {
+      if (this.vehicleTap?.id !== e.pointerId) return;
+      // Capture can be lost before an outside release reaches this button.
+      this.vehicleTap = null;
+      this.suppressVehicleClickUntil = performance.now() + 450;
+    };
+    for (const event of ['pointercancel', 'lostpointercapture'] as const) button.addEventListener(event, cancel, { signal });
     button.addEventListener('click', e => {
       const pointer = e instanceof PointerEvent ? e.pointerType : '';
       if (performance.now() < this.suppressVehicleClickUntil &&
@@ -349,16 +575,51 @@ class Touch implements GameSystem {
   }
 
   private useVehicle(): void {
-    if (!this.playing || !this.game.player.isAlive) return;
+    if (!this.playing || this.game.input.isBlocked || !this.game.player.isAlive) return;
     if (!this.game.player.isMounted) {
-      this.game.vehicles?.enterNearest();
+      const vehicles = this.game.vehicles;
+      if (!vehicles) return;
+      if (vehicles.enterNearest()) {
+        if (vehicles.entryPending && this.vehicleHint.textContent !== ENTERING_VEHICLE) {
+          this.clearVehicleHint();
+          this.vehicleHint.textContent = ENTERING_VEHICLE;
+        }
+      } else this.showVehicleHint(this.game.state.interior === null
+        ? 'Acércate a un auto para subir.'
+        : 'No puedes subir a un auto aquí.');
       return;
     }
+    // Bajar is the safe mobile action; keyboard bail-out stays unchanged.
+    if (this.exitWouldHurt()) {
+      this.clearExitPress();
+      this.showVehicleHint(BRAKE_TO_EXIT);
+      return;
+    }
+    this.clearVehicleHint();
     if (!this.exitPress) {
       // Respect the same engine exit checks as the keyboard path.
       this.exitPress = { armed: true, seenFixed: false, attempts: 1, gap: 0 };
       this.game.input.hold('KeyF');
     }
+  }
+
+  private showVehicleHint(text: string): void {
+    window.clearTimeout(this.vehicleHintTimer);
+    this.vehicleHint.textContent = text;
+    this.vehicleHint.toggleAttribute('data-exit-obstructed', text === VEHICLE_EXIT_OBSTRUCTED);
+    this.vehicleHintTimer = window.setTimeout(() => this.clearVehicleHint(), 3200);
+  }
+
+  private clearVehicleHint(): void {
+    window.clearTimeout(this.vehicleHintTimer);
+    this.vehicleHintTimer = 0;
+    this.vehicleHint.removeAttribute('data-exit-obstructed');
+    if (this.vehicleHint.textContent) this.vehicleHint.textContent = '';
+  }
+
+  private exitWouldHurt(): boolean {
+    const speed = this.game.vehicles?.playerVehicle?.state.speedMs ?? 0;
+    return speed > VehicleConfig.interaction.exitDamageSpeed;
   }
 
   private finishExitFrame(): void {
@@ -371,6 +632,9 @@ class Touch implements GameSystem {
     if (press.armed) {
       this.game.input.release('KeyF');
       if (press.seenFixed || press.attempts >= 5) {
+        if (press.seenFixed && this.game.state.prompts.some(p => (p.key === 'F' || p.key === 'KeyF') && p.text === VEHICLE_EXIT_OBSTRUCTED)) {
+          this.showVehicleHint(VEHICLE_EXIT_OBSTRUCTED);
+        }
         this.exitPress = null;
         return;
       }
@@ -379,6 +643,11 @@ class Touch implements GameSystem {
       press.armed = false;
       press.gap = press.attempts % 2 ? 2 : 1;
     } else if (--press.gap === 0) {
+      if (this.exitWouldHurt()) {
+        this.clearExitPress();
+        this.showVehicleHint(BRAKE_TO_EXIT);
+        return;
+      }
       press.attempts++;
       press.armed = true;
       this.game.input.hold('KeyF');
@@ -398,15 +667,56 @@ class Touch implements GameSystem {
   private setActions(open: boolean): void {
     this.actions.hidden = !open;
     this.modeButton?.setAttribute('aria-expanded', String(open));
-    if (open) this.refreshNearby(false);
+    if (open) {
+      this.refreshVehicleActions();
+      this.refreshNearby(false);
+    }
+  }
+
+  private refreshVehicleActions(): void {
+    if (this.footCameraCenter) {
+      const g = this.game;
+      const firstPerson = g.camera.mode === 'firstPerson';
+      this.footCameraCenter.hidden = g.player.isMounted || !g.player.isAlive ||
+        (!firstPerson && g.camera.mode !== 'thirdPerson');
+      const label = firstPerson ? 'Nivelar vista' : 'Centrar detrás de Dan';
+      if (this.footCameraCenter.textContent !== label) this.footCameraCenter.textContent = label;
+    }
+    const car = this.game.player.isMounted ? this.game.vehicles?.playerVehicle : null;
+    this.lightsButton.hidden = !car || !car.isAlive || car.state.wrecked;
+    this.hornButton.hidden = this.lightsButton.hidden;
+    if (car && !this.lightsButton.hidden) {
+      const pressed = String(car.state.lightsOn);
+      if (this.lightsButton.getAttribute('aria-pressed') !== pressed) this.lightsButton.setAttribute('aria-pressed', pressed);
+    }
   }
 
   private bindHold(el: HTMLButtonElement, code: string): void {
     const signal = this.controller.signal;
     el.addEventListener('pointerdown', e => {
-      if (!this.playing || (e.pointerType === 'mouse' && e.button !== 0) || this.holds.size) return;
+      if (!this.playing || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (this.holds.has(e.pointerId)) return;
+      if (this.mounted && code === 'KeyW' && this.pulses.has('KeyS')) return;
+      for (const [id, press] of this.holds) {
+        if (e.pointerType !== 'touch') return;
+        if (!this.mounted) {
+          // Keep sprint and jump independent, just like on keyboard.
+          if ((code === 'ShiftLeft' && press.code === 'Space') ||
+              (code === 'Space' && press.code === 'ShiftLeft')) continue;
+          return;
+        }
+        // Mounted handbrake is independent; throttle and service brake still share one slot.
+        if ((code === 'Space') !== (press.code === 'Space')) continue;
+        if (code !== 'KeyS' || press.code !== 'KeyW') return;
+        // Do not revive the accelerator automatically when the brake is released.
+        this.holds.delete(id);
+        this.game.input.release('KeyW');
+      }
+      if (this.mounted && code === 'KeyS' && this.pulses.delete('KeyW')) this.game.input.release('KeyW');
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
+      // Transfer a pending tap to this held pointer instead of releasing it at frame end.
+      this.pulses.delete(code);
       this.holds.set(e.pointerId, { code, observed: false });
       this.game.input.hold(code);
     }, { signal });
@@ -418,7 +728,21 @@ class Touch implements GameSystem {
       else this.game.input.release(code);
     };
     for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(event, release, { signal });
-    el.addEventListener('click', e => { if (e.detail === 0) this.tap(code); }, { signal });
+    el.addEventListener('click', e => {
+      if (e.detail !== 0 || !this.playing) return;
+      // Keyboard and assistive activations share the pedals' pointer priority.
+      // Do not pulse a held key; the pulse cleanup would release its other owner.
+      for (const [id, press] of this.holds) {
+        if (press.code === code) return;
+        if (!this.mounted || (code === 'Space') !== (press.code === 'Space')) continue;
+        if (code !== 'KeyS' || press.code !== 'KeyW') return;
+        this.holds.delete(id);
+        this.game.input.release('KeyW');
+      }
+      if (this.mounted && code === 'KeyW' && this.pulses.has('KeyS')) return;
+      if (this.mounted && code === 'KeyS' && this.pulses.delete('KeyW')) this.game.input.release('KeyW');
+      this.tap(code);
+    }, { signal });
   }
 
   private bindDrag(el: HTMLElement, mode: 'stick' | 'look'): void {
@@ -475,15 +799,20 @@ class Touch implements GameSystem {
     const length = Math.hypot(dx, dy);
     const scale = length > radius ? radius / length : 1;
     this.thumb.style.translate = `${dx * scale}px ${dy * scale}px`;
-    const inside = length < radius * .25;
-    // Angle-derived eight-way directions at all travel distances.
-    const threshold = length * .39;
-    const desired = [!inside && dy < -threshold, !inside && dx < -threshold, !inside && dy > threshold, !inside && dx > threshold];
+    // Enter movement at 25%, but keep it until the thumb returns below 17%.
+    // This prevents jitter from stuttering at the edge when walking or steering.
+    const inside = length < radius * (this.moveKeys.size ? .17 : .25);
+    // Keep the existing eight-way control, but don't toggle a second axis
+    // on every tiny heading change between a cardinal and a diagonal.
+    const axes = [-dy, -dx, dy, dx];
     for (const [i, key] of MOVE.entries()) {
-      if (desired[i] && !this.moveKeys.has(key)) {
+      const held = this.moveKeys.has(key);
+      const threshold = length * (held ? .34 : .44);
+      const desired = !inside && axes[i] > threshold;
+      if (desired && !held) {
         this.moveKeys.add(key);
         this.game.input.hold(key);
-      } else if (!desired[i] && this.moveKeys.delete(key)) this.game.input.release(key);
+      } else if (!desired && this.moveKeys.delete(key)) this.game.input.release(key);
     }
   }
 
@@ -535,8 +864,18 @@ class Touch implements GameSystem {
     }));
   }
 
+  private showPedalFeedback(active: boolean): void {
+    const input = this.game.input;
+    const braking = active && input.isDown('KeyS');
+    this.reverseButton.classList.toggle('is-engaged', braking);
+    this.acceleratorButton.classList.toggle('is-engaged', active && !braking && input.isDown('KeyW'));
+    this.specialButton.classList.toggle('is-engaged', active && input.isDown('Space'));
+  }
+
   private reset(): void {
+    this.showPedalFeedback(false);
     this.clearExitPress();
+    this.clearVehicleHint();
     this.vehicleTap = null;
     this.contextTouch = null;
     this.clearMovement();

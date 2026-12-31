@@ -1,3 +1,4 @@
+import { tikkRoadWetness } from './tikk-weather-state';
 import { LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, PCFSoftShadowMap, PMREMGenerator, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, type WebGLRenderTarget } from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import type { Material, Texture } from 'three';
@@ -60,6 +61,27 @@ function applyMaps(material: Material, maps: Maps, strength: number): boolean {
   return true;
 }
 
+// Modulate the mainland's existing grass color, not the industrial island or swamp.
+function applyMainlandTurf(material: MeshStandardMaterial): void {
+  material.customProgramCacheKey = () => 'tikk-mainland-turf-v1';
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 tikkTurfXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n tikkTurfXZ = (modelMatrix * vec4(position, 1.0)).xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 tikkTurfXZ;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        // Broad dry/green variation with no additional texture fetches or tile seams.
+        float smallPatch = sin(dot(tikkTurfXZ, vec2(.29, .16)));
+        float broadPatch = sin(dot(tikkTurfXZ, vec2(-.045, .083)) + smallPatch * .42);
+        float mottling = sin(dot(tikkTurfXZ, vec2(.11, -.18)));
+        float dry = smoothstep(-.75, .82, broadPatch * .64 + mottling * .24 + smallPatch * .12);
+        diffuseColor.rgb *= mix(vec3(.79, .86, .83), vec3(1.13, 1.035, .83), dry);
+      `);
+  };
+  material.needsUpdate = true;
+}
+
 export async function installTikkCinematicVisuals(game: Game): Promise<void> {
   readyFlag().__TIKK_PBR_READY__ = 'loading';
   try {
@@ -85,7 +107,7 @@ export async function installTikkCinematicVisuals(game: Game): Promise<void> {
       } catch (error) { console.warn('[DAN visuals] Optional street albedo unavailable', error); }
     }
     const facadeMaterials = new Set<Material>();
-    const cache = new WeakMap<Material, Map<PbrKind, Material>>();
+    const cache = new WeakMap<Material, Map<PbrKind | 'turf', Material>>();
     let changed = 0;
     let inspected = 0;
     game.worldRoot.traverse((object) => {
@@ -113,6 +135,7 @@ export async function installTikkCinematicVisuals(game: Game): Promise<void> {
         kind = 'ground'; maps = ground; strength = 0.3;
       }
       if (!kind || !maps) return;
+      const cacheKind = kind === 'ground' && name === 'ground:mainland' ? 'turf' : kind;
       const original = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       const upgraded = original.map((material) => {
         if (kind === 'facade' && streetAssets) {
@@ -125,7 +148,7 @@ export async function installTikkCinematicVisuals(game: Game): Promise<void> {
         }
         let byKind = cache.get(material);
         if (!byKind) { byKind = new Map(); cache.set(material, byKind); }
-        let clone = byKind.get(kind!);
+        let clone = byKind.get(cacheKind);
         if (!clone) {
           // Walls and deco use one PBR set. Keep their shared material so the
           // day/night system still controls the actual windows on screen.
@@ -133,9 +156,10 @@ export async function installTikkCinematicVisuals(game: Game): Promise<void> {
           clone = kind === 'facade' ? material : material.clone();
           if (!applyMaps(clone, maps!, strength)) return material;
           if (streetAssets && (kind === 'asphalt' || kind === 'concrete')) {
-            applyStreetDetail(clone as MeshStandardMaterial, kind === 'asphalt' ? 'road' : 'concrete', streetAssets[kind === 'asphalt' ? 0 : 1]);
+            applyStreetDetail(clone as MeshStandardMaterial, kind === 'asphalt' ? 'road' : 'concrete', streetAssets[kind === 'asphalt' ? 0 : 1], kind === 'asphalt' ? tikkRoadWetness(game) : undefined);
           }
-          byKind.set(kind!, clone);
+          if (cacheKind === 'turf') applyMainlandTurf(clone as MeshStandardMaterial);
+          byKind.set(cacheKind, clone);
         }
         return clone;
       });

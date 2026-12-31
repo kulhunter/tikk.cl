@@ -18,15 +18,18 @@ const OFFSETS = [-.54, 0, .54];
 class Dispatch implements GameSystem {
   private readonly board = document.createElement('aside');
   private readonly title = document.createElement('strong');
+  private readonly voice = document.createElement('p');
   private readonly clue = document.createElement('p');
   private readonly answer = document.createElement('div');
   private readonly status = document.createElement('p');
   private readonly choices: HTMLButtonElement[] = [];
   private readonly mark = new Group();
+  private readonly crates: Mesh[] = [];
   private readonly box = new BoxGeometry(1, 1, 1);
   private readonly materials = COLORS.map((color) => new MeshStandardMaterial({ color, roughness: .76 }));
   private readonly trim = new MeshStandardMaterial({ color: new Color('#2d302b'), metalness: .36, roughness: .55 });
   private point: V3 | null = null;
+  private frontage: { door: V3; nx: number; nz: number } | null = null;
   private open = false;
   private sorted = 0;
   private completed = false;
@@ -40,6 +43,7 @@ class Dispatch implements GameSystem {
     if (!shop || !ui) return;
     const { door, doorHeading } = shop;
     const nx = Math.sin(doorHeading), nz = Math.cos(doorHeading);
+    this.frontage = { door, nx, nz };
     // Set the player station in front of the storefront, not inside the doorway or in traffic.
     const x = door.x + nx * .58 + nz * 2.4;
     const z = door.z + nz * .58 - nx * 2.4;
@@ -53,10 +57,13 @@ class Dispatch implements GameSystem {
     this.mark.add(shelf);
     for (const [i, dx] of OFFSETS.entries()) {
       const crate = new Mesh(this.box, this.materials[i]);
+      crate.name = `tikk-dispatch-crate:${i}`;
       crate.position.set(dx, .86, 0);
       crate.scale.set(.48, .38, .53);
       this.mark.add(crate);
+      this.crates.push(crate);
     }
+    this.refreshCrates();
     for (const dx of [-.76, .76]) {
       for (const dz of [-.23, .23]) {
         const leg = new Mesh(this.box, this.trim);
@@ -81,13 +88,15 @@ class Dispatch implements GameSystem {
       this.choices.push(btn);
       this.answer.append(btn);
     }
+    this.voice.dataset.dispatchVoice = '';
+    this.voice.style.cssText = 'margin:7px 0 0;color:#dbd4bd;font-weight:500';
     this.status.setAttribute('aria-live', 'polite');
     const exit = document.createElement('button');
     exit.type = 'button';
     exit.textContent = 'Cerrar mesa';
     exit.style.cssText = 'padding:8px 10px;border:1px solid #d7c299;border-radius:6px;background:#16252a;color:#f9f2dc;cursor:pointer';
     exit.addEventListener('click', () => this.close());
-    this.board.append(this.title, this.clue, this.answer, this.status, exit);
+    this.board.append(this.title, this.voice, this.clue, this.answer, this.status, exit);
     ui.append(this.board);
   }
 
@@ -115,6 +124,7 @@ class Dispatch implements GameSystem {
       return;
     }
     if (!this.open) return;
+    this.drawVoice();
     for (let i = 0; i < this.choices.length; i++) {
       if (g.input.wasPressed('Digit' + (i + 1))) this.choose(i);
     }
@@ -129,6 +139,7 @@ class Dispatch implements GameSystem {
     this.completed = s.completed === true;
     const n = typeof s.sorted === 'number' && Number.isInteger(s.sorted) ? s.sorted : 0;
     this.sorted = this.completed ? JOBS.length : Math.max(0, Math.min(JOBS.length - 1, n));
+    this.refreshCrates();
     this.updatePin();
   }
 
@@ -143,13 +154,21 @@ class Dispatch implements GameSystem {
   }
 
   private canUse(): boolean {
-    if (!this.point) return false;
+    if (!this.point || !this.frontage) return false;
     const g = this.g;
     const p = g.player.position;
+    const { door, nx, nz } = this.frontage;
+    // The nearby prompt belongs to the sidewalk, not positions through La Dársena’s facade.
+    if ((p.x - door.x) * nx + (p.z - door.z) * nz < -.25) return false;
     return Math.hypot(p.x - this.point.x, p.z - this.point.z) <= ACCEPT_RADIUS
       && Math.abs(p.y - this.point.y) < 2 && !g.input.isBlocked && !g.player.isMounted && g.player.isAlive
       && !g.state.interior && !g.ui?.isModal && !g.ui?.dialogue.active && !g.missions?.active
       && !g.state.blips.some((b) => b.id === 'tikk-driving-run' || b.id === 'tikk-coast-run');
+  }
+
+  /** The shelf represents pending orders; use the existing saved count, not a second state. */
+  private refreshCrates(): void {
+    this.crates.forEach((crate, index) => { crate.visible = index >= this.sorted; });
   }
 
   private updatePin(): void {
@@ -168,6 +187,7 @@ class Dispatch implements GameSystem {
 
   private draw(): void {
     this.title.textContent = 'Almacén La Dársena · Mesa de despacho';
+    this.drawVoice();
     for (const choice of this.choices) choice.disabled = this.completed;
     if (this.completed) {
       this.clue.textContent = 'Los tres pedidos están listos para salir del almacén.';
@@ -178,6 +198,17 @@ class Dispatch implements GameSystem {
     this.clue.textContent = `Pedido ${this.sorted + 1} de ${JOBS.length} · ${job.recipient}. ${job.clue}`;
   }
 
+  private drawVoice(): void {
+    const night = this.g.world.night01 >= .5;
+    const line = this.completed
+      ? (night ? 'Quedó todo listo, Dan. Dejo la luz prendida para el relevo.'
+               : 'Gracias, Dan. Los del turno siguiente ya tienen todo a mano.')
+      : (night ? 'Ya oscureció, Dan. Todavía falta separar los pedidos del relevo.'
+               : 'Buenas, Dan. Revisa a quién va cada caja antes de pasarla.');
+    const quote = 'Elena, encargada: «' + line + '»';
+    if (this.voice.textContent !== quote) this.voice.textContent = quote;
+  }
+
   private choose(index: number): void {
     if (!this.open || this.completed || !this.canUse()) return;
     if (CHOICES[index] !== JOBS[this.sorted]) {
@@ -186,6 +217,7 @@ class Dispatch implements GameSystem {
     }
     this.sorted++;
     this.completed = this.sorted === JOBS.length;
+    this.refreshCrates();
     this.draw();
     this.status.textContent = this.completed ? (this.g.economy ? '¡Pedidos listos! +$120' : '¡Pedidos listos!') : 'Caja correcta. Revisa el siguiente pedido.';
     if (this.completed) {

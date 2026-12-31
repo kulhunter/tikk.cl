@@ -23,11 +23,66 @@ const edits = [
       ["antialias: true, powerPreference:", "antialias: this.quality.antialias, powerPreference:"],
       ["Math.min(window.devicePixelRatio, Config.render.maxPixelRatio)", "Math.min(window.devicePixelRatio || 1, Config.render.maxPixelRatio, this.quality.maxDpr)"],
       ["this.renderer.shadowMap.enabled = Config.render.shadows;", "this.renderer.shadowMap.enabled = Config.render.shadows && this.quality.shadows;"],
+      ["  private running = false;", "  private tikkRenderEconomy = false;\n  private running = false;"],
+      ["  private onResize(): void {", `  setTikkRenderEconomy(enabled: boolean): void {
+    if (this.tikkRenderEconomy === enabled) return;
+    this.tikkRenderEconomy = enabled;
+    this.onResize();
+  }
+
+  private onResize(): void {`],
+      ["    const w = window.innerWidth;\n    const h = window.innerHeight;\n    this.renderer.setSize(w, h, false);", `    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const natural = Math.min(window.devicePixelRatio || 1, Config.render.maxPixelRatio, this.quality.maxDpr);
+    const ratio = this.tikkRenderEconomy ? Math.round(natural * 720) / 1000 : natural;
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h, false);`],
+    ],
+  },
+  {
+    path: 'src/systems/traffic/index.ts',
+    replacements: [
+      ["  playerOnFoot(): V3 | null {", "  gateZebraOccupied(nodeId: number, edgeId: number): boolean { return gatePedestrianRoadOccupied(this.game, nodeId, edgeId); }\n\n  playerOnFoot(): V3 | null {"],
+      ["import type { Game } from '../../core/Game';", "import type { Game } from '../../core/Game';\nimport { gatePedestrianRoadOccupied } from '../../tikk-gate-crossing';"],
+    ],
+  },
+  {
+    path: 'src/systems/traffic/TrafficDriver.ts',
+    replacements: [
+      ["import { Vector3 } from 'three';", "import { Vector3 } from 'three';\nimport { Config } from '../../core/Config';"],
+      ["  playerOnFoot(): V3 | null;", "  playerOnFoot(): V3 | null;\n  gateZebraOccupied?(nodeId: number, edgeId: number): boolean;"],
+      ["    if (node.hasLight && !this.committed && t < 1) {", `    const gateCrossing = node.hasLight && this.edge.kind === 'street' && this.edge.sidewalks.length > 0 &&
+      Math.abs(node.position.x - Config.player.spawn.x) < 1 &&
+      Math.abs(node.position.z - Config.player.spawn.z) < 38;
+    // Lane endpoints are at the junction; the zebra is on the approach.
+    // Stop the front of the car before the outer edge of the painted stripes.
+    const stopOffset = gateCrossing
+      ? Config.world.sidewalkWidth / 2 + 1.3 + v.length / 2 + .65
+      : D.stopLineOffset;
+    const signalDistance = gateCrossing ? distToEnd - stopOffset : distToEnd;
+    const occupiedZebra = gateCrossing && !this.committed && t < 1 &&
+      signalDistance > -.35 && signalDistance < 42 && this.ctx.gateZebraOccupied?.(node.id, this.edge.id);
+    if (node.hasLight && !this.committed && t < 1) {`],
+      ["const yellowStop = signal.yellow && distToEnd >", "const yellowStop = signal.yellow && signalDistance >"],
+      ["if (red || yellowStop) {", "if (red || yellowStop || occupiedZebra) {"],
+      ["if (distToEnd < D.commitDistance && speed > D.commitSpeed)", "if (!occupiedZebra && signalDistance < (gateCrossing ? -.35 : D.commitDistance) && speed > D.commitSpeed)"],
+      ["const gap = distToEnd - D.stopLineOffset;", "const gap = distToEnd - stopOffset;"],
+      ["    c.handbrake = false;", `    // The legacy NPC pedal can engage reverse around zero speed. Hold still
+    // here without reversing or changing the player's brake/reverse controls.
+    c.handbrake = gateCrossing && this.stoppedForLight && speed < .65;
+    if (c.handbrake) c.brake = 0;`],
     ],
   },
   {
     path: 'src/systems/audio/index.ts',
     replacements: [
+      ["const V = AudioConfig.voices;", "const V = AudioConfig.voices;\nconst PAUSE_BUSES: readonly AudioBus[] = ['engine', 'ambient'];"],
+      ["  private graphFailed = false;", "  private graphFailed = false;\n  private gameplayPaused = false;\n  private onCachedPage = false;\n  private readonly refreshVisibility = (): void => this.syncMasterVisibility();\n  private readonly onPageHide = (): void => { this.onCachedPage = true; this.syncMasterVisibility(); };\n  private readonly onPageShow = (): void => { this.onCachedPage = false; this.syncMasterVisibility(); };"],
+      ["    this.cues.attach();", "    this.offs.push(\n      this.game.events.on('ui:paused', () => this.setGameplayPaused(true)),\n      this.game.events.on('ui:resumed', () => this.setGameplayPaused(false)),\n    );\n    document.addEventListener('visibilitychange', this.refreshVisibility);\n    window.addEventListener('pagehide', this.onPageHide);\n    window.addEventListener('pageshow', this.onPageShow);\n    this.cues.attach();"],
+      ["    for (const off of this.offs) off();", "    document.removeEventListener('visibilitychange', this.refreshVisibility);\n    window.removeEventListener('pagehide', this.onPageHide);\n    window.removeEventListener('pageshow', this.onPageShow);\n    for (const off of this.offs) off();"],
+      ["    this.graph?.setBusVolume(bus, v);", "    this.graph?.setBusVolume(bus, this.effectiveVolume(bus));"],
+      ["  private ensureGraph(): AudioGraph | null {", "  private get audioHidden(): boolean { return document.hidden || this.onCachedPage; }\n\n  private syncMasterVisibility(): void {\n    if (!this.graph) return;\n    const gain = this.graph.master.gain, now = this.graph.now;\n    gain.cancelScheduledValues(now);\n    if (this.audioHidden) gain.setValueAtTime(0, now);\n    else this.graph.setBusVolume('master', this.busVolumes.master);\n  }\n\n  private effectiveVolume(bus: AudioBus): number {\n    if (bus === 'master' && this.audioHidden) return 0;\n    return this.gameplayPaused && PAUSE_BUSES.includes(bus) ? 0 : this.busVolumes[bus];\n  }\n\n  private setGameplayPaused(paused: boolean): void {\n    if (this.gameplayPaused === paused) return;\n    this.gameplayPaused = paused;\n    for (const bus of PAUSE_BUSES) this.graph?.setBusVolume(bus, this.effectiveVolume(bus));\n  }\n\n  private ensureGraph(): AudioGraph | null {"],
+      ["    this.graph = AudioGraph.tryCreate(this.busVolumes);", "    const volumes = { ...this.busVolumes, master: this.effectiveVolume('master'), engine: this.effectiveVolume('engine'), ambient: this.effectiveVolume('ambient') };\n    this.graph = AudioGraph.tryCreate(volumes);"],
       ["    this.ambient.update(dt);", "    // DAN starts without a continuous synthetic sound bed.\n    if (this.game.params.get('ambient') === 'on') this.ambient.update(dt);"],
     ],
   },
@@ -48,16 +103,26 @@ const edits = [
   },
   {
     path: 'src/core/peers.ts',
-    replacements: [["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"]],
+    replacements: [
+      ["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"],
+      ["  readonly playerVehicle: IVehicle | null;", "  readonly playerVehicle: IVehicle | null;\n  readonly entryPending: boolean;\n  togglePlayerLights(): void;\n  honkPlayerVehicle(): void;"],
+      ["    show(lines: DialogueLine[]): Promise<void>;", "    readonly atOwnPace?: boolean;\n    show(lines: DialogueLine[]): Promise<void>;"],
+      ["  readonly isPaused: boolean;", "  setTouchMapOpen?(open: boolean): void;\n  recenterMap?(): void;\n  centerMapAt?(position: { x: number; z: number }): void;\n  readonly isPaused: boolean;"],
+    ],
   },
   {
     path: 'src/systems/vehicles/PlayerControl.ts',
     replacements: [
-      ["import { VehicleConfig } from './config';", "import { VehicleConfig } from './config';\nimport { safeVehicleExit } from './SafeVehicleExit';"],
+      ["import { VehicleConfig } from './config';", "import { VehicleConfig } from './config';\nimport { safeVehicleExit, VEHICLE_EXIT_OBSTRUCTED } from './SafeVehicleExit';\nimport { hasVehicleEntryAccess } from './VehicleEntryAccess';"],
+      ["    if (p.timer > 0) return;\n    this.pending = null;\n    this.completeEnter(v, p.carjack);", "    if (p.timer > 0) return;\n    this.pending = null;\n    if (hasVehicleEntryAccess(this.game.physics, player.position, v)) this.completeEnter(v, p.carjack);"],
       ["      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent();", "      if (c.throttle || c.brake) this.setPrompt(null);\n      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent(true);"],
       ["    this.setPrompt(`${carjack ? 'Steal' : 'Enter'} ${target.archetype.name}`);", "    this.setPrompt(`${carjack ? 'Tomar' : 'Subir a'} ${target.archetype.name}`);"],
+      ["      if (!blocked && input.wasPressed('KeyL')) v.lightsOverride = !v.state.lightsOn;", "      if (!blocked && input.wasPressed('KeyL')) this.toggleLights();"],
+      ["    if (this.vehicle) return this.vehicle;\n    if (!this.canInteract || this.game.player.isMounted) return null;", "    if (this.vehicle) return this.vehicle;\n    if (!this.canInteract || this.game.player.isMounted) return null;\n    // A second tap must not reset the door timer, replay audio or pick a new target.\n    if (this.pending) return this.pending.vehicle;"],
+      ["  enterNearest(): Vehicle | null {", "  get entryPending(): boolean { return this.pending !== null; }\n\n  enterNearest(): Vehicle | null {"],
       ["  exitCurrent(): void {", "  exitCurrent(requireClear = false): void {"],
-      ["    const door = v.seatDoorPosition(0, this.door);\n    v.exit(g.player.entity);", "    const door = v.seatDoorPosition(0, this.door);\n    const exit = requireClear ? safeVehicleExit(g, v, door) : door;\n    if (!exit) {\n      this.setPrompt('Sin espacio para bajar · mueve el auto');\n      return;\n    }\n    this.setPrompt(null);\n    v.exit(g.player.entity);\n    v.controls.brake = 0;"],
+      ["  private honk(v: Vehicle): void {", "  toggleLights(): void {\n    const v = this.vehicle;\n    const g = this.game;\n    if (!v || !v.isAlive || v.state.wrecked || !v.playerDriven || g.input.isBlocked ||\n        !g.systems.has('player') || !g.player.isAlive || !g.player.isMounted) return;\n    v.lightsOverride = !v.state.lightsOn;\n  }\n\n  honkPlayerVehicle(): void {\n    const v = this.vehicle;\n    const g = this.game;\n    if (v?.isAlive && !v.state.wrecked && v.playerDriven && !g.input.isBlocked &&\n        g.systems.has('player') && g.player.isAlive && g.player.isMounted) this.honk(v);\n  }\n\n  private honk(v: Vehicle): void {"],
+      ["    const door = v.seatDoorPosition(0, this.door);\n    v.exit(g.player.entity);", "    const door = v.seatDoorPosition(0, this.door);\n    const exit = requireClear ? safeVehicleExit(g, v, door) : door;\n    if (!exit) {\n      this.setPrompt(VEHICLE_EXIT_OBSTRUCTED);\n      return;\n    }\n    this.setPrompt(null);\n    v.exit(g.player.entity);\n    v.controls.brake = 0;"],
       ["    g.player.dismount(door);", "    g.player.dismount(exit);"],
     ],
   },
@@ -86,7 +151,144 @@ const edits = [
   {
     path: 'src/systems/ui/index.ts',
     replacements: [
+      ["    if (this.dialogueBox.active && input.wasPressed('Space')) this.dialogueBox.advance();", "    // Before the usual Space advance, let players leave untimed conversations.\n    if (!input.isBlocked && this.dialogueBox.atOwnPace && input.wasPressed('KeyX')) {\n      this.dialogueBox.hide();\n      return;\n    }\n    if (this.dialogueBox.active && input.wasPressed('Space')) this.dialogueBox.advance();"],
+      ["      get active(): boolean {\n        return self.dialogueBox?.active ?? false;", "      get atOwnPace(): boolean { return self.dialogueBox?.atOwnPace ?? false; },\n      get active(): boolean {\n        return self.dialogueBox?.active ?? false;"],
+      ["  pause(): void {", "  setTouchMapOpen(open: boolean): void {\n    if (!open) { this.fullMap?.close(); return; }\n    if (!this.isModal && !this.game.input.isBlocked && !this.dialogue.active) this.openMap();\n  }\n\n  recenterMap(): void { this.fullMap?.centerOnPlayer(); }\n  centerMapAt(position: { x: number; z: number }): void { this.fullMap?.centerAt(position); }\n\n  pause(): void {"],
       ["    if (this.game.input.pointerLocked || this.isModal) return;", "    if (this.game.input.pointerLocked || this.isModal || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
+    ],
+  },
+  {
+    path: 'src/systems/navigation/index.ts',
+    replacements: [
+      ["  private distanceAlong = 0;", "  private distanceAlong = 0;\n  private tikkPlanX = 0;\n  private tikkPlanZ = 0;"],
+      ["    const from = this.game.player.position;\n    const target = this.waypointPos;", `    const from = this.game.player.position;
+    this.tikkPlanX = from.x;
+    this.tikkPlanZ = from.z;
+    const target = this.waypointPos;`],
+      ["    this.measureRoute(from);", "    this.measureRoute(from, false);"],
+      ["  private measureRoute(p: V3): void {\n    const route = this.game.state.route;\n    if (route.length === 0) {\n      this.replan();", `  private measureRoute(p: V3, allowReplan = true): void {
+    const route = this.game.state.route;
+    // A fresh route can still begin far from someone standing in a field or on a beach.
+    // Never immediately plan the same route again, or every half-second while stationary.
+    const movedX = p.x - this.tikkPlanX, movedZ = p.z - this.tikkPlanZ;
+    const mayReplan = allowReplan && movedX * movedX + movedZ * movedZ >= 10 * 10;
+    if (route.length === 0) {
+      if (mayReplan) this.replan();
+      else this.distanceAlong = Math.hypot(this.waypointPos.x - p.x, this.waypointPos.z - p.z);`],
+      ["    if (bestD > N.strayDistance * N.strayDistance) {", "    if (mayReplan && bestD > N.strayDistance * N.strayDistance) {"],
+    ],
+  },
+  {
+    path: 'src/systems/peds/brains/CivilianBrain.ts',
+    replacements: [
+      ["import { SidewalkNav } from './SidewalkNav';", "import { SidewalkNav } from './SidewalkNav';\nimport { waitForGatePedestrianSignal } from '../../../tikk-gate-crossing';"],
+      ["    if (this.nav.reached(ped.position)) this.nav.advance(graph, ctx.rng, null);\n    ped.moveToward(this.nav.target, this.type.walkSpeed);",
+       "    if (this.nav.reached(ped.position)) this.nav.advance(graph, ctx.rng, null);\n    if (waitForGatePedestrianSignal(ctx.game, ped.position, this.nav.target)) {\n      ped.stop();\n      return;\n    }\n    ped.moveToward(this.nav.target, this.type.walkSpeed);"],
+    ],
+  },
+  {
+    path: 'src/world/Water.ts',
+    replacements: [
+      ["UniformsUtils, Vector3 }", "UniformsUtils, Vector3, Vector4 }"],
+      ["  private readonly materials: ShaderMaterial[];", `  private readonly materials: ShaderMaterial[];
+  private readonly tikkReduceWaterMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  private tikkPreviousWaterTime: number | null = null;
+  private tikkWaterPhase = 0;`],
+      ["  uniform float uOpacity;", `  uniform float uOpacity;
+  #ifdef TIKK_SHORE
+  uniform vec4 uMainShore;
+  uniform vec4 uIslandShore;
+  uniform float uShoreStrength;
+  uniform float uNight;
+  float tikkShoreDistance2(vec2 p, vec4 bounds) {
+    vec2 d = max(vec2(0.0), max(bounds.xy - p, p - bounds.zw));
+    return dot(d, d);
+  }
+  #endif`],
+      ["    gl_FragColor = vec4(color, uOpacity);", `    #ifdef TIKK_SHORE
+    float shore2 = min(tikkShoreDistance2(p, uMainShore), tikkShoreDistance2(p, uIslandShore));
+    if (shore2 < 484.0 && uShoreStrength > 0.0) {
+      float shore = sqrt(shore2);
+      float shallows = (1.0 - smoothstep(2.0, 22.0, shore)) * uShoreStrength;
+      vec3 tint = mix(uShallow * vec3(0.64, 0.98, 0.66), color, 0.38);
+      color = mix(color, tint, shallows * mix(0.77, 0.19, uNight));
+      float edge = wave(p, vec2(0.62, 0.78), 0.49, 1.0);
+      float foam = 1.0 - smoothstep(0.16, 0.92, abs(shore - (1.25 + 0.46 * edge)));
+      foam *= smoothstep(-0.66, 0.50, h + 0.27 * edge);
+      color = mix(color, uSky * 0.94 + uSunColor * 0.13, foam * shallows * mix(0.68, 0.17, uNight));
+    }
+    #endif
+    gl_FragColor = vec4(color, uOpacity);`],
+      ["    this.materials = [this.ocean, this.swamp];", `    this.materials = [this.ocean, this.swamp];
+    // Use the existing ocean plane and the real land rectangles, never the inland pools.
+    this.ocean.defines = { TIKK_SHORE: 1 };
+    const shore = this.ocean.uniforms;
+    shore.uMainShore = { value: new Vector4(W.swamp.x0, W.mainland.z0, W.mainland.x1, W.mainland.z1) };
+    shore.uIslandShore = { value: new Vector4(W.island.x0, W.island.z0, W.island.x1, W.island.z1) };
+    shore.uShoreStrength = { value: 1 };
+    shore.uNight = { value: 0 };`],
+      ["    for (const m of this.materials) {\n      const u = m.uniforms;", `    this.ocean.uniforms.uNight.value = night01;
+    // Freeze the decorative surface phase, not weather, lighting, water level or the game clock.
+    const previousWaterTime = this.tikkPreviousWaterTime ?? 0;
+    if (!this.tikkReduceWaterMotion?.matches) this.tikkWaterPhase += time - previousWaterTime;
+    this.tikkPreviousWaterTime = time;
+    for (const m of this.materials) {
+      const u = m.uniforms;`],
+      ["      u.uTime.value = time;", "      u.uTime.value = this.tikkWaterPhase;"],
+    ],
+  },
+  {
+    path: 'src/core/GameState.ts',
+    replacements: [["  | 'vehicle'\n", "  | 'vehicle'\n  | 'lastRide'\n"]],
+  },
+  {
+    path: 'src/ui/blipStyles.ts',
+    replacements: [
+      ["  cop: { color: '#3a7bff'", "  lastRide: { color: '#82dfea', glyph: 'A', glyphColor: DARK, shape: 'square', pinToRim: true, legend: 'Último auto' },\n  cop: { color: '#3a7bff'"],
+      ["  'waypoint',\n", "  'waypoint',\n  'lastRide',\n"],
+    ],
+  },
+  {
+    path: 'src/ui/Minimap.ts',
+    replacements: [
+      ["  private dpr = 1;", "  private readonly tikkLayoutObserver: ResizeObserver | null;\n  private dpr = 1;"],
+      ["    window.addEventListener('resize', this.resize);", `    window.addEventListener('resize', this.resize);
+    this.tikkLayoutObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(this.resize) : null;
+    this.tikkLayoutObserver?.observe(this.el);`],
+      ["    this.dpr = Math.min(2, window.devicePixelRatio || 1);\n    this.canvas.width = Math.round(M.width * this.dpr);\n    this.canvas.height = Math.round(M.height * this.dpr);", `    // Touch CSS shrinks this panel to 29vw. Keep world coverage constant
+    // but only paint the backing pixels that are actually displayed.
+    const measuredWidth = this.el.getBoundingClientRect().width;
+    if (!measuredWidth && this.el.isConnected) return;
+    const panelWidth = measuredWidth || M.width;
+    const nativeDpr = Math.min(2, window.devicePixelRatio || 1);
+    const factor = Math.min(1, panelWidth / M.width) * nativeDpr;
+    const w = Math.max(1, Math.round(M.width * factor));
+    const h = Math.max(1, Math.round(M.height * factor));
+    this.dpr = w / M.width;
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;`],
+      ["    window.removeEventListener('resize', this.resize);", "    window.removeEventListener('resize', this.resize);\n    this.tikkLayoutObserver?.disconnect();"],
+    ],
+  },
+  {
+    path: 'src/ui/Prompts.ts',
+    replacements: [["      const row = el('span', 'prompt');", "      const row = el('span', 'prompt');\n      row.dataset.inputCode = p.key;"]],
+  },
+  {
+    path: 'src/ui/FullMap.ts',
+    replacements: [
+      ["  private legendCount = -1;","  private legendCount = -1;\n  private legendHasLastRide = false;"],
+      ["    this.legendCount = -1;\n    this.game.audio.play('ui.map.open');","    // Direct touch opening must not expose the previous map session's legend.\n    this.rebuildLegend(this.game.state);\n    this.game.audio.play('ui.map.open');"],
+      ["    if (state.blips.length !== this.legendCount) this.rebuildLegend(state);","    if (state.blips.length !== this.legendCount ||\n        state.blips.some(b => b.kind === 'lastRide') !== this.legendHasLastRide) this.rebuildLegend(state);"],
+      ["    const present = new Set(state.blips.map((b) => b.kind));","    const present = new Set(state.blips.map((b) => b.kind));\n    this.legendHasLastRide = present.has('lastRide');"],
+      ["    const p = this.game.state.playerPos;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.view.zoom = F.startZoom * this.dpr;",
+       "    this.centerOnPlayer();\n    this.view.zoom = F.startZoom * this.dpr;"],
+      ["    for (const kind of LEGEND_KINDS) {", "    for (const kind of LEGEND_KINDS) {\n      if (kind === 'lastRide' && !present.has(kind)) continue;"],
+      ["  private zoomAt(clientX: number, clientY: number, factor: number): void {",
+       "  centerOnPlayer(): void { this.centerAt(this.game.state.playerPos); }\n\n  centerAt(p: { x: number; z: number }): void {\n    if (!this.visible) return;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.showCoords(p);\n  }\n\n  private zoomAt(clientX: number, clientY: number, factor: number): void {"],
+      ["    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;",
+       "    this.showCoords(w);\n  }\n\n  private showCoords(w: { x: number; z: number }): void {\n    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;"],
     ],
   },
   {
@@ -98,8 +300,23 @@ const edits = [
   {
     path: 'src/systems/ui/settings.ts',
     replacements: [
+      ["  shadows: boolean;", "  shadows: boolean;\n  lowRenderResolution: boolean;"],
+      ["  shadows: Config.render.shadows,", "  shadows: Config.render.shadows,\n  lowRenderResolution: false,"],
+      ["      shadows: typeof parsed.shadows", "      lowRenderResolution: parsed.lowRenderResolution === true,\n      shadows: typeof parsed.shadows"],
+      ["  const { sensitivityMin, sensitivityMax } = UiConfig.settings;", "  game.setTikkRenderEconomy(s.lowRenderResolution);\n  const { sensitivityMin, sensitivityMax } = UiConfig.settings;"],
       ["  if (game.renderer.shadowMap.enabled !== s.shadows) {\n    game.renderer.shadowMap.enabled = s.shadows;",
        "  const shadows = s.shadows && game.quality.shadows;\n  if (game.renderer.shadowMap.enabled !== shadows) {\n    game.renderer.shadowMap.enabled = shadows;"],
+    ],
+  },
+  {
+    path: 'src/ui/Settings.ts',
+    replacements: [
+      ["type BoolKey = 'aimAssist' | 'shadows';", "type BoolKey = 'aimAssist' | 'shadows' | 'lowRenderResolution';"],
+      ["      this.slider('Mouse sensitivity'", `      this.toggle('Resolución 3D reducida', 'lowRenderResolution'),
+      el('div', 'settings-note', 'Reduce el trabajo gráfico y la nitidez 3D. Los controles y el mapa no cambian.'),
+      this.slider('Mouse sensitivity'`],
+      ["    const button = el('button', 'settings-toggle');", "    const button = el('button', 'settings-toggle');\n    button.setAttribute('aria-label', label);"],
+      ["      button.classList.toggle('on', this.data[key]);", "      button.classList.toggle('on', this.data[key]);\n      button.setAttribute('aria-pressed', String(this.data[key]));"],
     ],
   },
   {
@@ -161,10 +378,35 @@ const edits = [
     ],
   },
   {
+    path: 'src/ui/Dialogue.ts',
+    replacements: [
+      ["  get active(): boolean {", "  get atOwnPace(): boolean {\n    const run = this.run;\n    return run?.lines[run.index]?.seconds === Infinity;\n  }\n\n  get active(): boolean {"],
+      ["  private readonly text: HTMLElement;", "  private readonly text: HTMLElement;\n  private readonly hint: HTMLElement;"],
+      ["    this.el.append(this.speaker, this.text, el('span', 'dialogue-hint', 'Space'));", `    this.hint = el('span', 'dialogue-hint', 'Espacio');
+    this.el.setAttribute('role', 'status');
+    this.el.setAttribute('aria-atomic', 'true');
+    this.el.append(this.speaker, this.text, this.hint);`],
+      ["    this.el.classList.remove('show');", "    this.el.classList.remove('show', 'tikk-resident-dialogue');"],
+      ["    setText(this.speaker, line.speaker);", `    const atOwnPace = line.seconds === Infinity;
+    this.el.classList.toggle('tikk-resident-dialogue', atOwnPace);
+    setText(this.hint, atOwnPace
+      ? \`\${run.index + 1}/\${run.lines.length} · Espacio: \${run.index === run.lines.length - 1 ? 'cerrar' : 'seguir'} · X: terminar\`
+      : 'Espacio');
+    setText(this.speaker, line.speaker);`],
+    ],
+  },
+  {
     path: 'src/ui/Notifications.ts',
     replacements: [
       ["    while (this.entries.length > N.max) this.retire(this.entries[0]);",
        "    while (this.entries.length > N.max) this.entries.shift()?.el.remove();"],
+    ],
+  },
+  {
+    path: 'src/systems/ui/index.ts',
+    replacements: [
+      ["    game.events.emit(event, {});\n    this.lockPointer();",
+       "    game.events.emit(event, {});\n    const coast = game.systems.get<import('../../core/System').GameSystem & { hasNewPlayerGuide?: boolean }>('tikk-coast');\n    if (!coast?.hasNewPlayerGuide) this.lockPointer();"],
     ],
   },
   {
@@ -179,6 +421,19 @@ const edits = [
     replacements: [
       ["left.append(el('h1', 'menu-heading', 'Leonida'), el('div', 'menu-subheading', 'Paused'));",
        "left.append(el('h1', 'menu-heading', 'DAN'), el('div', 'menu-subheading', 'HISTORIAS DE LA COSTA'));"],
+      ["this.button(buttons, 'Settings', () => this.showPanel('settings'))", "this.button(buttons, 'Ajustes', () => this.showPanel('settings'))"],
+      ["settings: this.panelShell('Settings', this.settings.el)", "settings: this.panelShell('Ajustes', this.settings.el)"],
+      ["    right.append(this.panels.stats, this.panels.settings, this.panels.controls);", `    const back = this.button(right, 'Volver a la pausa', () => {
+      this.showPanel(null);
+      items[0].focus();
+    });
+    back.classList.add('tikk-pause-back');
+    right.append(this.panels.stats, this.panels.settings, this.panels.controls);`],
+      ["    this.panel = panel;", "    this.panel = panel;\n    this.el.dataset.detail = String(panel !== null);"],
+      ["    this.showPanel('stats');\n    this.nav.select(0, false);", `    const compactTouch = document.documentElement.classList.contains('tikk-touch-mode')
+      && window.matchMedia('(max-width: 900px)').matches;
+    this.showPanel(compactTouch ? null : 'stats');
+    this.nav.select(0, false);`],
     ],
   },
   {
@@ -208,6 +463,9 @@ const edits = [
   {
     path: 'src/systems/vehicles/index.ts',
     replacements: [
+      ["  get playerVehicle(): Vehicle | null {", "  get entryPending(): boolean { return this.control.entryPending; }\n\n  togglePlayerLights(): void { this.control.toggleLights(); }\n  honkPlayerVehicle(): void { this.control.honkPlayerVehicle(); }\n\n  get playerVehicle(): Vehicle | null {"],
+      ["import { PlayerControl } from './PlayerControl';", "import { PlayerControl } from './PlayerControl';\nimport { hasVehicleEntryAccess } from './VehicleEntryAccess';"],
+      ["      if (d <= radius && d < bestD) {", "      if (d <= radius && d < bestD && hasVehicleEntryAccess(this.game.physics, pos, v)) {"],
       ["  exitCurrent(): void {", "  requestExit(): void { this.control.exitCurrent(true); }\n\n  exitCurrent(): void {"],
 
       ["      else this.renderer.hide(v.slot);\n",""],
@@ -299,6 +557,28 @@ const edits = [
       ],
     ],
   },
+  {
+    path: 'src/world/DayNight.ts',
+    replacements: [
+      ["    this.sky = new Sky();", `    this.sky = new Sky();
+    // The directional light follows the moon at night, but the sky must not
+    // treat that above-horizon light as the sun. Grade only the existing dome.
+    const skyMaterial = this.sky.material;
+    const output = 'gl_FragColor = vec4( texColor, 1.0 );';
+    if (!skyMaterial.fragmentShader.includes(output)) throw new Error('Unexpected Three.js Sky fragment output');
+    skyMaterial.uniforms.tikkSkyNight = { value: 0 };
+    skyMaterial.uniforms.tikkSkyHorizon = { value: this.horizonColor };
+    skyMaterial.fragmentShader = 'uniform float tikkSkyNight;\\n' +
+      'uniform vec3 tikkSkyHorizon;\\n' + skyMaterial.fragmentShader.replace(output, \`
+        if (tikkSkyNight > 0.0) {
+          float highSky = smoothstep(0.0, 0.65, direction.y);
+          vec3 nightSky = mix(tikkSkyHorizon, vec3(0.004, 0.009, 0.026), highSky);
+          texColor = mix(texColor, nightSky, tikkSkyNight);
+        }
+        gl_FragColor = vec4( texColor, 1.0 );\`);`],
+      ["    sampleKeys(HORIZON_KEYS, e, this.horizonColor);", "    sampleKeys(HORIZON_KEYS, e, this.horizonColor);\n    u.tikkSkyNight.value = 1 - MathUtils.smoothstep(e, -0.30, -0.025);"],
+    ],
+  },
 ];
 
 copyFileSync(join(here, 'tikk-dan-look.ts'), join(root, 'src/tikk-dan-look.ts'));
@@ -307,12 +587,15 @@ const coastSystem = join(root, 'src/systems/tikk-coast');
 mkdirSync(coastSystem, { recursive: true });
 copyFileSync(join(here, 'tikk-coast.ts'), join(coastSystem, 'index.ts'));
 
-for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-dispatch', 'tikk-port-cargo', 'tikk-port-signage', 'tikk-port-yard']) {
+for (const id of ['tikk-port', 'tikk-port-atmosphere', 'tikk-touch', 'tikk-driving', 'tikk-last-ride', 'tikk-dispatch', 'tikk-port-cargo', 'tikk-port-signage', 'tikk-port-yard', 'tikk-yard-inspection']) {
   const system = join(root, 'src/systems', id);
   mkdirSync(system, { recursive: true });
   copyFileSync(join(here, id + '.ts'), join(system, 'index.ts'));
 }
 copyFileSync(join(here, 'tikk-touch.css'), join(root, 'src/systems/tikk-touch/touch.css'));
+const headlightsSystem = join(root, 'src/systems/tikk-player-headlights');
+mkdirSync(headlightsSystem, { recursive: true });
+copyFileSync(join(here, 'tikk-player-headlights.ts'), join(headlightsSystem, 'index.ts'));
 const residents = join(root, 'src/systems/tikk-residents');
 mkdirSync(residents, { recursive: true });
 writeFileSync(join(residents, 'index.ts'), "export { residentInteractionModule as default } from '../../tikk-world-state';\n");
@@ -395,6 +678,8 @@ copyFileSync(join(here, 'tikk-world-state.ts'), join(root, 'src/tikk-world-state
 console.log('[tikk-world] copied autonomous world state bridge');
 copyFileSync(join(here, 'tikk-cinematic-visuals.ts'), join(root, 'src/tikk-cinematic-visuals.ts'));
 copyFileSync(join(here, 'tikk-street-detail.ts'), join(root, 'src/tikk-street-detail.ts'));
+copyFileSync(join(here, 'tikk-gate-crossing.ts'), join(root, 'src/tikk-gate-crossing.ts'));
+copyFileSync(join(here, 'tikk-weather-state.ts'), join(root, 'src/tikk-weather-state.ts'));
 console.log('[tikk-visual] copied CC0 cinematic PBR runtime');
 
 const mainPath = join(root, 'src/main.ts');
@@ -465,4 +750,5 @@ for (const edit of edits) {
 copyFileSync(join(here, 'engine-overlay/PedRenderer.ts'), join(root, 'src/systems/peds/PedRenderer.ts'));
 copyFileSync(join(here, 'engine-overlay/VehicleRenderer.ts'), join(root, 'src/systems/vehicles/VehicleRenderer.ts'));
 copyFileSync(join(here, 'engine-overlay/SafeVehicleExit.ts'), join(root, 'src/systems/vehicles/SafeVehicleExit.ts'));
+copyFileSync(join(here, 'engine-overlay/VehicleEntryAccess.ts'), join(root, 'src/systems/vehicles/VehicleEntryAccess.ts'));
 await import('./patch-tikk-camera.mjs');

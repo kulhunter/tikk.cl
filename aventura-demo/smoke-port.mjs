@@ -41,15 +41,171 @@ try {
     const nodes = ids.map(id => nav.nearestNode(g.world.landmarks.byId(id).door).id);
     return {
       fronts: root?.children.length,
+      coatings: ids.map(id => {
+        const facade = root.getObjectByName('tikk-port-facade:' + id);
+        const faces = facade.children.filter(mesh => mesh.name === 'tikk-port-coating');
+        const texture = faces[0].material.map;
+        const canvas = texture.image;
+        const pixels = canvas.getContext('2d').getImageData(0, 40, canvas.width, 36).data;
+        const tones = new Set();
+        for (let i = 0; i < pixels.length; i += 4) tones.add(pixels[i]);
+        return { width: canvas.width, height: canvas.height, tones: tones.size,
+          shared: faces.every(mesh => mesh.material.map === texture) };
+      }),
+      signs: ids.map(id => {
+        const sign = root.getObjectByName('tikk-port-sign:' + id);
+        const {map, emissiveMap} = sign.material;
+        const {width, height} = map.image;
+        const {data} = map.image.getContext('2d').getImageData(40, 42, 118, 108);
+        let ink = 0;
+        const rows = [];
+        for (let y = 0; y < 108; y++) {
+          let row = 0;
+          for (let x = 0; x < 118; x++) if (data[(y * 118 + x) * 4] > 160) row++;
+          ink += row;
+          rows.push(row);
+        }
+        return {width,height,shared:map === emissiveMap,ink,rows:rows.join(',')};
+      }),
       roads: nodes.slice(1).every((to, i) => nav.astar(nodes[i], to)?.length > 0),
       labels: g.state.blips.filter((b) => ids.some((id) => b.id === 'tikk-port:' + id)).map((b) => b.label),
     };
   }, ids);
   assert.equal(state.fronts, 3);
+  assert.ok(state.coatings.every(c => c.width === 512 && c.height === 128 && c.shared && c.tones > 12),
+    'facade weathering is baked into each shared original-size texture');
+  // Render one isolated facade from the real game with identical materials and
+  // transforms, first as batches and then as separate meshes (the old path).
+  const trimProof = await gFrame.evaluate(() => {
+    const g = window.__game, renderer = g.renderer;
+    const source = g.worldRoot.getObjectByName('tikk-port-facade:waffle_hut');
+    const scene = new g.scene.constructor();
+    const facade = source.clone();
+    facade.position.set(0, 0, 0);
+    facade.rotation.set(0, 0, 0);
+    facade.visible = true;
+    // Count the whole facade, not changes in per-piece culling.
+    facade.traverse(object => { object.frustumCulled = false; });
+    scene.add(facade);
+    const camera = g.viewCamera.clone();
+    camera.position.set(0, 2, 55);
+    camera.lookAt(0, 2, 0);
+    camera.updateMatrixWorld(true);
+    const draw = () => {
+      renderer.info.reset();
+      renderer.actualRender.call(renderer, scene, camera);
+      const {calls, triangles} = renderer.info.render;
+      return { calls, triangles };
+    };
+    const batches = facade.children.filter(m => m.name === 'tikk-port-trim-batch');
+    const batched = draw();
+    const matrix = new facade.matrix.constructor();
+    const Mesh = facade.getObjectByName('tikk-port-coating').constructor;
+    let saved = 0;
+    for (const batch of batches) {
+      for (let i = 0; i < batch.count; i++) {
+        batch.getMatrixAt(i, matrix);
+        const mesh = new Mesh(batch.geometry, batch.material);
+        mesh.frustumCulled = false;
+        mesh.matrixAutoUpdate = false;
+        mesh.matrix.copy(matrix);
+        facade.add(mesh);
+      }
+      saved += batch.count - 1;
+      facade.remove(batch);
+      batch.dispose();
+    }
+    const separate = draw();
+    return { batched, separate, saved, gl: renderer.getContext().getError() };
+  });
+  assert.ok(trimProof.saved >= 6 && trimProof.batched.calls > 0, 'facade renders multiple shared trim parts');
+  assert.equal(trimProof.separate.calls - trimProof.batched.calls, trimProof.saved);
+  assert.equal(trimProof.separate.triangles, trimProof.batched.triangles);
+  assert.equal(trimProof.gl, 0);
+  console.log('PASS facade draw calls (separate → batched):', trimProof.separate.calls, '→', trimProof.batched.calls);
+  assert.ok(state.signs.every(s => s.width === 768 && s.height === 192 && s.shared && s.ink > 180),
+    'pictograms use the original diffuse/emissive texture');
+  assert.equal(new Set(state.signs.map(s => s.rows)).size, 3, 'each port emblem has a different silhouette');
   assert.ok(state.roads, 'all three places are linked by the road graph');
   assert.ok(state.labels.every((l) => l.includes('Por descubrir')));
   assert.equal(state.labels.length, 3, 'each location has exactly one map pin');
+  const liveStatus = frameView.locator('#tikk-port-discovery-status');
+  assert.equal(await liveStatus.textContent(), '');
+  assert.deepEqual(await liveStatus.evaluate(el => {
+    window.portAnnouncements = [];
+    new MutationObserver(() => window.portAnnouncements.push(el.textContent))
+      .observe(el, { childList: true, characterData: true, subtree: true });
+    return [el.getAttribute('role'), el.getAttribute('aria-live'), el.getAttribute('aria-atomic'),
+      el.closest('[hidden], [aria-hidden="true"]') === null, getComputedStyle(el).visibility];
+  }), ['status', 'polite', 'true', true, 'visible']);
+  const behind = await gFrame.evaluate(ids => {
+    const g = window.__game;
+    const port = g.systems.get('tikk-port');
+    const ownPosition = Object.getOwnPropertyDescriptor(g.player, 'position');
+    const banner = document.getElementById('tikk-port-discoveries');
+    const hint = [];
+    try {
+      for (const id of ids) {
+        const { door, doorHeading } = g.world.landmarks.byId(id);
+        // Use the real entrance geometry, but avoid Rapier pushing Dan out of the wall.
+        const p = { x: door.x - 2 * Math.sin(doorHeading), y: door.y, z: door.z - 2 * Math.cos(doorHeading) };
+        Object.defineProperty(g.player, 'position', { value: p, configurable: true });
+        port.update();
+        hint.push(banner.hidden ? null : banner.textContent);
+        Object.defineProperty(g.player, 'position', { value: {...p, y:p.y+12}, configurable:true });
+        port.update();
+        if (!banner.hidden) throw Error('Entrance hint must disappear at a different level');
+      }
+      return {
+        hint,
+        status: document.getElementById('tikk-port-discovery-status').textContent,
+        visited: port.serialize(),
+        blocked: g.input.isBlocked,
+        playing: g.player.isAlive && !g.player.isMounted && !g.ui.isModal && !g.state.interior,
+      };
+    } finally {
+      if (ownPosition) Object.defineProperty(g.player, 'position', ownPosition);
+      else delete g.player.position;
+    }
+  }, ids);
+  assert.deepEqual(behind, {
+    hint: ids.map(() => 'La entrada está del lado de la calle.'), status: '',
+    visited: [], blocked: false, playing: true,
+  },
+    'standing behind a facade does not count as visiting the entrance from the street');
+  const portList = frameView.locator('.tikk-port-map-places');
+  const nextPlace = portList.getByRole('button', {name:'Marcar próximo lugar', exact:true});
+  const currentPin = () => gFrame.evaluate(() => ({...window.__game.navigation.waypoint}));
+  const cash = () => frame().evaluate(() => window.__game.economy.cash);
+  const initialCash = await cash();
   for (const [index, id] of ids.entries()) {
+    // Arrival at the previous entrance can legitimately clear its GPS pin on the next frame.
+    // Use a deliberately distant manual destination for each non-interference assertion.
+    const before = await gFrame.evaluate(() => {
+      const g = window.__game;
+      const p = g.player.position;
+      const pin = {x:p.x + 45, y:p.y, z:p.z + 38};
+      g.navigation.setWaypoint(pin);
+      return pin;
+    });
+    assert.deepEqual(await currentPin(), before);
+    const expected = await gFrame.evaluate(remaining => {
+      const g = window.__game, p = g.player.position;
+      const doors = remaining.map(id => g.world.landmarks.byId(id).door);
+      const distances = doors.map(d => Math.hypot(p.x - d.x, p.z - d.z));
+      const nearest = remaining[distances.indexOf(Math.min(...distances))];
+      return g.state.blips.find(b => b.id === 'tikk-port:' + nearest).position;
+    }, ids.slice(index));
+    await frameView.locator('#game').press('m');
+    const summary = portList.getByRole('button', {name:'Lugares del puerto', exact:true});
+    await summary.press('Enter');
+    await nextPlace.waitFor();
+    assert.deepEqual(await currentPin(), before, 'opening suggestions must not replace the current pin');
+    await nextPlace.press('Enter');
+    assert.deepEqual(await currentPin(), expected, 'select the closest entrance not yet visited');
+    assert.equal(await summary.getAttribute('aria-expanded'), 'false');
+    await frameView.locator('#game').press('m');
+    await frameView.locator('.fullmap').waitFor({state:'hidden'});
     await gFrame.evaluate((id) => {
       const g = window.__game;
       const point = g.world.landmarks.byId(id).door;
@@ -61,8 +217,16 @@ try {
     await gFrame.waitForFunction((n) => (
       document.querySelector('#tikk-port-discoveries')?.textContent.includes(n + '/3')
     ), index + 1, { timeout: 10000 });
+    assert.equal(await cash(), initialCash + (index === ids.length - 1 ? 60 : 0),
+      'the reward is credited only on the final new entrance');
   }
-  assert.match(await frameView.locator('#tikk-port-discoveries').textContent(), /Recorrido completo/);
+  const banner = frameView.locator('#tikk-port-discoveries');
+  assert.match(await banner.textContent(), /Recorrido completo · Bono del puerto \+\$60/);
+  assert.equal(await banner.getAttribute('aria-hidden'), 'true');
+  assert.equal(await liveStatus.textContent(), await banner.textContent());
+  const announcements = await gFrame.evaluate(() => window.portAnnouncements);
+  assert.equal(announcements.length, 3, 'one announcement per real discovery');
+  for (let i = 0; i < announcements.length; i++) assert.match(announcements[i], new RegExp(`${i + 1}/3`));
 
   const saved = await gFrame.evaluate(() => JSON.parse(localStorage.getItem('leonida.save.main')));
   assert.deepEqual(saved.systems['tikk-port'], ids);
@@ -101,11 +265,126 @@ try {
     return g?.state.blips.filter((b) => ids.some((id) => b.id === 'tikk-port:' + id) && b.label.endsWith('✓')).length === 3;
   }, ids, { timeout: 10000 });
 
-  await page.goto(url + '/aventura-demo/leonida/?port=classic', { waitUntil: 'domcontentloaded' });
+  assert.equal(await liveStatus.textContent(), '', 'saved visits are not announced again');
+  assert.equal(await cash(), initialCash + 60, 'the previously earned bonus survives reload');
+  const repeatedCash = await frame().evaluate(ids => {
+    const g = window.__game, port = g.systems.get('tikk-port');
+    const own = Object.getOwnPropertyDescriptor(g.player, 'position');
+    try {
+      for (const id of ids) {
+        const {door, doorHeading} = g.world.landmarks.byId(id);
+        const p = {x:door.x + 2*Math.sin(doorHeading), y:door.y, z:door.z + 2*Math.cos(doorHeading)};
+        Object.defineProperty(g.player, 'position', {value:p, configurable:true});
+        port.update();
+      }
+      return g.economy.cash;
+    } finally {
+      if (own) Object.defineProperty(g.player, 'position', own);
+      else delete g.player.position;
+    }
+  }, ids);
+  assert.equal(repeatedCash, initialCash + 60, 'revisiting the entrances cannot earn the bonus again');
+  assert.equal(await liveStatus.textContent(), '', 'revisits do not produce another completion notice');
+  await frameView.locator('#game').press('m');
+  const list = frameView.locator('.tikk-port-map-places');
+  await list.locator('.tikk-port-map-progress').getByText('3/3 visitados', { exact: true }).waitFor();
+  await list.getByRole('button', { name: 'Lugares del puerto', exact: true }).press('Enter');
+  assert.equal(await list.getByRole('button', {name:'Marcar próximo lugar', exact:true}).count(), 0,
+    'completed route does not offer another unvisited place');
+  assert.deepEqual(await list.locator('.tikk-port-map-visit').allTextContents(), ['✓ Visitado','✓ Visitado','✓ Visitado']);
+
+  await frameView.locator('#game').press('m');
+  await frameView.locator('.fullmap').waitFor({state:'hidden'});
+  const door = await frame().evaluate(() => {
+    const g = window.__game, {door, doorHeading} = g.world.landmarks.byId('waffle_hut');
+    const p = {x:door.x + 8*Math.sin(doorHeading), y:door.y, z:door.z + 8*Math.cos(doorHeading)};
+    g.player.teleport(p);
+    return p;
+  });
+  const cloth = () => frame().evaluate(() => {
+    const mesh = window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut');
+    return {visible:mesh.visible,x:mesh.rotation.x,z:mesh.rotation.z};
+  });
+  await frame().waitForFunction(() => window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut')?.visible);
+  const initialSway = await cloth();
+  await frame().waitForFunction((x) => Math.abs(window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').rotation.x-x)>.025, initialSway.x);
+  const fan = () => frame().evaluate(() => {
+    const mesh = window.__game.worldRoot.getObjectByName('tikk-port-fan:waffle_hut');
+    const spot = window.__game.systems.get('tikk-port').spots.find(s => s.data.id === 'waffle_hut');
+    return {visible:mesh.visible, rotation:mesh.rotation.z, speed:spot.fanSpeed};
+  });
+  await frame().evaluate(() => {
+    const port = window.__game.systems.get('tikk-port');
+    const spot = port.spots.find(s => s.data.id === 'waffle_hut');
+    window.restoreFanStaff = () => { spot.staffed = null; port.staffCheckLeft = 0; delete window.restoreFanStaff; };
+    port.staffCheckLeft = 30;
+    spot.staffed = true;
+  });
+  try {
+    const initial = await fan();
+    assert.equal(initial.visible,true);
+    await frame().waitForFunction(angle => Math.abs(window.__game.worldRoot.getObjectByName('tikk-port-fan:waffle_hut').rotation.z - angle) > .2, initial.rotation);
+    await frame().waitForFunction(() => window.__game.systems.get('tikk-port').spots.find(s => s.data.id === 'waffle_hut').fanSpeed === 8);
+    const leaving = await frame().evaluate(() => {
+      const g = window.__game, port = g.systems.get('tikk-port');
+      const spot = port.spots.find(s => s.data.id === 'waffle_hut');
+      spot.staffed = false;
+      return spot.fan.rotation.z;
+    });
+    await frame().waitForFunction(() => window.__game.systems.get('tikk-port').spots.find(s => s.data.id === 'waffle_hut').fanSpeed === 0);
+    const coasted = await fan();
+    assert.ok(Math.abs(coasted.rotation - leaving) > .2, 'the blades visibly coast after the cook leaves');
+    assert.deepEqual(await fan(), coasted, 'the extractor remains stopped after coasting');
+    await frame().evaluate(() => { window.__game.systems.get('tikk-port').spots.find(s => s.data.id === 'waffle_hut').staffed = true; });
+    await frame().waitForFunction(() => window.__game.systems.get('tikk-port').spots.find(s => s.data.id === 'waffle_hut').fanSpeed > 0);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await frame().waitForFunction(() => window.__game.worldRoot.getObjectByName('tikk-port-fan:waffle_hut').rotation.z === 0);
+    assert.deepEqual(await fan(), {visible:true,rotation:0,speed:0}, 'Reduced Motion keeps the extractor visible and static');
+  } finally {
+    await frame().evaluate(() => window.restoreFanStaff());
+  }
+  await frame().waitForFunction(() => window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').rotation.x===-.08);
+  assert.deepEqual(await cloth(), {visible:true,x:-.08,z:0}, 'Reduced Motion leaves the pennant present and still');
+  const shutter = await frame().evaluate(() => {
+    const g = window.__game, port = g.systems.get('tikk-port');
+    const spot = port.spots.find(spot => spot.data.id === 'waffle_hut');
+    const saved = { check: port.staffCheckLeft, staffed: spot.staffed, amount: spot.shutterAmount };
+    const mesh = spot.shutter;
+    const read = () => ({visible:mesh.visible, height:mesh.scale.y, top:mesh.position.y+mesh.scale.y/2});
+    // Force only the staffing sample, leaving geometry updates in the real scene.
+    // Reduced Motion was enabled above: the shutter should use the settled pose.
+    try {
+      port.staffCheckLeft = 20;
+      spot.staffed = false;
+      port.update();
+      const closed = read();
+      spot.staffed = true;
+      port.update();
+      const open = read();
+      spot.staffed = null;
+      port.update();
+      const unknown = read();
+      return {closed,open,unknown};
+    } finally {
+      spot.staffed = saved.staffed;
+      spot.shutterAmount = saved.amount;
+      port.staffCheckLeft = saved.check;
+      port.update();
+    }
+  });
+  assert.equal(shutter.closed.visible, true, 'unattended service window is covered');
+  assert.ok(Math.abs(shutter.closed.height-1.33)<1e-5 && Math.abs(shutter.closed.top-1.945)<1e-5);
+  assert.equal(shutter.open.visible, false, 'staffed service window is uncovered');
+  assert.equal(shutter.unknown.visible, false, 'unavailable staffing data does not close a window');
+  await frame().evaluate(p => window.__game.player.teleport({...p,x:p.x + 84}), door);
+  await frame().waitForFunction(() => !window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').visible);
+  assert.equal((await fan()).visible, false, 'extractor blades are culled at a distance');
+
+  await page.goto(new URL('/aventura-demo/leonida/?port=classic', url).href, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__GAME_READY__ === true);
   assert.equal(await page.evaluate(() => Boolean(window.__game.worldRoot.getObjectByName('tikk-port-fronts'))), false);
   assert.deepEqual(fatal, []);
-  console.log('Port smoke: three facades and map pins, roads, discoveries, night lighting, save reload and classic-mode toggle passed.');
+  console.log('Port smoke: three facades and map pins, roads, street-side discoveries, night lighting, nearby breeze and reduced motion, save reload and classic-mode toggle passed.');
 } finally {
   await browser.close();
 }

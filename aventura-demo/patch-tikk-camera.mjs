@@ -5,6 +5,18 @@ import { fileURLToPath } from 'node:url';
 const engine = join(dirname(fileURLToPath(import.meta.url)), 'leonida-engine');
 const files = {
   'src/systems/camera/index.ts': [
+    ['  private shakeStrength = 0;',
+      "  private readonly reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');\n  private shakeStrength = 0;"],
+    ['  shake(strength: number, seconds: number): void {', '  shake(strength: number, seconds: number): void {\n    if (this.reduceMotion?.matches) return;'],
+    ['    this.fovKickAmount += delta;', '    if (this.reduceMotion?.matches) return;\n    this.fovKickAmount += delta;'],
+    ['    // Decay kicks and shake.', `    // Respect live system changes without altering steering, view modes or normal FOV.
+    if (this.reduceMotion?.matches) {
+      this.shakeDuration = 0;
+      this.shakeStrength = 0;
+      this.shakeOffset.set(0, 0, 0);
+      this.fovKickAmount = 0;
+    }
+    // Decay kicks and shake.`],
     ["export type CameraMode = 'thirdPerson' | 'aim' | 'vehicle' | 'cinematic' | 'map';",
       "export type CameraMode = 'thirdPerson' | 'firstPerson' | 'aim' | 'vehicle' | 'cinematic' | 'map';"],
     ["  private prevMode: CameraMode = 'thirdPerson';",
@@ -41,6 +53,13 @@ const files = {
       case 'aim': {`],
     ['      const kLook = 1 - Math.exp(-C.thirdPerson.lookStiffness * dt);',
       "      const kLook = this.mode === 'firstPerson' ? 1 : 1 - Math.exp(-C.thirdPerson.lookStiffness * dt);"],
+    ['      const targetYaw = Math.atan2(-this.velDir.x, -this.velDir.z);',
+      `      const driven = this.game.vehicles?.playerVehicle;
+      // When backing up, do not orbit 180° to follow the travel vector.
+      // Keep the usual manual-look timeout and the chassis-facing chase view.
+      const targetYaw = driven && driven.state.forwardSpeed < -.35
+        ? driven.heading + Math.PI
+        : Math.atan2(-this.velDir.x, -this.velDir.z);`],
     ['  private computeThirdPerson(distance:',
       `  private computeFirstPerson(): void {
     const t = this.target;
@@ -78,14 +97,6 @@ const files = {
         if (dan && danVisible !== undefined) dan.visible = danVisible;
       }
     } else this.renderer.render(this.scene, this.viewCamera);`],
-  ],
-  'src/systems/tikk-touch/index.ts': [
-    ["    this.button(this.actions, 'Interactuar', () => this.action('KeyE'));",
-      `    if (this.game.systems.has('camera')) this.button(this.actions, 'Cambiar vista', () => {
-      this.setActions(false);
-      this.game.camera.togglePerspective();
-    });
-    this.button(this.actions, 'Interactuar', () => this.action('KeyE'));`],
   ],
 };
 

@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { chromium, devices } from './leonida-engine/node_modules/playwright/index.mjs';
+
+const url = new URL(process.env.TIKK_TEST_URL || 'http://127.0.0.1:8000/');
+url.searchParams.set('world', 'offline');
+const browser = await chromium.launch({ headless:true, executablePath:process.env.TIKK_CHROMIUM,
+ args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage'] });
+const ID = 'tikk-yard-inspection';
+try {
+ const page = await browser.newPage({ ...devices['iPhone SE'], defaultBrowserType: 'chromium',
+   viewport: { width: 320, height: 568 } });
+ const faults = [];
+ page.on('pageerror', e => faults.push(e.message));
+ await page.route('**/*', r => new URL(r.request().url()).origin === url.origin ? r.continue() : r.abort());
+ await page.addInitScript(() => Object.defineProperty(window,'__game',{configurable:true,set(g){
+   Object.defineProperty(window,'__game',{value:g,configurable:true});g.renderer.render=()=>{};
+ }}));
+ const frame=page.frameLocator('#world');
+ const inner=()=>page.frames().find(f=>f.url().includes('/aventura-demo/leonida/'));
+ await page.goto(url.href,{waitUntil:'domcontentloaded'});
+ await frame.getByRole('button',{name:'Jugar como Dan'}).tap({timeout:60000});
+ await inner().waitForFunction(()=>window.__GAME_READY__);
+ const state=()=>inner().evaluate(id=>{
+   const g=window.__game;
+   return { checked:g.systems.get(id).serialize().inspected, cash:g.state.cash,
+     pin:g.state.blips.find(b=>b.id===id)?.label??null };
+ },ID);
+ const caps=()=>inner().evaluate(id=>window.__game.worldRoot.getObjectByName(id).children.map(marker=>{
+   const cap=marker.getObjectByName('yard-checkpoint-cap');
+   return { visible:marker.visible, shape:cap.scale.toArray(), count:marker.children.length };
+ }),ID);
+ const trails=()=>inner().evaluate(()=> {
+   const mesh=window.__game.worldRoot.getObjectByName('tikk-yard-footpath');
+   return [...mesh.children].filter(c=>c.visible).map(c=>c.name);
+ });
+ const initial=await state();
+ assert.deepEqual(await trails(), []);
+ assert.deepEqual({checked:initial.checked,pin:initial.pin},{checked:0,pin:'Ronda del patio · 1/3 · Portón'});
+ const activeCap={visible:true,shape:[.27,.51,.27],count:3};
+ const checkedCap={visible:true,shape:[.43,.10,.36],count:3};
+ const waitingCap={...activeCap,visible:false};
+ assert.deepEqual(await caps(),[activeCap,waitingCap,waitingCap]);
+ const place=i=>inner().evaluate(({id,i})=>{
+   const g=window.__game, marker=g.worldRoot.getObjectByName(id).children[i];
+   // Isolate the existing access radius from incidental yard collider movement.
+   Object.defineProperty(g.player,'position',{configurable:true,value:marker.position.clone()});
+ },{id:ID,i});
+ const nearby=frame.locator('.tikk-touch-nearby');
+ await place(1);
+ await inner().waitForFunction(()=>window.__game.player.position.x < -615);
+ assert.equal(await nearby.getByRole('button',{name:/Revisar|Confirmar salida/}).count(),0);
+ await inner().evaluate(()=>{
+   window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyK',bubbles:true}));
+   window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyK',bubbles:true}));
+   // Let the live engine consume this edge before relocating to the eligible station.
+   return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ });
+ assert.deepEqual(await state(),initial,'out-of-order checkpoint does not advance');
+ const actions=['1/3 · Revisar portón','2/3 · Revisar carril','3/3 · Confirmar salida despejada'];
+ const pins=['Ronda del patio · 2/3 · Carril de carga','Ronda del patio · 3/3 · Salida interior',null];
+ for (const [i,label] of actions.entries()) {
+   if (i===1) await page.setViewportSize({width:568,height:320});
+   if (i===2) await page.setViewportSize({width:320,height:568});
+   await place(i);
+   const button=nearby.getByRole('button',{name:label,exact:true});
+   if (i===1) {
+     await button.waitFor();
+     const menu=frame.getByRole('button',{name:'Acciones',exact:true});
+     await menu.tap();
+     await frame.getByRole('button',{name:'Encargo de la Costa',exact:true}).tap();
+     await inner().waitForFunction(id=>{
+       const g=window.__game;
+       return g.state.blips.some(b=>b.id==='tikk-coast-run') &&
+         !g.worldRoot.getObjectByName('tikk-yard-footpath').visible &&
+         !g.worldRoot.getObjectByName(id).children[1].visible;
+     },ID);
+     await button.waitFor({state:'hidden'});
+     assert.equal((await state()).checked,1);
+     assert.deepEqual(await caps(),[checkedCap,waitingCap,waitingCap]);
+     await menu.tap();
+     await frame.getByRole('button',{name:'Salir del encargo',exact:true}).tap();
+     await button.waitFor();
+     assert.equal((await state()).checked,1);
+     assert.deepEqual(await caps(),[checkedCap,activeCap,waitingCap]);
+     assert.equal(await inner().evaluate(()=>window.__game.worldRoot.getObjectByName('tikk-yard-footpath').visible),true);
+   }
+   try {
+     await button.waitFor({ timeout: 7000 });
+   } catch (err) {
+     const snapshot=await inner().evaluate(id=>{
+       const g=window.__game, yard=g.systems.get(id);
+       return { pos:g.player.position.toArray(), markers:yard.markers.map(m=>m.position.toArray()),
+         stage:yard.serialize(), prompts:g.state.prompts, blocked:g.input.isBlocked, alive:g.player.isAlive,
+         mounted:g.player.isMounted, interior:g.state.interior, modal:g.ui.isModal, dialogue:g.ui.dialogue.active,
+         blips:g.state.blips.map(b=>b.id), nearby:document.querySelector('.tikk-touch-nearby')?.outerHTML };
+     },ID);
+     throw new Error('Yard action missing: '+JSON.stringify(snapshot),{cause:err});
+   }
+   const box=await button.boundingBox(), view=page.viewportSize();
+   assert.ok(box&&box.height>=44&&box.x>=0&&box.y>=0&&box.x+box.width<=view.width&&box.y+box.height<=view.height);
+   await button.tap();
+   await inner().waitForFunction(({id,target})=>window.__game.systems.get(id).serialize().inspected===target,{id:ID,target:i+1});
+   assert.deepEqual(await state(),{checked:i+1,cash:initial.cash+(i===2?90:0),pin:pins[i]});
+   assert.deepEqual(await trails(), i < 2 ? ['tikk-yard-leg-'+(i+1)] : [],
+     'only the next walkable leg is indicated');
+   assert.deepEqual(await caps(),Array.from({length:3},(_,j)=>
+     j<=i ? checkedCap : j===i+1 ? activeCap : waitingCap));
+ }
+ assert.equal(await nearby.getByRole('button',{name:/Revisar|Confirmar salida/}).count(),0);
+ await page.reload({waitUntil:'domcontentloaded'});
+ await frame.getByRole('button',{name:'Continuar'}).tap({timeout:60000});
+ await inner().waitForFunction(()=>window.__GAME_READY__);
+ assert.deepEqual(await inner().evaluate(id=>window.__game.systems.get(id).serialize(),ID),{inspected:3});
+ assert.deepEqual(await caps(),[checkedCap,checkedCap,checkedCap]);
+ assert.deepEqual(await trails(), [], 'completed save does not revive the trail');
+ assert.deepEqual(faults,[]);
+ console.log('PASS iPhone emulation: home, in-world checkpoints in order, one reward, Continue.');
+} finally { await browser.close() }
