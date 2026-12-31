@@ -45,7 +45,14 @@ try {
     const g = window.__game, car = g.vehicles.playerVehicle;
     car.teleport({ x: -198.25, y: .05, z: -780 }, 0);
   });
-  await frame.waitForFunction(washVisible, null, { timeout: 10000 });
+  // The visible decal from the starting spot is not proof of a fresh sample here.
+  await frame.waitForFunction(() => {
+    const g = window.__game, car = g.vehicles.playerVehicle;
+    const beam = g.worldRoot.getObjectByName('tikk-player-headlights'), p = car?.position;
+    return p && Math.hypot(p.x + 198.25, p.z + 780) < .35 &&
+      beam.visible && beam.scale.z === 1 && Math.abs(beam.position.x - p.x) < .15 &&
+      beam.position.z - p.z > 7 && beam.position.z - p.z < 12;
+  }, null, { timeout: 10000 });
   const proof = await frame.evaluate(() => {
     const g = window.__game, r = g.renderer, car = g.vehicles.playerVehicle;
     const wash = g.worldRoot.getObjectByName('tikk-player-headlights');
