@@ -68,13 +68,17 @@ try {
   await centerDan.waitFor({state:'hidden'});
   assert.ok(await orbitOffset() < .025, 'the camera faces along the current walking heading');
   assert.equal(await frame.evaluate(() => window.__game.camera.mode), 'thirdPerson');
+  await frame.waitForFunction(() => window.__TIKK_REALISTIC_CHARACTERS_READY__ === true &&
+    window.__game.actorsRoot.getObjectByName('tikk-makehuman:dan')?.visible === true, null, { timeout: 30000 });
   await cameraMenu.tap();
   await view.getByRole('button', {name:'Cambiar vista', exact:true}).tap();
-  await frame.waitForFunction(() => window.__game.camera.mode === 'firstPerson');
+  await frame.waitForFunction(() => window.__game.camera.mode === 'firstPerson' &&
+    window.__game.actorsRoot.getObjectByName('tikk-makehuman:dan')?.visible === false);
   await cameraMenu.tap();
   assert.equal(await centerDan.isVisible(), false);
   await view.getByRole('button', {name:'Cambiar vista', exact:true}).tap();
-  await frame.waitForFunction(() => window.__game.camera.mode === 'thirdPerson');
+  await frame.waitForFunction(() => window.__game.camera.mode === 'thirdPerson' &&
+    window.__game.actorsRoot.getObjectByName('tikk-makehuman:dan')?.visible === true);
 
   // Near centre, small thumb oscillations must not stutter or start unintended motion.
   const radius = Math.max(20, stick.width * .36);

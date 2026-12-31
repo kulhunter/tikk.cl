@@ -137,6 +137,7 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
     template.position.y = footOffset;
 
     const player = actorFromTemplate(template, base.animations, game.actorsRoot, footOffset, true);
+    player.root.name = 'tikk-makehuman:dan';
     const playerEntity = game.player.entity;
     playerEntity.object3d.visible = false;
     setActorAnimation(player, 'idle', 0);
@@ -184,9 +185,10 @@ export async function installTikkRealisticCharacters(game: Game): Promise<void> 
       previous = now;
 
       playerEntity.object3d.visible = false;
-      const playerMounted = Boolean(playerEntity.mounted);
-      player.root.visible = !playerMounted;
-      if (!playerMounted) {
+      const firstPerson = game.systems.has('camera') && game.camera.mode === 'firstPerson';
+      // Match the base rig's camera behavior so Dan's head and hair cannot clip the view.
+      player.root.visible = !playerEntity.mounted && !firstPerson;
+      if (player.root.visible) {
         player.root.position.set(
           game.player.position.x,
           game.player.position.y + player.footOffset,
