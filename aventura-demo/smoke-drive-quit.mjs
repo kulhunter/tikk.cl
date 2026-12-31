@@ -108,6 +108,24 @@ try {
   await done();
   await frame.evaluate(() => window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyX',bubbles:true})));
   assert.deepEqual(await read(), {...baseline, pin:alternate, mounted:true, visible:false});
+  // A pin directly above the route marker is a distinct map destination.
+  await start();
+  const otherLevel = await frame.evaluate(() => {
+    const g = window.__game;
+    const { position } = g.state.blips.find(b => b.id === 'tikk-driving-run');
+    const pin = { ...position, y: position.y + 9 };
+    g.navigation.setWaypoint(pin);
+    return pin;
+  });
+  await frame.waitForFunction(() => document.querySelector('#tikk-driving-run')?.textContent.includes('GPS manual'));
+  assert.deepEqual((await read()).pin, otherLevel);
+  await button('Acciones').tap();
+  await button('Retomar GPS de la prueba').tap();
+  await frame.waitForFunction(pin => window.__game.navigation.waypoint?.y === pin.y - 9, otherLevel);
+  await button('Acciones').tap();
+  await button('Salir de la prueba').tap();
+  await done();
+  assert.deepEqual(await read(), {...baseline, pin:otherLevel, mounted:true, visible:false});
   const holdArc = () => frame.evaluate(() => {
     const arc = window.__game.worldRoot.getObjectByName('tikk-driving-hold-arc');
     return {visible:arc.visible, count:arc.geometry.drawRange.count};

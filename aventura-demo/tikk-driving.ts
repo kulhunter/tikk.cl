@@ -24,6 +24,8 @@ const PLACES = [
 
 type Stop = { position: V3; label: string };
 const distance = (a: V3, b: V3): number => Math.hypot(a.x - b.x, a.z - b.z);
+// Manual pins can share a map coordinate with a checkpoint on another level.
+const sameWaypoint = (a: V3, b: V3): boolean => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < .001;
 function timer(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -133,7 +135,7 @@ class PortDrive implements GameSystem {
       } else {
         const stop = this.stops[this.next].position;
         const current = g.navigation?.waypoint;
-        if (current && distance(current, stop) >= .001) this.previousWaypoint = { ...current };
+        if (current && !sameWaypoint(current, stop)) this.previousWaypoint = { ...current };
         g.navigation?.setWaypoint(stop);
       }
     }
@@ -176,7 +178,7 @@ class PortDrive implements GameSystem {
         : `${Math.ceil(advanced ? distance(player.position, current.position) : metres)} m`;
       this.renderFeedback(advanced ? 'ahead' : phase, this.stopped);
       const way = g.navigation?.waypoint;
-      const manual = way && distance(way, current.position) >= .001 ? ' · GPS manual' : '';
+      const manual = way && !sameWaypoint(way, current.position) ? ' · GPS manual' : '';
       const delta = this.split !== null && this.bestSplit !== null ? Math.round(this.split - this.bestSplit) : null;
       const pace = delta === null ? '' : delta === 0 ? ' · Parcial a ritmo de récord'
         : ` · Parcial ${Math.abs(delta)} s ${delta < 0 ? 'más rápido' : 'más lento'}`;
@@ -250,7 +252,7 @@ class PortDrive implements GameSystem {
     const prior = this.stops[this.next]?.position;
     const waypoint = this.game.navigation?.waypoint;
     // Keep an explicit player pin. Navigation clears a guided pin on arrival.
-    const follow = !prior || !waypoint || distance(waypoint, prior) < .001;
+    const follow = !prior || !waypoint || sameWaypoint(waypoint, prior);
     if (!follow && waypoint) this.previousWaypoint = { ...waypoint };
     const { position, label } = this.stops[index];
     this.next = index;
@@ -285,7 +287,7 @@ class PortDrive implements GameSystem {
     const nav = this.game.navigation;
     const point = this.stops[this.next].position;
     const waypoint = nav?.waypoint;
-    if (!waypoint || distance(waypoint, point) < .001) nav?.setWaypoint(this.previousWaypoint);
+    if (!waypoint || sameWaypoint(waypoint, point)) nav?.setWaypoint(this.previousWaypoint);
     nav?.removeBlip(ID);
     this.previousWaypoint = null;
     this.next = -1;
