@@ -39,8 +39,7 @@ class YardInspection implements GameSystem {
       stem.position.y = .43;
       stem.scale.set(.10, .78, .10);
       const lamp = new Mesh(this.box, this.amber);
-      lamp.position.y = .91;
-      lamp.scale.set(.30, .23, .30);
+      lamp.name = 'yard-checkpoint-cap';
       marker.add(base, stem, lamp);
       this.markers.push(marker);
       this.group.add(marker);
@@ -90,7 +89,13 @@ class YardInspection implements GameSystem {
     if (!this.mounted) return;
     this.markers.forEach((m, i) => {
       m.visible = i <= this.next;
-      (m.children[2] as Mesh).material = i < this.next ? this.green : this.amber;
+      const complete = i < this.next;
+      const cap = m.children[2] as Mesh;
+      cap.material = complete ? this.green : this.amber;
+      // Shape as well as color distinguishes the next point from checked points.
+      // Keep the base of each cap on the same stem, using the existing mesh.
+      cap.position.y = complete ? .87 : 1.075;
+      cap.scale.set(complete ? .43 : .27, complete ? .10 : .51, complete ? .36 : .27);
     });
     const g = this.game;
     g.navigation?.removeBlip(ID);
