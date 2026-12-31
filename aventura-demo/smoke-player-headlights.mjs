@@ -106,6 +106,27 @@ try {
     const beam = window.__game.worldRoot.getObjectByName('tikk-player-headlights');
     return beam.visible && beam.scale.z === 1;
   });
+  // A real parked vehicle, not a static fence proxy, should also stop the wash.
+  const bumper = await frame.evaluate(() => {
+    const g = window.__game, car = g.vehicles.playerVehicle;
+    const front = car.position.z + car.length / 2 + .15;
+    const blocker = g.vehicles.spawn('sedan', { x: car.position.x, y: car.position.y, z: front + 5.8 }, 0,
+      { parked: true });
+    if (!blocker) throw Error('Vehicle obstruction fixture did not spawn');
+    window.__headlightBlocker = blocker;
+    return front + 5.8 - blocker.length / 2;
+  });
+  const vehicleProof = await frame.waitForFunction(limit => {
+    const beam = window.__game.worldRoot.getObjectByName('tikk-player-headlights');
+    return beam.visible && beam.scale.z > .1 && beam.scale.z < .4 &&
+      beam.position.z + 7.5 * beam.scale.z <= limit + .6;
+  }, bumper, { timeout: 4500 });
+  await vehicleProof.dispose();
+  await frame.evaluate(() => window.__game.vehicles.despawn(window.__headlightBlocker));
+  await frame.waitForFunction(() => {
+    const beam = window.__game.worldRoot.getObjectByName('tikk-player-headlights');
+    return beam.visible && beam.scale.z === 1;
+  });
   await frame.evaluate(() => {
     const vehicles = window.__game.vehicles, toggle = vehicles.togglePlayerLights.bind(vehicles);
     window.__lightTapSpeeds = [];
@@ -145,7 +166,7 @@ try {
   assert.equal(await button('Luces').isVisible(), false);
   assert.deepEqual(faults, []);
   delete proof.pngs;
-  console.log('Mobile homepage headlight wash: one draw; a static fence caps the wash, open road restores it; off/day/exit hide it.', proof);
+  console.log('Mobile homepage headlight wash: one draw; a static fence and parked car cap the wash, open road restores it; off/day/exit hide it.', proof);
 } finally {
   await browser.close();
 }

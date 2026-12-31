@@ -5,14 +5,13 @@ import { Config } from '../../core/Config';
 import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import { Vehicle } from '../../entities/Vehicle';
-import { Groups, type RaycastHit } from '../../physics/Physics';
+import { Groups, type RaycastHit, type RaycastOptions } from '../../physics/Physics';
 
 const REACH = 15;
 const WIDTH = 9;
 const REVERSE_REACH = 5.5;
 const REVERSE_WIDTH = 5.4;
 const LIGHT_PATHS = [-.65, 0, .65] as const;
-const SOLID_SCENERY = { groups: Groups.STATIC };
 
 /** One softly tapered, two-lobed wash, generated once without loading a texture. */
 function beamMask(): DataTexture {
@@ -50,6 +49,7 @@ class PavementWash {
   private readonly rayHit: RaycastHit = {
     entity: null, point: new Vector3(), normal: new Vector3(), toi: 0, collider: null!,
   };
+  private readonly obstructions: RaycastOptions = { groups: Groups.STATIC | Groups.VEHICLE };
   private nextSample = 0;
 
   constructor(width: number, private readonly range: number, color: number, opacity: number, name: string) {
@@ -75,12 +75,13 @@ class PavementWash {
       this.car = car;
       this.nextSample = g.time.realElapsed + .10;
       // A ground decal does not cast shadows. Conservatively end the wash at the
-      // first static obstruction in either lamp path, without adding a draw call.
+      // first solid obstruction in any lamp path, without adding a draw call.
       this.reach = this.range;
+      this.obstructions.exclude = car.body ?? undefined;
       this.rayDirection.set(dx, 0, dz);
       for (const offset of LIGHT_PATHS) {
         this.rayOrigin.set(p.x + dx * nose + dz * offset, p.y + .42, p.z + dz * nose - dx * offset);
-        const hit = g.physics.raycastInto(this.rayHit, this.rayOrigin, this.rayDirection, this.range, SOLID_SCENERY);
+        const hit = g.physics.raycastInto(this.rayHit, this.rayOrigin, this.rayDirection, this.range, this.obstructions);
         if (hit) this.reach = Math.max(0, Math.min(this.reach, hit.toi - .12));
       }
       const y0 = g.physics.groundHeightAt(p.x + dx * nose, p.z + dz * nose, p.y + .9, 2.4);
