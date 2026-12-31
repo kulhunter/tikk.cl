@@ -30,7 +30,7 @@ try {
  const place=i=>inner().evaluate(({id,i})=>{
    const g=window.__game, marker=g.worldRoot.getObjectByName(id).children[i];
    // Isolate the existing access radius from incidental yard collider movement.
-   Object.defineProperty(g.player,'position',{configurable:true,value:marker.position});
+   Object.defineProperty(g.player,'position',{configurable:true,value:marker.position.clone()});
  },{id:ID,i});
  const nearby=frame.locator('.tikk-touch-nearby');
  await place(1);
@@ -48,7 +48,18 @@ try {
    if (i===2) await page.setViewportSize({width:320,height:568});
    await place(i);
    const button=nearby.getByRole('button',{name:label,exact:true});
-   await button.waitFor();
+   try {
+     await button.waitFor({ timeout: 7000 });
+   } catch (err) {
+     const snapshot=await inner().evaluate(id=>{
+       const g=window.__game, yard=g.systems.get(id);
+       return { pos:g.player.position.toArray(), markers:yard.markers.map(m=>m.position.toArray()),
+         stage:yard.serialize(), prompts:g.state.prompts, blocked:g.input.isBlocked, alive:g.player.isAlive,
+         mounted:g.player.isMounted, interior:g.state.interior, modal:g.ui.isModal, dialogue:g.ui.dialogue.active,
+         blips:g.state.blips.map(b=>b.id), nearby:document.querySelector('.tikk-touch-nearby')?.outerHTML };
+     },ID);
+     throw new Error('Yard action missing: '+JSON.stringify(snapshot),{cause:err});
+   }
    const box=await button.boundingBox(), view=page.viewportSize();
    assert.ok(box&&box.height>=44&&box.x>=0&&box.y>=0&&box.x+box.width<=view.width&&box.y+box.height<=view.height);
    await button.tap();
