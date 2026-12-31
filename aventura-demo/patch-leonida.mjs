@@ -40,9 +40,17 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/traffic/index.ts',
+    replacements: [
+      ["  playerOnFoot(): V3 | null {", "  gateZebraOccupied(nodeId: number, edgeId: number): boolean { return gatePedestrianRoadOccupied(this.game, nodeId, edgeId); }\n\n  playerOnFoot(): V3 | null {"],
+      ["import type { Game } from '../../core/Game';", "import type { Game } from '../../core/Game';\nimport { gatePedestrianRoadOccupied } from '../../tikk-gate-crossing';"],
+    ],
+  },
+  {
     path: 'src/systems/traffic/TrafficDriver.ts',
     replacements: [
       ["import { Vector3 } from 'three';", "import { Vector3 } from 'three';\nimport { Config } from '../../core/Config';"],
+      ["  playerOnFoot(): V3 | null;", "  playerOnFoot(): V3 | null;\n  gateZebraOccupied?(nodeId: number, edgeId: number): boolean;"],
       ["    if (node.hasLight && !this.committed && t < 1) {", `    const gateCrossing = node.hasLight && this.edge.kind === 'street' && this.edge.sidewalks.length > 0 &&
       Math.abs(node.position.x - Config.player.spawn.x) < 1 &&
       Math.abs(node.position.z - Config.player.spawn.z) < 38;
@@ -52,9 +60,12 @@ const edits = [
       ? Config.world.sidewalkWidth / 2 + 1.3 + v.length / 2 + .65
       : D.stopLineOffset;
     const signalDistance = gateCrossing ? distToEnd - stopOffset : distToEnd;
+    const occupiedZebra = gateCrossing && !this.committed && t < 1 &&
+      signalDistance > -.35 && signalDistance < 42 && this.ctx.gateZebraOccupied?.(node.id, this.edge.id);
     if (node.hasLight && !this.committed && t < 1) {`],
       ["const yellowStop = signal.yellow && distToEnd >", "const yellowStop = signal.yellow && signalDistance >"],
-      ["if (distToEnd < D.commitDistance && speed > D.commitSpeed)", "if (signalDistance < (gateCrossing ? -.35 : D.commitDistance) && speed > D.commitSpeed)"],
+      ["if (red || yellowStop) {", "if (red || yellowStop || occupiedZebra) {"],
+      ["if (distToEnd < D.commitDistance && speed > D.commitSpeed)", "if (!occupiedZebra && signalDistance < (gateCrossing ? -.35 : D.commitDistance) && speed > D.commitSpeed)"],
       ["const gap = distToEnd - D.stopLineOffset;", "const gap = distToEnd - stopOffset;"],
       ["    c.handbrake = false;", `    // The legacy NPC pedal can engage reverse around zero speed. Hold still
     // here without reversing or changing the player's brake/reverse controls.

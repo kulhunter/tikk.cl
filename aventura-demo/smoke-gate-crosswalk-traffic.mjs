@@ -58,7 +58,7 @@ try {
       finally { graph.randomLanePointNear = origPoint; frustum.containsPoint = origFrustum; g.vehicles.spawn = spawn; }
       const car = traffic.cars.at(-1);
       const stripeZ = (walk.a.z + walk.b.z) / 2 - direction.z * 1.3;
-      window.__tikkCrosswalk = { car, node, edge, end, direction, stripeZ, update, greenTime: phase(0) };
+      window.__tikkCrosswalk = { car, node, edge, walk, end, direction, stripeZ, update, greenTime: phase(0) };
     }, side);
 
     const sample = () => frame.evaluate(() => {
@@ -78,12 +78,28 @@ try {
     await frame.waitForFunction(() => window.__game.time.elapsed - window.__tikkStartStopTime > 1.25);
     const held = await sample();
     assert.ok(held.clear > .18 && Math.abs(held.z - stopped.z) < .35, JSON.stringify({ stopped, held }));
-    await frame.evaluate(() => {
-      const f = window.__tikkCrosswalk, lights = window.__game.traffic.lights;
+    await frame.evaluate(side => {
+      const g=window.__game, f=window.__tikkCrosswalk, lights=g.traffic.lights;
+      if (side==='south') {
+        const middle=f.walk.a.clone().lerp(f.walk.b,.5);
+        f.walker=g.peds.spawn('tourist',middle,{brain:{update(ped){ped.stop();}}});
+      }
       lights.time = f.greenTime;
       f.update(0);
       if (!lights.isGreen(f.node.id, f.edge.id)) throw new Error('Fixture failed to set green');
-    });
+      f.greenStarted=g.time.elapsed;
+    },side);
+    if (side==='south') {
+      await frame.waitForFunction(()=>window.__game.time.elapsed-window.__tikkCrosswalk.greenStarted>.8);
+      const greenHeld=await sample();
+      assert.ok(greenHeld.light && greenHeld.clear>.18 && Math.abs(greenHeld.z-held.z)<.35,
+        'yields on green to a real pedestrian on the zebra: '+JSON.stringify(greenHeld));
+      await frame.evaluate(()=>{
+        const g=window.__game, f=window.__tikkCrosswalk;
+        const direction=f.walk.b.clone().sub(f.walk.a).normalize();
+        f.walker.teleport(f.walk.b.clone().addScaledVector(direction,1.2));
+      });
+    }
     await frame.waitForFunction(() => {
       const f = window.__tikkCrosswalk;
       return (f.car.position.z - f.stripeZ) * f.direction.z > 1.5 && f.car.state.speedMs > 1;
