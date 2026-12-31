@@ -76,5 +76,15 @@ jobs:
           test -s world-server/LLM-RUNTIME.md
           test -s world-server/wrangler.toml
           test -s WORLD-ARCHITECTURE.md
-          grep -q 'DAN — Versión GTA VI' index.html
+          grep -q 'Dan: Historias de la Costa' index.html
           grep -q 'function publishGift' app.js
+      - name: Verify current identity and archival URLs in Chromium
+        run: |
+          python3 -m http.server 8765 >/tmp/tikk-archive-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for attempt in {1..20}; do
+            if curl -fsS http://127.0.0.1:8765/ >/dev/null; then break; fi
+            sleep 1
+          done
+          TIKK_TEST_URL=http://127.0.0.1:8765/ node aventura-demo/smoke-site-identity.mjs
