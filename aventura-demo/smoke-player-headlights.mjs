@@ -90,6 +90,33 @@ try {
     for (const [i, state] of ['before', 'after'].entries())
       writeFileSync(process.env.TIKK_HEADLIGHT_SHOT + '-' + state + '.png', Buffer.from(proof.pngs[i], 'base64'));
   }
+  const samplePolicy = await frame.evaluate(() => {
+    const g = window.__game, car = g.vehicles.playerVehicle;
+    const system = g.systems.get('tikk-player-headlights'), front = system.front;
+    const origin = car.position.clone(), yaw = car.heading, timeout = g.time.realElapsed + 30;
+    const set = (x, heading) => {
+      car.teleport({ x: origin.x + x, y: origin.y, z: origin.z }, heading);
+      system.update();
+    };
+    try {
+      front.nextSample = timeout;
+      set(.12, yaw);
+      const straightThrottled = front.nextSample === timeout;
+      front.nextSample = timeout;
+      set(.12, yaw + .38);
+      const turnSampled = front.nextSample < timeout &&
+        Math.abs(front.rayDirection.x - Math.sin(yaw + .38)) < .001;
+      front.nextSample = timeout;
+      set(2, yaw + .38);
+      const positionSampled = front.nextSample < timeout &&
+        Math.abs(front.sampledPosition.x - car.position.x) < .001;
+      return { straightThrottled, turnSampled, positionSampled };
+    } finally {
+      front.nextSample = 0;
+      set(0, yaw);
+    }
+  });
+  assert.deepEqual(samplePolicy, { straightThrottled: true, turnSampled: true, positionSampled: true });
   // A low fence across the two beam paths must stop the wash on this side,
   // then moving/removing it must restore the unobstructed reach.
   const wallDistance = await frame.evaluate(() => {

@@ -12,6 +12,8 @@ const WIDTH = 9;
 const REVERSE_REACH = 5.5;
 const REVERSE_WIDTH = 5.4;
 const LIGHT_PATHS = [-.65, 0, .65] as const;
+const POSE_RESAMPLE_DISTANCE2 = 1.65 ** 2;
+const POSE_RESAMPLE_DIRECTION = Math.cos(.16);
 
 /** One softly tapered, two-lobed wash, generated once without loading a texture. */
 function beamMask(): DataTexture {
@@ -44,6 +46,7 @@ class PavementWash {
   private car: Vehicle | null = null;
   private height: number | null = null;
   private reach = 0;
+  private readonly sampledPosition = new Vector3();
   private readonly rayOrigin = new Vector3();
   private readonly rayDirection = new Vector3();
   private readonly rayHit: RaycastHit = {
@@ -71,8 +74,15 @@ class PavementWash {
   update(g: Game, car: Vehicle, reverse: boolean, mask: () => DataTexture): void {
     const heading = car.heading + (reverse ? Math.PI : 0), dx = Math.sin(heading), dz = Math.cos(heading);
     const p = car.position, nose = car.length / 2 + .15;
-    if (this.car !== car || g.time.realElapsed >= this.nextSample) {
+    const driftX = p.x - this.sampledPosition.x, driftZ = p.z - this.sampledPosition.z;
+    const moved = driftX * driftX + driftZ * driftZ > POSE_RESAMPLE_DISTANCE2 ||
+      Math.abs(p.y - this.sampledPosition.y) > .45;
+    const turned = dx * this.rayDirection.x + dz * this.rayDirection.z < POSE_RESAMPLE_DIRECTION;
+    // Avoid inheriting an old obstruction or elevation on a sharp turn/jump in pose.
+    // Slow straight motion keeps the ordinary 10 Hz cadence.
+    if (this.car !== car || moved || turned || g.time.realElapsed >= this.nextSample) {
       this.car = car;
+      this.sampledPosition.copy(p);
       this.nextSample = g.time.realElapsed + .10;
       // A ground decal does not cast shadows. Conservatively end the wash at the
       // first solid obstruction in any lamp path, without adding a draw call.
