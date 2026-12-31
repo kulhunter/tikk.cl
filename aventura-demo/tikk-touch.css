@@ -329,7 +329,7 @@
 .tikk-touch-play:has(.tikk-touch-vehicle-hint:not(:empty)) .tikk-touch-nearby {
   bottom: calc(var(--touch-safe-bottom) + 100px);
 }
-.tikk-touch-mode:has(.tikk-touch-vehicle-hint[data-exit-obstructed]) .prompt[data-input-code="KeyF"] {
+.tikk-touch-mode:has(.tikk-touch-vehicle-hint[data-exit-obstructed]) .prompt:is([data-input-code="F"], [data-input-code="KeyF"]) {
   display: none;
 }
 .tikk-touch-mode:has(.tikk-touch-vehicle-hint:not(:empty)) .bottom-stack {

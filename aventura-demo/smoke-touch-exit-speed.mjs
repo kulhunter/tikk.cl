@@ -83,7 +83,7 @@ try {
   const noSpace = view.getByRole('status').filter({ hasText: 'Sin espacio para bajar' });
   await noSpace.waitFor({ timeout: 2500 });
   assert.equal(await frame.evaluate(()=>window.__game.player.isMounted),true);
-  const duplicate = view.locator('.prompt[data-input-code="KeyF"]');
+  const duplicate = view.locator('.prompt[data-input-code="F"]');
   assert.equal(await duplicate.count(),1,'the engine provided the blocked exit reason');
   assert.equal(await duplicate.isVisible(),false,'the foreground touch status does not repeat the desktop prompt');
   await frame.evaluate(() => {

@@ -614,7 +614,7 @@ class Touch implements GameSystem {
     if (press.armed) {
       this.game.input.release('KeyF');
       if (press.seenFixed || press.attempts >= 5) {
-        if (press.seenFixed && this.game.state.prompts.some(p => p.key === 'KeyF' && p.text === VEHICLE_EXIT_OBSTRUCTED)) {
+        if (press.seenFixed && this.game.state.prompts.some(p => (p.key === 'F' || p.key === 'KeyF') && p.text === VEHICLE_EXIT_OBSTRUCTED)) {
           this.showVehicleHint(VEHICLE_EXIT_OBSTRUCTED);
         }
         this.exitPress = null;
