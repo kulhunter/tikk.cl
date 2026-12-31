@@ -81,6 +81,24 @@ try{
  assert.deepEqual([proof.water,proof.land,proof.allPoolsUnchanged],[true,false,true]);
  assert.equal(proof.draws[0],proof.draws[1]);
  assert.equal(proof.gl,0);
+ // Observe the live world update after the controlled pixel comparisons above.
+ const phases=()=>frame.evaluate(async()=>{
+  const g=window.__game, water=g.worldRoot.getObjectByName('water');
+  for(let i=0;i<6;i++)await new Promise(requestAnimationFrame);
+  return {phase:water.children.map(mesh=>mesh.material.uniforms.uTime.value),
+    sky:water.children[0].material.uniforms.uSky.value.getHex()};
+ });
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const reduced=await phases(), held=await phases();
+ assert.ok(reduced.phase.length>1,'ocean and inland water are present');
+ assert.deepEqual(held.phase,reduced.phase,'ocean and swamp stop advancing with Reduced Motion');
+ await frame.evaluate(()=>window.__game.time.setHour(13));
+ const relit=await phases();
+ assert.deepEqual(relit.phase,held.phase);
+ assert.notEqual(relit.sky,held.sky,'daylight still changes while the water phase is held');
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ const resumed=await phases();
+ assert.ok(resumed.phase.every((phase,index)=>phase>relit.phase[index]),'surface motion resumes on live preference change');
  assert.deepEqual(errors,[]);
  if(process.env.TIKK_SHORE_SHOT)for(const [name,data] of [['stock',stock],['shore',show]])
    writeFileSync(process.env.TIKK_SHORE_SHOT+'-'+name+'.png',Buffer.from(data.split(',')[1],'base64'));

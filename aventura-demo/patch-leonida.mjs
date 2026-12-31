@@ -171,6 +171,11 @@ const edits = [
     path: 'src/world/Water.ts',
     replacements: [
       ["UniformsUtils, Vector3 }", "UniformsUtils, Vector3, Vector4 }"],
+      ["  private readonly materials: ShaderMaterial[];", `  private readonly materials: ShaderMaterial[];
+  private readonly tikkReduceWaterMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  private tikkPreviousWaterTime: number | null = null;
+  private tikkWaterPhase = 0;`],
       ["  uniform float uOpacity;", `  uniform float uOpacity;
   #ifdef TIKK_SHORE
   uniform vec4 uMainShore;
@@ -204,7 +209,14 @@ const edits = [
     shore.uIslandShore = { value: new Vector4(W.island.x0, W.island.z0, W.island.x1, W.island.z1) };
     shore.uShoreStrength = { value: 1 };
     shore.uNight = { value: 0 };`],
-      ["    for (const m of this.materials) {\n      const u = m.uniforms;", "    this.ocean.uniforms.uNight.value = night01;\n    for (const m of this.materials) {\n      const u = m.uniforms;"],
+      ["    for (const m of this.materials) {\n      const u = m.uniforms;", `    this.ocean.uniforms.uNight.value = night01;
+    // Freeze the decorative surface phase, not weather, lighting, water level or the game clock.
+    const previousWaterTime = this.tikkPreviousWaterTime ?? 0;
+    if (!this.tikkReduceWaterMotion?.matches) this.tikkWaterPhase += time - previousWaterTime;
+    this.tikkPreviousWaterTime = time;
+    for (const m of this.materials) {
+      const u = m.uniforms;`],
+      ["      u.uTime.value = time;", "      u.uTime.value = this.tikkWaterPhase;"],
     ],
   },
   {
