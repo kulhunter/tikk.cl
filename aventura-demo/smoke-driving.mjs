@@ -92,6 +92,9 @@ try {
     const panel = document.getElementById(id);
     const progress = panel.querySelector('progress');
     const marker = g.worldRoot.getObjectByName(id);
+    const inner = marker.getObjectByName('tikk-driving-precision-ring');
+    const precisionRing = () => ({ width: +(inner.geometry.parameters.outerRadius - inner.geometry.parameters.innerRadius).toFixed(2),
+      color: inner.material.color.getHex() });
     const feedback = () => panel.querySelector('div').textContent.split(' · ');
     const cue = () => feedback()[0];
     const originalPosition = Object.getOwnPropertyDescriptor(g.player, 'position');
@@ -107,6 +110,7 @@ try {
       drive.update();
       const hold = { phase: panel.dataset.phase, visible: !progress.hidden, value: progress.value, color: marker.children[0].material.color.getHex() };
       const acquiring = cue();
+      const acquiringRing = precisionRing();
       g.state.vehicle.speedKmh = 2.4;
       drive.update();
       const slow = cue();
@@ -120,9 +124,10 @@ try {
       Object.defineProperty(g.player, 'position', { configurable: true, value: point });
       g.state.vehicle.speedKmh = 0;
       for (let i = 0; i < 4; i++) drive.update();
-      const ready = cue();
+      const ready = cue(), readyRing = precisionRing();
       g.state.vehicle.speedKmh = 22;
       drive.update();
+      const resetRing = precisionRing();
       const wrongLevel = (offset) => {
         Object.defineProperty(g.player, 'position', { configurable: true, value: { ...point, y: point.y + offset } });
         g.state.vehicle.speedKmh = 0;
@@ -130,7 +135,7 @@ try {
         const [message, metres] = feedback();
         return { message, metres, phase: panel.dataset.phase, progress: progress.value, stop: drive.next };
       };
-      return { brake, hold, reset, acquiring, slow, outside, ready, above: wrongLevel(6), below: wrongLevel(-8) };
+      return { brake, hold, reset, acquiring, acquiringRing, slow, outside, ready, readyRing, resetRing, above: wrongLevel(6), below: wrongLevel(-8) };
     } finally {
       if (originalPosition) Object.defineProperty(g.player, 'position', originalPosition);
       else delete g.player.position;
@@ -146,6 +151,9 @@ try {
     slow: 'Precisión: frena un poco más',
     outside: 'Precisión: centra el auto en el círculo azul',
     ready: 'Precisión lista: mantén la parada',
+    acquiringRing: { width: .12, color: 0x79ddff },
+    readyRing: { width: .38, color: 0xffdf91 },
+    resetRing: { width: .12, color: 0x79ddff },
     above: { message: 'El círculo está a otro nivel', metres: '6 m más abajo', phase: 'ahead', progress: 0, stop: 0 },
     below: { message: 'El círculo está a otro nivel', metres: '8 m más arriba', phase: 'ahead', progress: 0, stop: 0 },
   });

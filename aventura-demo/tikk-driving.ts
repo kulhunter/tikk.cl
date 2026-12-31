@@ -42,7 +42,9 @@ class PortDrive implements GameSystem {
   private readonly holdPaint = new MeshBasicMaterial({ color: 0xa3f9cf, side: DoubleSide, transparent: true, opacity: .92 });
   private readonly holdArc = new Mesh(this.holdRing, this.holdPaint);
   private readonly precisionRing = new RingGeometry(PRECISION_RADIUS - .12, PRECISION_RADIUS, 36);
+  private readonly readyRing = new RingGeometry(PRECISION_RADIUS - .38, PRECISION_RADIUS, 36);
   private readonly precisionPaint = new MeshBasicMaterial({ color: 0x79ddff, side: DoubleSide, transparent: true, opacity: .8 });
+  private readonly precisionMarker = new Mesh(this.precisionRing, this.precisionPaint);
   private readonly gemGeometry = new OctahedronGeometry(.54);
   private readonly paint = new MeshBasicMaterial({ color: MARKER_COLORS.ahead, side: DoubleSide, transparent: true, opacity: .84 });
   private readonly gem = new Mesh(this.gemGeometry, this.paint);
@@ -78,16 +80,15 @@ class PortDrive implements GameSystem {
     const ring = new Mesh(this.geometry, this.paint);
     ring.rotation.x = -Math.PI / 2;
     this.gem.position.y = 2.7;
-    const center = new Mesh(this.precisionRing, this.precisionPaint);
-    center.rotation.x = -Math.PI / 2;
-    center.position.y = .015;
-    center.name = 'tikk-driving-precision-ring';
+    this.precisionMarker.rotation.x = -Math.PI / 2;
+    this.precisionMarker.position.y = .015;
+    this.precisionMarker.name = 'tikk-driving-precision-ring';
     this.holdArc.rotation.x = -Math.PI / 2;
     this.holdArc.position.y = .02;
     this.holdArc.name = 'tikk-driving-hold-arc';
     this.holdArc.visible = false;
     this.holdRing.setDrawRange(0, 0);
-    this.marker.add(ring, this.gem, center, this.holdArc);
+    this.marker.add(ring, this.gem, this.precisionMarker, this.holdArc);
     this.marker.name = ID;
     this.marker.visible = false;
     g.worldRoot.add(this.marker);
@@ -211,6 +212,7 @@ class PortDrive implements GameSystem {
     this.holdRing.dispose();
     this.holdPaint.dispose();
     this.precisionRing.dispose();
+    this.readyRing.dispose();
     this.precisionPaint.dispose();
     this.gemGeometry.dispose();
     this.paint.dispose();
@@ -222,6 +224,14 @@ class PortDrive implements GameSystem {
   }
 
   private renderFeedback(phase: DrivePhase, value: number, active = true): void {
+    // Put the precision confirmation where drivers are looking: the road ring.
+    // Increased stroke width also distinguishes it without relying on color.
+    const ready = active && phase === 'holding' && this.precisionHold >= PRECISION_SETTLE;
+    const precisionGeometry = ready ? this.readyRing : this.precisionRing;
+    if (this.precisionMarker.geometry !== precisionGeometry) {
+      this.precisionMarker.geometry = precisionGeometry;
+      this.precisionPaint.color.setHex(ready ? 0xffdf91 : 0x79ddff);
+    }
     const color = MARKER_COLORS[phase];
     if (this.paint.color.getHex() !== color) this.paint.color.setHex(color);
     const phaseLabel = active ? phase : 'idle';
