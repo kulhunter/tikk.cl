@@ -168,6 +168,14 @@ const edits = [
     ],
   },
   {
+    path: 'src/systems/peds/brains/CivilianBrain.ts',
+    replacements: [
+      ["import { SidewalkNav } from './SidewalkNav';", "import { SidewalkNav } from './SidewalkNav';\nimport { waitForGatePedestrianSignal } from '../../../tikk-gate-crossing';"],
+      ["    if (this.nav.reached(ped.position)) this.nav.advance(graph, ctx.rng, null);\n    ped.moveToward(this.nav.target, this.type.walkSpeed);",
+       "    if (this.nav.reached(ped.position)) this.nav.advance(graph, ctx.rng, null);\n    if (waitForGatePedestrianSignal(ctx.game, ped.position, this.nav.target)) {\n      ped.stop();\n      return;\n    }\n    ped.moveToward(this.nav.target, this.type.walkSpeed);"],
+    ],
+  },
+  {
     path: 'src/world/Water.ts',
     replacements: [
       ["UniformsUtils, Vector3 }", "UniformsUtils, Vector3, Vector4 }"],
@@ -655,6 +663,7 @@ copyFileSync(join(here, 'tikk-world-state.ts'), join(root, 'src/tikk-world-state
 console.log('[tikk-world] copied autonomous world state bridge');
 copyFileSync(join(here, 'tikk-cinematic-visuals.ts'), join(root, 'src/tikk-cinematic-visuals.ts'));
 copyFileSync(join(here, 'tikk-street-detail.ts'), join(root, 'src/tikk-street-detail.ts'));
+copyFileSync(join(here, 'tikk-gate-crossing.ts'), join(root, 'src/tikk-gate-crossing.ts'));
 copyFileSync(join(here, 'tikk-weather-state.ts'), join(root, 'src/tikk-weather-state.ts'));
 console.log('[tikk-visual] copied CC0 cinematic PBR runtime');
 

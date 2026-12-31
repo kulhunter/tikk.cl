@@ -1,7 +1,7 @@
 import { AdditiveBlending, CanvasTexture, Color, Matrix4, MeshBasicMaterial, PlaneGeometry, IcosahedronGeometry, InstancedMesh, Mesh, Object3D, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3, type Texture, type TextureLoader } from 'three';
 import { Config } from './core/Config';
 import type { Game } from './core/Game';
-import type { TrafficLights, SignalState } from './systems/traffic/TrafficLights';
+import { gatePedestrianCrossing, gatePedestrianPermission } from './tikk-gate-crossing';
 import { GeometryBatch } from './gfx/GeometryBatch';
 
 export async function loadStreetAlbedo(loader: TextureLoader, root: URL, anisotropy: number, kind: 'asphalt' | 'concrete'): Promise<Texture> {
@@ -185,13 +185,7 @@ function addGateLampPools(game: Game): void {
 
 /** Tiny street hardware: same batch, one draw; flush to ground and non-blocking. */
 function addGatePedestrianSignals(game: Game): void {
-  const graph = game.world.roadGraph;
-  const node = graph.nodes.find(n => n.hasLight && n.position.x === -200 && n.position.z === -800);
-  if (!node) return;
-  const crossing = graph.crosswalks.find(c => c.nodeId === node.id && (() => {
-    const edge = graph.edges[c.edgeId];
-    return edge.kind === 'street' && graph.nodes[edge.a === node.id ? edge.b : edge.a].position.z > node.position.z;
-  })());
+  const crossing = gatePedestrianCrossing(game.world.roadGraph);
   if (!crossing) return;
 
   const plate = (walk: boolean): CanvasTexture => {
@@ -228,13 +222,9 @@ function addGatePedestrianSignals(game: Game): void {
   }
   heads.instanceMatrix.needsUpdate = true;
   heads.computeBoundingSphere();
-  const phase: SignalState = { green: null, yellow: false, timeToRed: Infinity };
   heads.onBeforeRender = () => {
-    const system = game.traffic as { lights?: TrafficLights } | undefined;
-    system?.lights?.stateFor(node.id, crossing.edgeId, phase);
     // WAIT through both clearance gaps and the yellow transition.
-    // This display does not alter turns, routing or collision.
-    const crossingOpen = phase.green === 'ew' && !phase.yellow;
+    const crossingOpen = gatePedestrianPermission(game, crossing) === true;
     mat.map = crossingOpen ? walk : wait;
     heads.userData.crossingOpen = crossingOpen;
   };
