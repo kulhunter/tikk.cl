@@ -3,6 +3,7 @@ main = "server/cloud.js"
 compatibility_date = "2026-06-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
+routes = [{ pattern = "tikk.cl/*", zone_name = "tikk.cl" }]
 [assets]
 directory = "./dist"
 binding = "ASSETS"

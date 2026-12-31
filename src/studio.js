@@ -1,7 +1,7 @@
 import './studio.css';
 import {games,createGame,play,tick,ranking} from './arcade.js';
 import {draw} from './draw.js';
-const q=new URLSearchParams(location.search),game=q.get('game'),g=games[game],obs=q.has('obs'),local=location.protocol==="https:"||location.port==="8787"||['127.0.0.1','localhost'].includes(location.hostname)&&location.port==='8787';
+const q=new URLSearchParams(location.search),game=q.get('game'),g=games[game],obs=q.has('obs'),local=location.protocol==="https:"||location.port==="8787"||location.port==="8788"||['127.0.0.1','localhost'].includes(location.hostname)&&location.port==='8787';
 const $=id=>document.getElementById(id),key='nexo-'+game;
 let live=local&&q.get('mode')==='live',s=createGame(game),sim=s,status={},channel='',last=0;
 document.title=g.title+' · Tikk';

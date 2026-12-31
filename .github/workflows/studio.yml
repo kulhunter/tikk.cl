@@ -31,3 +31,5 @@ jobs:
           curl -fsS "$HOST/api/me" -b /tmp/session | jq -e '.pro==false'
           curl -fsS "$HOST/api/state" -b /tmp/session | jq -e '.status.state=="idle"'
           rm /tmp/session
+          curl -fsS --retry 4 --retry-all-errors https://tikk.cl/api/health | jq -e '.app=="tikk"'
+          curl -fsS https://tikk.cl/ | grep -q 'Juegos para tu LIVE'
