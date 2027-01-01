@@ -14,6 +14,8 @@ const JOBS = [
 const CHOICES = [JOBS[1], JOBS[2], JOBS[0]];
 const COLORS = [0xaabfca, 0x8a603b, 0x527b87];
 const OFFSETS = [-.54, 0, .54];
+const PENDING_HEIGHT = .86;
+const SORTED_HEIGHT = .26;
 
 class Dispatch implements GameSystem {
   private readonly board = document.createElement('aside');
@@ -55,10 +57,15 @@ class Dispatch implements GameSystem {
     shelf.position.set(0, .62, 0);
     shelf.scale.set(1.63, .095, .56);
     this.mark.add(shelf);
+    const outgoing = new Mesh(this.box, this.trim);
+    outgoing.name = 'tikk-dispatch-outgoing-shelf';
+    outgoing.position.set(0, .035, 0);
+    outgoing.scale.set(1.63, .07, .56);
+    this.mark.add(outgoing);
     for (const [i, dx] of OFFSETS.entries()) {
       const crate = new Mesh(this.box, this.materials[i]);
       crate.name = `tikk-dispatch-crate:${i}`;
-      crate.position.set(dx, .86, 0);
+      crate.position.set(dx, PENDING_HEIGHT, 0);
       crate.scale.set(.48, .38, .53);
       this.mark.add(crate);
       this.crates.push(crate);
@@ -166,9 +173,9 @@ class Dispatch implements GameSystem {
       && !g.state.blips.some((b) => b.id === 'tikk-driving-run' || b.id === 'tikk-coast-run');
   }
 
-  /** The shelf represents pending orders; use the existing saved count, not a second state. */
+  /** Move each sorted crate onto the outbound shelf using the existing saved count. */
   private refreshCrates(): void {
-    this.crates.forEach((crate, index) => { crate.visible = index >= this.sorted; });
+    this.crates.forEach((crate, index) => { crate.position.y = index < this.sorted ? SORTED_HEIGHT : PENDING_HEIGHT; });
   }
 
   private updatePin(): void {
