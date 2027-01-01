@@ -189,6 +189,44 @@ try {
   assert.ok(splashes.length>0&&runoff.segments.some(p=>!p.splash&&p.high>runoff.ground+1));
   assert.ok(splashes.every(p=>p.endOutward>p.outward&&
     Math.abs(p.low-runoff.ground-.018)<.001&&Math.abs(p.high-p.low)<.001),'small splashes land at ground on the exposed side');
+  const contact=await frame.evaluate(()=>{
+    const g=window.__game, s=g.systems.get('tikk-port-atmosphere');
+    const spot=s.puddleGround[0], player=g.player, velocity=player.velocity, saved=velocity.clone();
+    const original=Object.getOwnPropertyDescriptor(player,'position');
+    const rain=g.worldRoot.getObjectByName('tikk-port-drizzle');
+    const at=(pos)=>Object.defineProperty(player,'position',{configurable:true,value:pos});
+    try{
+      s.ripple=null;
+      at({...spot,y:spot.y+3});
+      velocity.set(1,0,0);
+      s.stepRipple(0);
+      const elevated=s.ripple===null;
+      at(spot);
+      velocity.set(0,0,0);
+      s.stepRipple(0);
+      const standing=s.ripple===null;
+      s.moveRain(0,.12);
+      const baseline=rain.geometry.drawRange.count;
+      velocity.set(1,0,0);
+      s.stepRipple(0);
+      const started=s.ripple!==null;
+      s.moveRain(0,.12);
+      const extra=rain.geometry.drawRange.count-baseline;
+      const radius=()=>rain.geometry.attributes.position.array[rain.geometry.drawRange.count*3-48]-spot.x;
+      const first=radius();
+      velocity.set(0,0,0);
+      s.stepRipple(.15);
+      s.moveRain(0,.12);
+      const grown=radius()>first+.04;
+      s.stepRipple(.24);
+      return {elevated,standing,started,extra,grown,expired:s.ripple===null};
+    }finally{
+      s.ripple=null;
+      velocity.copy(saved);
+      if(original)Object.defineProperty(player,'position',original);else delete player.position;
+    }
+  });
+  assert.deepEqual(contact,{elevated:true,standing:true,started:true,extra:16,grown:true,expired:true});
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await frame.waitForFunction(() => window.__game.worldRoot.getObjectByName('tikk-port-drizzle')?.visible === false);
   const reduced = await frame.evaluate(() => {

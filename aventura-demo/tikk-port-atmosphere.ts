@@ -13,6 +13,8 @@ const SPREAD = 125;
 const CAP = 24;
 const DROP_COUNT = 160;
 const DRIPS_PER_ROOF = 7;
+const RIPPLE_EDGES = 8;
+const RIPPLE_SECONDS = .36;
 const RAIN_SIZE = 15;
 const DAY_HAZE = new Color('#aebbc2');
 const NIGHT_HAZE = new Color('#304a65');
@@ -66,6 +68,8 @@ class PortAtmosphere implements GameSystem {
   private readonly tint = new Color();
   private readonly roofs: Roof[] = [];
   private readonly nearbyRoofs: Roof[] = [];
+  private readonly puddleGround: { x: number; y: number; z: number; fx: number; fz: number; width: number; length: number }[] = [];
+  private ripple: { x: number; y: number; z: number; left: number } | null = null;
   private readonly centers: { x: number; z: number }[] = [];
   private readonly puddleGeometry = new PlaneGeometry(1, 1);
   private mask?: DataTexture;
@@ -76,7 +80,7 @@ class PortAtmosphere implements GameSystem {
   });
   private readonly puddles = new InstancedMesh(this.puddleGeometry, this.puddleMaterial, CAP);
   private readonly dropData = new Float32Array(DROP_COUNT * 3);
-  private readonly segments = new Float32Array((DROP_COUNT + PORT.length * DRIPS_PER_ROOF) * 6);
+  private readonly segments = new Float32Array((DROP_COUNT + PORT.length * DRIPS_PER_ROOF + RIPPLE_EDGES) * 6);
   private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly rainGeometry = new BufferGeometry();
   private readonly rainMaterial = new LineBasicMaterial({ color: '#a4bdcc', transparent: true, depthWrite: false });
@@ -165,6 +169,7 @@ class PortAtmosphere implements GameSystem {
     this.root.visible = amount > .015;
     if (!this.root.visible) {
       this.rainOriginY = Number.NaN;
+      this.ripple = null;
       if (g.scene.fog === this.coastFog) g.scene.fog = day.fog;
       return;
     }
@@ -180,8 +185,33 @@ class PortAtmosphere implements GameSystem {
     this.puddleMaterial.opacity = .52 * amount;
     // Keep damp surfaces, fog and shelter feedback without close-camera motion.
     this.rain.visible = drops > .08 && !this.reduceMotion.matches;
-    if (this.rain.visible) this.moveRain(dt, drops);
-    else this.rainOriginY = Number.NaN;
+    if (this.rain.visible) {
+      this.stepRipple(dt);
+      this.moveRain(dt, drops);
+    } else {
+      this.rainOriginY = Number.NaN;
+      this.ripple = null;
+    }
+  }
+
+  private stepRipple(dt: number): void {
+    const player = this.game.player, p = player.position, v = player.velocity;
+    if (!player.isAlive || player.isMounted) { this.ripple = null; return; }
+    if (this.ripple) {
+      this.ripple.left = Math.max(0, this.ripple.left - dt);
+      if (this.ripple.left > 0) return;
+      this.ripple = null;
+    }
+    if (Math.hypot(v.x, v.z) < .55 || Math.abs(v.y) > 1.55) return;
+    for (const water of this.puddleGround) {
+      const dx = p.x - water.x, dz = p.z - water.z;
+      if (Math.abs(p.y - water.y) > .18 || Math.abs(dx) > 2.25 || Math.abs(dz) > 2.25) continue;
+      const across = (dx * water.fz - dz * water.fx) / water.width;
+      const along = (dx * water.fx + dz * water.fz) / water.length;
+      if (across * across + along * along > .78) continue;
+      this.ripple = { x: p.x, y: water.y + Config.world.roadSurfaceY + .03, z: p.z, left: RIPPLE_SECONDS };
+      return;
+    }
   }
 
   private plantPuddles(): void {
@@ -206,7 +236,9 @@ class PortAtmosphere implements GameSystem {
         // Long/low puddles in lane direction; they do not alter drive friction or collision.
         dummy.position.set(x, y + Config.world.roadSurfaceY + .005, z);
         dummy.rotation.set(-Math.PI / 2, 0, Math.atan2(forward.x, forward.z));
-        dummy.scale.set(.54 + random(i + 6) * .54, 1.4 + random(i + 20) * 2.8, 1);
+        const width = .54 + random(i + 6) * .54, length = 1.4 + random(i + 20) * 2.8;
+        dummy.scale.set(width, length, 1);
+        this.puddleGround.push({ x, y, z, fx: forward.x, fz: forward.z, width: width / 2, length: length / 2 });
         dummy.updateMatrix();
         this.puddles.setMatrixAt(count++, dummy.matrix);
       }
@@ -294,6 +326,20 @@ class PortAtmosphere implements GameSystem {
           this.segments[j + 4] = splash ? impact : Math.min(roof.lipY, y + .13);
           this.segments[j + 5] = z + splash * roof.vz / outward;
         }
+      }
+    }
+    if (this.ripple) {
+      const { x, y, z, left } = this.ripple;
+      const radius = MathUtils.lerp(.06, .23, 1 - left / RIPPLE_SECONDS);
+      for (let i = 0; i < RIPPLE_EDGES; i++) {
+        const a = i * Math.PI * 2 / RIPPLE_EDGES, b = (i + 1) * Math.PI * 2 / RIPPLE_EDGES;
+        const j = count++ * 6;
+        this.segments[j] = x + radius * Math.cos(a);
+        this.segments[j + 1] = y;
+        this.segments[j + 2] = z + radius * Math.sin(a);
+        this.segments[j + 3] = x + radius * Math.cos(b);
+        this.segments[j + 4] = y;
+        this.segments[j + 5] = z + radius * Math.sin(b);
       }
     }
     this.rainMaterial.opacity = .48 * intensity;
