@@ -29,6 +29,20 @@ export function gatePedestrianPermission(game: Game, crossing: Crosswalk): boole
   return phase.green === 'ew' && !phase.yellow;
 }
 
+/** Show the signal at either curb, not while crossing or on another level. */
+export function nearbyGatePedestrianPermission(game: Game, pos: V3): boolean | null {
+  if (Math.abs(pos.x + 200) > 14 || Math.abs(pos.z + 800) > 26 || !game.systems.has('world')) return null;
+  const c = gatePedestrianCrossing(game.world.roadGraph);
+  if (!c || Math.abs(pos.y - c.a.y) > .65) return null;
+  const vx = c.b.x - c.a.x, vz = c.b.z - c.a.z, len = Math.hypot(vx, vz);
+  if (len < 1) return null;
+  const dx = pos.x - c.a.x, dz = pos.z - c.a.z;
+  const along = (dx * vx + dz * vz) / len;
+  const lateral = Math.abs(dx * vz - dz * vx) / len;
+  if (lateral > 1.8 || !((along >= -2.4 && along <= .04) || (along >= len - .04 && along <= len + 2.4))) return null;
+  return gatePedestrianPermission(game, c);
+}
+
 export function waitForGatePedestrianSignal(game: Game, pos: V3, target: V3): boolean {
   if (Math.abs(pos.x + 200) > 14 || Math.abs(pos.z + 800) > 26) return false;
   const c = gatePedestrianCrossing(game.world.roadGraph);

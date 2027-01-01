@@ -3,6 +3,7 @@ import type { V3 } from '../../core/entities';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import { VehicleConfig } from '../../systems/vehicles/config';
 import { VEHICLE_EXIT_OBSTRUCTED } from '../../systems/vehicles/SafeVehicleExit';
+import { nearbyGatePedestrianPermission } from '../../tikk-gate-crossing';
 import './touch.css';
 
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD'] as const;
@@ -29,6 +30,7 @@ class Touch implements GameSystem {
   private speedText = '';
   private readonly lookHint = document.createElement('span');
   private readonly nearby = document.createElement('div');
+  private readonly crossingStatus = document.createElement('div');
   private readonly look = document.createElement('div');
   private readonly controls = document.createElement('div');
   private readonly vehicleHint = document.createElement('div');
@@ -124,6 +126,9 @@ class Touch implements GameSystem {
     this.lookHint.textContent = 'Desliza para mirar';
     this.lookHint.setAttribute('aria-hidden', 'true');
     this.look.append(this.lookHint);
+    this.crossingStatus.className = 'tikk-touch-crossing-status';
+    this.crossingStatus.setAttribute('role', 'status');
+    this.crossingStatus.setAttribute('aria-atomic', 'true');
     this.nearby.className = 'tikk-touch-nearby';
     this.nearby.hidden = true;
     this.nearbyButton = this.button(this.nearby, 'Interactuar');
@@ -282,7 +287,7 @@ class Touch implements GameSystem {
     this.button(this.dialogueTools, 'Continuar diálogo', () => this.tap('Space'));
     this.button(this.dispatchTools, 'Cerrar despacho', () => this.tap('KeyN'));
 
-    this.play.append(this.look, this.stick, this.controls, this.tools, this.actions, this.nearby);
+    this.play.append(this.look, this.stick, this.controls, this.tools, this.actions, this.nearby, this.crossingStatus);
     this.root.append(this.play, this.modalTools, this.dialogueTools, this.dispatchTools);
     ui.append(this.root);
 
@@ -428,6 +433,13 @@ class Touch implements GameSystem {
     if (this.talkControlShown !== talk) this.talkButton.hidden = !(this.talkControlShown = talk);
     if (this.raceControlShown !== race) this.driveButton.hidden = !(this.raceControlShown = race);
     this.refreshNearby(ready);
+    const crossing = ready && this.actions.hidden && this.game.player.isAlive && !this.game.player.isMounted && this.game.state.interior === null
+      ? nearbyGatePedestrianPermission(this.game, this.game.player.position) : null;
+    const text = crossing === null ? '' : 'Semáforo peatonal · ' + (crossing ? 'Verde' : 'Rojo');
+    if (this.crossingStatus.textContent !== text) {
+      this.crossingStatus.textContent = text;
+      this.crossingStatus.classList.toggle('is-open', crossing === true);
+    }
   }
 
   dispose(): void {

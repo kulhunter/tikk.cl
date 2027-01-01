@@ -100,7 +100,7 @@ try {
     const oldUpdate=lights.update, progress=()=>walker.position.clone().sub(outside).dot(unit);
     lights.update=()=>{};
     lights.time=red;
-    window.pedCrossingTest={walker,brain,target,progress,red,green,oldUpdate};
+    window.pedCrossingTest={walker,brain,target,progress,red,green,oldUpdate,outside,stripe};
     return {at:g.time.elapsed, start:progress()};
   });
   await frame.waitForFunction(at=>window.__game.time.elapsed-at>.75,sample.at);
@@ -124,6 +124,31 @@ try {
     return f.brain.nav.target.equals(f.target);
   });
   assert.equal(persisted,true,'the walker keeps the planned route through both signal changes');
+  const phaseStatus=page.frameLocator('#world').locator('.tikk-touch-crossing-status');
+  const hud=await frame.evaluate(()=>{
+    const g=window.__game,f=window.pedCrossingTest,touch=g.systems.get('tikk-touch');
+    const lights=g.traffic.lights,t=lights.time;
+    const own=Object.getOwnPropertyDescriptor(g.player,'position');
+    const state=document.querySelector('.tikk-touch-crossing-status');
+    const at=(pos,time)=>{
+      Object.defineProperty(g.player,'position',{value:pos,configurable:true});
+      lights.time=time;
+      touch.update();
+      return state.textContent;
+    };
+    try{
+      return [at(f.outside,f.red), at(f.outside,f.green), at(f.target,f.green),
+        at(f.stripe.a.clone().lerp(f.stripe.b,.5),f.green),
+        at(f.outside.clone().add({x:0,y:3,z:0}),f.green)];
+    }finally{
+      if(own) Object.defineProperty(g.player,'position',own);
+      else delete g.player.position;
+      lights.time=t;
+      touch.update();
+    }
+  });
+  assert.deepEqual(hud,['Semáforo peatonal · Rojo','Semáforo peatonal · Verde','Semáforo peatonal · Verde','','']);
+  assert.equal(await phaseStatus.getAttribute('role'),'status');
   assert.deepEqual(errors,[]);
   console.log('Pedestrian crossing signals from mobile homepage:',proof);
 } finally { await browser.close(); }

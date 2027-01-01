@@ -478,3 +478,19 @@
   text-align: center;
   pointer-events: none;
 }
+
+.tikk-touch-crossing-status {
+  position: absolute;
+  top: calc(var(--touch-safe-top) + 51px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 28px);
+  color: #ffe8d7;
+  background: #38231fed;
+  border-radius: 7px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tikk-touch-crossing-status:not(:empty) { padding: 5px 8px; border: 1px solid #f8b1a477; }
+.tikk-touch-crossing-status.is-open { color: #d8fff0; background: #123730ed; border-color: #8fe8cc88; }
