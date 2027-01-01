@@ -77,6 +77,7 @@ class Touch implements GameSystem {
   private suppressVehicleClickUntil = 0;
   private exitPress: { armed: boolean; seenFixed: boolean; attempts: number; gap: number } | null = null;
   private talkButton!: HTMLButtonElement;
+  private shiftReadButton!: HTMLButtonElement;
   private lastTalkHintAt = -Infinity;
   private endDialogueButton!: HTMLButtonElement;
   private lightsButton!: HTMLButtonElement;
@@ -213,6 +214,10 @@ class Touch implements GameSystem {
     this.sprintLockButton.title = 'Corre con un solo dedo; vuelve a tocar para desactivar';
     this.button(this.actions, 'Interactuar', () => this.action('KeyE'));
     this.talkButton = this.button(this.actions, 'Conversar', () => this.tryTalk());
+    this.shiftReadButton = this.button(this.actions, 'Leer turno', () => {
+      if (this.shiftPrompt()) this.action('KeyU');
+    });
+    this.shiftReadButton.hidden = true;
     this.coastButton = this.button(this.actions, 'Encargo de la Costa', () => this.action('KeyJ'));
     this.leaveCoastButton = this.button(this.actions, 'Salir del encargo', () => this.action('KeyX'));
     this.leaveCoastButton.hidden = true;
@@ -398,7 +403,10 @@ class Touch implements GameSystem {
       this.stickHint.textContent = this.mounted ? 'Girar' : 'Mover';
       this.stick.setAttribute('aria-label', this.mounted ? 'Volante táctil: gira a izquierda o derecha' : 'Joystick de movimiento');
     }
-    if (!this.actions.hidden) this.refreshVehicleActions();
+    if (!this.actions.hidden) {
+      this.refreshVehicleActions();
+      this.refreshShiftAction();
+    }
     const car = ready && this.mounted ? this.game.vehicles?.playerVehicle : null;
     const speed = car?.isAlive ? car.state : null;
     this.showPedalFeedback(Boolean(speed));
@@ -727,8 +735,21 @@ class Touch implements GameSystem {
     this.modeButton?.setAttribute('aria-expanded', String(open));
     if (open) {
       this.refreshVehicleActions();
+      this.refreshShiftAction();
       this.refreshNearby(false);
     }
+  }
+
+  private shiftPrompt(): string | null {
+    const g = this.game;
+    return this.playing && !g.input.isBlocked && !g.player.isMounted && g.player.isAlive
+      ? g.state.prompts.find(p => p.key === 'KeyU')?.text ?? null : null;
+  }
+
+  private refreshShiftAction(): void {
+    const label = this.shiftPrompt();
+    this.shiftReadButton.hidden = !label;
+    if (label && this.shiftReadButton.textContent !== label) this.shiftReadButton.textContent = label;
   }
 
   private refreshVehicleActions(): void {

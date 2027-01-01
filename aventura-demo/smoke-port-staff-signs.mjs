@@ -109,6 +109,30 @@ try {
     window.__TIKK_WORLD_STATE__.npcs.find(n => n.id === 'resident-3').goal = 'work';
   });
   await frame.waitForFunction(name => window.__game.worldRoot.getObjectByName(name)?.userData.staffStatus === 'on-way', sign);
+  const route = await frame.evaluate(() => {
+    const g = window.__game, resident = g.peds.all.find(p => p.brain?.residentId === 'resident-3');
+    // Freeze this observed walking-to-work phase while we tap through the real touch menu.
+    resident.brain.update = ped => ped.stop();
+    const {door,doorHeading}=g.world.landmarks.byId('store_gellhorn');
+    g.player.teleport({x:door.x+Math.sin(doorHeading),y:door.y,z:door.z+Math.cos(doorHeading)});
+    const pin={x:door.x+75,y:door.y,z:door.z+55};
+    g.navigation.setWaypoint(pin);
+    return pin;
+  });
+  const menu = view.getByRole('button', {name:'Acciones',exact:true});
+  await frame.waitForFunction(()=>{
+    const keys=window.__game.state.prompts.map(p=>p.key);
+    return keys.includes('KeyN')&&keys.includes('KeyU');
+  });
+  const nearby=view.locator('.tikk-touch-nearby button');
+  await nearby.waitFor();
+  assert.match(await nearby.textContent(),/^(Abrir despacho|Hablar con .+)$/);
+  await menu.tap();
+  const shift = view.locator('#tikk-touch-actions').getByRole('button',{name:'Leer turno: Almacén La Dársena',exact:true});
+  await shift.tap();
+  await view.getByText('Almacén La Dársena · En camino al puesto',{exact:true}).waitFor();
+  assert.equal(await menu.getAttribute('aria-expanded'),'false');
+  assert.deepEqual(await frame.evaluate(()=>({...window.__game.navigation.waypoint})),route);
   const commuting = await paint();
   assert.ok(commuting.version > offDuty.version);
   assert.notDeepEqual(commuting.chip, offDuty.chip, 'commute changes the actual painted chip from off duty');
