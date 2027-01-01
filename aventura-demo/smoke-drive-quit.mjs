@@ -33,15 +33,26 @@ try {
     g.vehicles.spawn('sedan',{x:p.x+2.4,y:p.y+.12,z:p.z},g.player.heading);
   });
   await button('Subir').evaluate(control=>{
+    let prior;
     control.addEventListener('pointerup',()=>{
       const velocity=window.__game.player.velocity;
-      const prior=velocity.y;
+      prior=velocity.y;
       velocity.y=3.8;
-      queueMicrotask(()=>{velocity.y=prior;});
     },{capture:true,once:true});
+    control.addEventListener('pointerup',()=>{
+      const g=window.__game;
+      // Native dispatch can run a microtask checkpoint between capture and the
+      // game's receiver. Restore only after the already-registered game listener.
+      window.airborneEntryTap={velocity:g.player.velocity.y,
+        hint:document.querySelector('.tikk-touch-vehicle-hint')?.textContent,
+        mounted:g.player.isMounted,pending:g.vehicles.entryPending};
+      g.player.velocity.y=prior;
+    },{once:true});
   });
   await button('Subir').tap();
-  await ui.getByRole('status').filter({hasText:'Pisa suelo firme para subir.'}).waitFor();
+  assert.deepEqual(await frame.evaluate(()=>window.airborneEntryTap),
+    {velocity:3.8,hint:'Pisa suelo firme para subir.',mounted:false,pending:false});
+  await ui.getByRole('status').filter({hasText:'Pisa suelo firme para subir.'}).waitFor({timeout:2500});
   assert.equal(await frame.evaluate(()=>window.__game.vehicles.entryPending||window.__game.player.isMounted),false);
   const entryOrigin = await button('Subir').evaluate(control => {
     const g = window.__game, p = g.player.position;
