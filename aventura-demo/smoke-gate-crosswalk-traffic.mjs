@@ -65,7 +65,7 @@ try {
       const f = window.__tikkCrosswalk, car = f.car;
       const bumper = car.position.z + Math.cos(car.heading) * (car.length / 2);
       return { speed: car.state.speedMs, signed: car.state.forwardSpeed, z: car.position.z,
-        clear: (f.stripeZ - bumper) * f.direction.z, light: car.driver?.stoppedForLight, x: car.position.x, throttle: car.controls.throttle };
+        clear: (f.stripeZ - bumper) * f.direction.z, light: car.driver?.stoppedForLight, x: car.position.x, throttle: car.controls.throttle, brake: car.controls.brake };
     });
     await frame.waitForFunction(() => {
       const car = window.__tikkCrosswalk.car;
@@ -96,16 +96,27 @@ try {
         'yields on green to a real pedestrian on the zebra: '+JSON.stringify(greenHeld));
       await frame.evaluate(()=>{
         const g=window.__game, f=window.__tikkCrosswalk;
-        const direction=f.walk.b.clone().sub(f.walk.a).normalize();
-        const curb=f.walk.b.clone().addScaledVector(direction,1.75);
+        const {a,b}=f.walk;
+        const fartherA=Math.abs(a.x-f.car.position.x)>Math.abs(b.x-f.car.position.x);
+        const far=fartherA?a:b, near=fartherA?b:a;
+        const inward=near.clone().sub(far).normalize();
+        const painted=far.clone().addScaledVector(inward,1);
+        const curb=far.clone().addScaledVector(inward,-1.75);
         f.walker.teleport(curb);
         f.danCurb=curb;
-        g.player.teleport(f.walk.a.clone().lerp(f.walk.b,.5));
+        // Isolate crosswalk priority from ordinary braking for Dan in this car's lane.
+        if (Math.abs(painted.x-f.car.position.x)<3) throw Error('Dan fixture is still in the driver lane');
+        g.player.teleport(painted);
+        g.traffic.lights.time=f.greenTime;
+        f.update(0);
+        if (!g.traffic.lights.isGreen(f.node.id,f.edge.id) || !g.traffic.gateZebraOccupied(f.node.id,f.edge.id))
+          throw Error('Dan must occupy the actual green-light zebra before observing the physical hold');
         f.danStarted=g.time.elapsed;
       });
       await frame.waitForFunction(()=>window.__game.time.elapsed-window.__tikkCrosswalk.danStarted>.8);
       const heldForDan=await sample();
-      assert.ok(heldForDan.light && heldForDan.clear>.18 && Math.abs(heldForDan.z-held.z)<.35,
+      assert.ok(heldForDan.light && heldForDan.throttle===0 && heldForDan.brake>.8 &&
+        heldForDan.clear>.18 && Math.abs(heldForDan.z-held.z)<.35,
         'green-light traffic waits when Dan occupies the painted crossing: '+JSON.stringify(heldForDan));
       await frame.evaluate(()=>{
         const g=window.__game,f=window.__tikkCrosswalk;
