@@ -160,6 +160,21 @@ const edits = [
   {
     path: 'src/systems/navigation/index.ts',
     replacements: [
+      ["    if (dx * dx + dz * dz < N.arriveDistance * N.arriveDistance) {", `    if (dx * dx + dz * dz < N.arriveDistance * N.arriveDistance && this.reachedWaypointLevel(p.y)) {`],
+      ["  // --- Internals ---", `  private reachedWaypointLevel(playerY: number): boolean {
+    const point = this.waypointPos;
+    if (Math.abs(playerY - point.y) <= 2.5) return true;
+    // Physical targets know their floor, unlike freehand map pins (whose Y is a
+    // placeholder). Match only exact known coordinates without expanding save data.
+    for (const blip of this.blipMap.values()) {
+      if (blip === this.waypointBlip) continue;
+      const target = blip.position;
+      if (point.x === target.x && point.y === target.y && point.z === target.z) return false;
+    }
+    return true;
+  }
+
+  // --- Internals ---`],
       ["  private distanceAlong = 0;", "  private distanceAlong = 0;\n  private tikkPlanX = 0;\n  private tikkPlanZ = 0;"],
       ["    const from = this.game.player.position;\n    const target = this.waypointPos;", `    const from = this.game.player.position;
     this.tikkPlanX = from.x;

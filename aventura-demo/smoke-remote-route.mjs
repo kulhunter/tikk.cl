@@ -78,6 +78,33 @@ try{
   await canvas.waitFor({state:'hidden',timeout:5000});
   await f.waitForFunction(()=>!window.__game.input.isBlocked);
   assert.deepEqual((await read()).pin,first.pin);
+  const floors=await f.evaluate(manual=>{
+    const g=window.__game, nav=g.navigation, player=g.player;
+    const point=g.state.blips.find(b=>b.id==='tikk-port:waffle_hut')?.position;
+    if(!point)throw Error('Real port entrance map pin not found');
+    const original=Object.getOwnPropertyDescriptor(player,'position');
+    const move=(p)=>{
+      Object.defineProperty(player,'position',{configurable:true,value:p});
+      nav.strayTimer=0;
+      nav.update();
+      return nav.waypoint?{...nav.waypoint}:null;
+    };
+    try{
+      nav.setWaypoint(point);
+      const above=move({...point,y:point.y+7});
+      const below=move({...point,y:point.y-7});
+      const atDoor=move(point);
+      nav.setWaypoint(manual);
+      const freehand=move({...manual,y:manual.y+11});
+      return {point:{...point},above,below,atDoor,freehand};
+    }finally{
+      if(original)Object.defineProperty(player,'position',original);else delete player.position;
+    }
+  },first.pin);
+  assert.deepEqual(floors.above,floors.point);
+  assert.deepEqual(floors.below,floors.point);
+  assert.equal(floors.atDoor,null,'arriving on the correct floor clears the physical destination');
+  assert.equal(floors.freehand,null,'freehand map pins still clear without a reliable altitude');
   assert.deepEqual(errors,[]);
   console.log('Real home and mobile map: one initial plan, stationary rechecks bounded, route replans after moving, no lost waypoint.',{before:first.distance,after:returned.distance});
 }finally{await browser.close();}
