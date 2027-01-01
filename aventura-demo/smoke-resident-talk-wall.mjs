@@ -88,14 +88,23 @@ try {
   assert.equal(otherName,await prompt(),'the button names the actual resident');
   assert.equal(await acknowledges('other'),true,'a clear approach across the low curb still gets a glance');
 
-  // A different resident becomes closer while the player's thumb is still down.
+  // A marginally closer neighbor must not change a reachable prompt.
+  await inner.evaluate(()=>{
+    const g=window.__game,{near,pt,wall}=window.fixture;
+    g.physics.removeCollider(wall);near.teleport(pt(2.48));window.fixture.t=g.time.realElapsed;
+  });
+  await wait();
+  assert.equal(await prompt(),otherName,'a 17 cm tie keeps the selected neighbor');
+  assert.equal(await talk.textContent(),otherName);
+
+  // A clearly closer resident still changes the target while the thumb is down.
   const cdp=await page.context().newCDPSession(page);
   const target=await talk.boundingBox();
   const finger={id:1,x:target.x+target.width/2,y:target.y+target.height/2};
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[finger]});
   await inner.evaluate(()=>{
-    const g=window.__game,{near,pt,wall}=window.fixture;
-    g.physics.removeCollider(wall);near.teleport(pt(1.35));
+    const {near,pt}=window.fixture;
+    near.teleport(pt(1.35));
   });
   await inner.waitForFunction(text=>{
     const name=window.__game.state.prompts.find(p=>p.key==='KeyY')?.text;

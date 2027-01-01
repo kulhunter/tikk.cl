@@ -496,6 +496,13 @@ function updateInteraction(game:Game,access:TalkAccess):void {
   if(promptedResident){ui.clearPrompt(TALK_KEY);promptedResident=null;}
   return;
  }
+ // Keep the reachable name stable while neighbors jostle across a near tie.
+ // A real obstruction, disappearance or large change still switches immediately.
+ const current=promptedResident ? residentPeds.get(promptedResident) : undefined;
+ if(current&&current!==nearest&&current.ped.isAlive&&current.ped.brain===current.brain){
+  const pos=current.ped.position, distance=pos.distanceTo(player);
+  if(distance<3.1&&distance<=Math.sqrt(best)+.35&&access.allows(game,player,pos))nearest=current;
+ }
  if(promptedResident!==nearest.resident.id){
   promptedResident=nearest.resident.id;
   ui.prompt(TALK_KEY,'Hablar con '+nearest.resident.name);
