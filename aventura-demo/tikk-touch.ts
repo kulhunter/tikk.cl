@@ -25,6 +25,7 @@ class Touch implements GameSystem {
   private readonly thumb = document.createElement('span');
   private readonly stickHint = document.createElement('span');
   private readonly speedReadout = document.createElement('span');
+  private readonly headlightReadout = document.createElement('span');
   private speedText = '';
   private readonly lookHint = document.createElement('span');
   private readonly nearby = document.createElement('div');
@@ -112,7 +113,11 @@ class Touch implements GameSystem {
     // A changing display is not a live announcement and does not take focus.
     this.speedReadout.setAttribute('aria-hidden', 'true');
     this.speedReadout.hidden = true;
-    this.stick.append(this.thumb, this.stickHint, this.speedReadout);
+    this.headlightReadout.className = 'tikk-touch-headlight-status';
+    // The Luces switch already exposes its pressed state to assistive technology.
+    this.headlightReadout.setAttribute('aria-hidden', 'true');
+    this.headlightReadout.hidden = true;
+    this.stick.append(this.thumb, this.stickHint, this.speedReadout, this.headlightReadout);
     this.look.className = 'tikk-touch-look';
     this.look.setAttribute('aria-label', 'Arrastra para mirar');
     this.lookHint.className = 'tikk-touch-look-hint';
@@ -394,6 +399,15 @@ class Touch implements GameSystem {
       if (this.speedText !== text) {
         this.speedText = this.speedReadout.textContent = text;
         this.speedReadout.classList.toggle('is-reversing', reverse);
+      }
+    }
+    const showHeadlights = Boolean(speed && !speed.wrecked && (this.game.world?.night01 ?? 0) >= .25);
+    if (this.headlightReadout.hidden === showHeadlights) this.headlightReadout.hidden = !showHeadlights;
+    if (showHeadlights && speed) {
+      const label = speed.lightsOn ? 'Faros sí' : 'Faros no';
+      if (this.headlightReadout.textContent !== label) {
+        this.headlightReadout.textContent = label;
+        this.headlightReadout.classList.toggle('is-unlit', !speed.lightsOn);
       }
     }
     // Integrating a subset of features must not expose inert shortcuts.

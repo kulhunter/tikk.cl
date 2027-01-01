@@ -26,6 +26,8 @@ try {
   await button('Jugar como Dan').tap({ timeout: 60000 });
   const frame = page.frames().find(f => f.url().includes('/aventura-demo/leonida/'));
   await button('Subir').waitFor();
+  const headlightStatus = view.locator('.tikk-touch-headlight-status');
+  assert.equal(await headlightStatus.isVisible(), false);
   const skipGuide = button('Ahora no');
   if (await skipGuide.isVisible()) await skipGuide.tap();
   await button('Acciones').tap();
@@ -53,6 +55,16 @@ try {
       beam.visible && beam.scale.z === 1 && Math.abs(beam.position.x - p.x) < .15 &&
       beam.position.z - p.z > 7 && beam.position.z - p.z < 12;
   }, null, { timeout: 10000 });
+  await view.getByText('Faros sí', { exact: true }).waitFor();
+  for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
+    await page.setViewportSize(viewport);
+    const status = await headlightStatus.boundingBox();
+    const speed = await view.locator('.tikk-touch-speed').boundingBox();
+    assert.ok(status && speed && status.y >= speed.y + speed.height - 1 &&
+      status.x >= 0 && status.y >= 0 && status.x + status.width <= viewport.width &&
+      status.y + status.height <= viewport.height, 'night status fits below speed in both orientations');
+  }
+  await page.setViewportSize(process.env.TIKK_LANDSCAPE === '1' ? { width: 568, height: 320 } : { width: 320, height: 568 });
   const proof = await frame.evaluate(() => {
     const g = window.__game, r = g.renderer, car = g.vehicles.playerVehicle;
     const wash = g.worldRoot.getObjectByName('tikk-player-headlights');
@@ -181,15 +193,18 @@ try {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await light(true).tap();
   await light(false).waitFor();
+  await view.getByText('Faros no', { exact: true }).waitFor();
   await frame.waitForFunction(() => !window.__game.worldRoot.getObjectByName('tikk-player-headlights').visible);
   assert.ok(await frame.evaluate(() => window.__lightTapSpeeds[0] > .25), 'the first light tap was made while moving');
   await light(false).tap();
   await light(true).waitFor();
   await frame.waitForFunction(washVisible);
+  await view.getByText('Faros sí', { exact: true }).waitFor();
   await button('Acciones').tap();
   await frame.evaluate(() => window.__game.vehicles.playerVehicle.teleport({ x: -198.25, y: .05, z: -780 }, 0));
   await frame.evaluate(() => { window.__game.time.setHour(12); });
   await frame.waitForFunction(() => !window.__game.worldRoot.getObjectByName('tikk-player-headlights').visible);
+  await headlightStatus.waitFor({ state: 'hidden' });
   await frame.evaluate(() => { window.__game.time.setHour(23); });
   await frame.waitForFunction(washVisible);
   await button('Bajar').tap();
@@ -198,6 +213,7 @@ try {
   assert.equal(await frame.evaluate(washVisible), false);
   await button('Acciones').tap();
   assert.equal(await button('Luces').isVisible(), false);
+  assert.equal(await headlightStatus.isVisible(), false);
   assert.deepEqual(faults, []);
   delete proof.pngs;
   console.log('Mobile homepage headlight wash: one draw; a static fence and parked car cap the wash, open road restores it; off/day/exit hide it.', proof);
