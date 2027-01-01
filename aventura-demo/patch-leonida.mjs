@@ -113,7 +113,9 @@ const edits = [
   {
     path: 'src/systems/vehicles/PlayerControl.ts',
     replacements: [
-      ["import { VehicleConfig } from './config';", "import { VehicleConfig } from './config';\nimport { safeVehicleExit, VEHICLE_EXIT_OBSTRUCTED } from './SafeVehicleExit';\nimport { hasVehicleEntryAccess } from './VehicleEntryAccess';"],
+      ["import { VehicleConfig } from './config';", "import { VehicleConfig } from './config';\nimport { safeVehicleExit, VEHICLE_EXIT_OBSTRUCTED } from './SafeVehicleExit';\nimport { hasVehicleEntryAccess, hasVehicleEntryFooting } from './VehicleEntryAccess';"],
+      ["    return g.player.isAlive && g.state.interior === null && !g.input.isBlocked;", "    return g.player.isAlive && g.state.interior === null && !g.input.isBlocked && hasVehicleEntryFooting(g.player.velocity.y);"],
+      ["    if (!v.isAlive || !player.isAlive || far || !v.canEnter(player.entity)) {", "    if (!v.isAlive || !player.isAlive || far || !v.canEnter(player.entity) || !hasVehicleEntryFooting(player.velocity.y)) {"],
       ["    if (p.timer > 0) return;\n    this.pending = null;\n    this.completeEnter(v, p.carjack);", "    if (p.timer > 0) return;\n    this.pending = null;\n    if (hasVehicleEntryAccess(this.game.physics, player.position, v)) this.completeEnter(v, p.carjack);"],
       ["      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent();", "      if (c.throttle || c.brake) this.setPrompt(null);\n      if (!blocked && input.wasPressed('KeyF')) this.exitCurrent(true);"],
       ["    this.setPrompt(`${carjack ? 'Steal' : 'Enter'} ${target.archetype.name}`);", "    this.setPrompt(`${carjack ? 'Tomar' : 'Subir a'} ${target.archetype.name}`);"],

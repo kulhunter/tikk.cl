@@ -2,6 +2,7 @@ import type { Game } from '../../core/Game';
 import type { V3 } from '../../core/entities';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 import { VehicleConfig } from '../../systems/vehicles/config';
+import { hasVehicleEntryFooting } from '../../systems/vehicles/VehicleEntryAccess';
 import { VEHICLE_EXIT_OBSTRUCTED } from '../../systems/vehicles/SafeVehicleExit';
 import { nearbyGatePedestrianPermission } from '../../tikk-gate-crossing';
 import './touch.css';
@@ -626,6 +627,10 @@ class Touch implements GameSystem {
   private useVehicle(): void {
     if (!this.playing || this.game.input.isBlocked || !this.game.player.isAlive) return;
     if (!this.game.player.isMounted) {
+      if (!hasVehicleEntryFooting(this.game.player.velocity.y)) {
+        this.showVehicleHint('Pisa suelo firme para subir.');
+        return;
+      }
       const vehicles = this.game.vehicles;
       if (!vehicles) return;
       if (vehicles.enterNearest()) {

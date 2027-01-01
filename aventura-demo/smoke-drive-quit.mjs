@@ -32,6 +32,17 @@ try {
     g.traffic?.setDensity(0);
     g.vehicles.spawn('sedan',{x:p.x+2.4,y:p.y+.12,z:p.z},g.player.heading);
   });
+  await button('Subir').evaluate(control=>{
+    control.addEventListener('pointerup',()=>{
+      const velocity=window.__game.player.velocity;
+      const prior=velocity.y;
+      velocity.y=3.8;
+      queueMicrotask(()=>{velocity.y=prior;});
+    },{capture:true,once:true});
+  });
+  await button('Subir').tap();
+  await ui.getByRole('status').filter({hasText:'Pisa suelo firme para subir.'}).waitFor();
+  assert.equal(await frame.evaluate(()=>window.__game.vehicles.entryPending||window.__game.player.isMounted),false);
   const entryOrigin = await button('Subir').evaluate(control => {
     const g = window.__game, p = g.player.position;
     const origin = {x:p.x, y:p.y, z:p.z};
