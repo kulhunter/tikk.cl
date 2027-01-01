@@ -137,6 +137,16 @@ try {
   await frame.evaluate(() => { window.__TIKK_TEST_FIXTURES__ = true; });
   await frame.waitForFunction(() => window.__TIKK_FIXTURE_PROOF__, null, { timeout: 90000 });
   const { oldImage, nextImage, tall, ...proof } = await frame.evaluate(() => window.__TIKK_FIXTURE_PROOF__);
+  const solids=await frame.evaluate(()=>{
+    const g=window.__game, metal=g.world.city.entities.metalProp;
+    return [[-211.65,-769,1],[-188.35,-754,-1]].map(([x,z,street])=>{
+      const cast=offset=>g.physics.raycast({x:x+street*1.6,y:.52,z:z+offset},{x:-street,y:0,z:0},2.2);
+      const cabinet=cast(0), bin=cast(1.64), gap=cast(.95);
+      return { cabinet:cabinet?.entity===metal&&Math.abs(cabinet.point.x-x-street*.29)<.025,
+        bin:bin?.entity===metal&&Math.abs(bin.point.x-x-street*.27)<.025, gap:gap?.entity!==metal };
+    });
+  });
+  assert.deepEqual(solids,[{cabinet:true,bin:true,gap:true},{cabinet:true,bin:true,gap:true}]);
   assert.ok(tall.some(([x, y]) => x < -211 && y > 1.1) && tall.some(([x, y]) => x > -189 && y > 1.1), 'both clusters placed');
   assert.ok(tall.every(([x, , z]) => Math.abs(x + 200) > 11 && Math.abs(z + 800) > 20), 'all raised geometry outside sidewalks');
   assert.ok(proof.clearance > 2 && proof.clearance < 20, 'all fixture columns clear the nearest sidewalk width');

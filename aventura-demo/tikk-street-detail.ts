@@ -1,5 +1,6 @@
 import { AdditiveBlending, CanvasTexture, Color, Matrix4, MeshBasicMaterial, PlaneGeometry, IcosahedronGeometry, InstancedMesh, Mesh, Object3D, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Vector3, type Texture, type TextureLoader } from 'three';
 import { Config } from './core/Config';
+import { Groups } from './physics/Physics';
 import type { Game } from './core/Game';
 import { gatePedestrianCrossing, gatePedestrianPermission } from './tikk-gate-crossing';
 import { GeometryBatch } from './gfx/GeometryBatch';
@@ -251,6 +252,10 @@ export function addGateStreetHardware(game: Game): void {
       batch.addBox(x + street * .317, y + .40 + i * .045, z + .17, .011, .019, .25, 0x3d4a48);
     }
     const binZ = z + 1.64;
+    // Solid cabinet and bin bodies only. Keep small trim and utility covers visual.
+    const solid = { entity: game.world.city.entities.metalProp, groups: Groups.STATIC | Groups.BULLET_BLOCKER };
+    game.physics.addStaticCuboid({ x, y: y + .68, z }, { x: .29, y: .59, z: .51 }, solid);
+    game.physics.addStaticCuboid({ x, y: y + .41, z: binZ }, { x: .27, y: .405, z: .28 }, solid);
     batch.addBox(x, y + .41, binZ, .54, .81, .56, 0x355b57);
     batch.addBox(x, y + .83, binZ, .62, .09, .64, 0x26393a);
     batch.addBox(x + street * .272, y + .67, binZ, .013, .12, .24, 0x142829);
