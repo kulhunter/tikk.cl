@@ -111,6 +111,8 @@ class YardInspection implements GameSystem {
     g.save.save();
   }
 
+  get complete(): boolean { return this.next === STATIONS.length; }
+
   serialize(): unknown { return { inspected: this.next }; }
 
   deserialize(raw: unknown): void {

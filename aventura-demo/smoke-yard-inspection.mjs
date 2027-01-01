@@ -33,6 +33,12 @@ try {
    const mesh=window.__game.worldRoot.getObjectByName('tikk-yard-footpath');
    return [...mesh.children].filter(c=>c.visible).map(c=>c.name);
  });
+ const plate=()=>inner().evaluate(()=>{
+   const m=window.__game.worldRoot.getObjectByName('yard-entrance-plate').material.map;
+   const ctx=m.image.getContext('2d');
+   return {version:m.version,title:[...ctx.getImageData(91,25,145,25).data],
+     stamp:[...ctx.getImageData(391,55,103,26).data]};
+ });
  const initial=await state();
  assert.deepEqual(await trails(), []);
  assert.deepEqual({checked:initial.checked,pin:initial.pin},{checked:0,pin:'Ronda del patio · 1/3 · Portón'});
@@ -47,6 +53,8 @@ try {
  },{id:ID,i});
  const nearby=frame.locator('.tikk-touch-nearby');
  await place(1);
+ await inner().waitForFunction(()=>window.__game.worldRoot.getObjectByName('yard-entrance-plate')?.material.map);
+ const beforePlate=await plate();
  await inner().waitForFunction(()=>window.__game.player.position.x < -615);
  assert.equal(await nearby.getByRole('button',{name:/Revisar|Confirmar salida/}).count(),0);
  await inner().evaluate(()=>{
@@ -107,12 +115,20 @@ try {
      j<=i ? checkedCap : j===i+1 ? activeCap : waitingCap));
  }
  assert.equal(await nearby.getByRole('button',{name:/Revisar|Confirmar salida/}).count(),0);
+ await inner().waitForFunction(version=>window.__game.worldRoot.getObjectByName('yard-entrance-plate').material.map.version>version,beforePlate.version);
+ const finishedPlate=await plate();
+ assert.equal(finishedPlate.version,beforePlate.version+1,'only completion repaints the entrance plate');
+ assert.notDeepEqual(finishedPlate.stamp,beforePlate.stamp);
+ assert.deepEqual(finishedPlate.title,beforePlate.title);
  await page.reload({waitUntil:'domcontentloaded'});
  await frame.getByRole('button',{name:'Continuar'}).tap({timeout:60000});
  await inner().waitForFunction(()=>window.__GAME_READY__);
  assert.deepEqual(await inner().evaluate(id=>window.__game.systems.get(id).serialize(),ID),{inspected:3});
  assert.deepEqual(await caps(),[checkedCap,checkedCap,checkedCap]);
  assert.deepEqual(await trails(), [], 'completed save does not revive the trail');
+ await place(2);
+ await inner().waitForFunction(()=>window.__game.worldRoot.getObjectByName('yard-entrance-plate')?.material.map?.version>1);
+ assert.deepEqual((await plate()).stamp,finishedPlate.stamp,'completed save restores the physical review stamp');
  assert.deepEqual(faults,[]);
  console.log('PASS iPhone emulation: home, in-world checkpoints in order, one reward, Continue.');
 } finally { await browser.close() }

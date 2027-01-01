@@ -98,7 +98,8 @@ function apron(c: CanvasRenderingContext2D, w: number, h: number): void {
   }
 }
 
-function plate(c: CanvasRenderingContext2D, w: number, h: number): void {
+function plate(c: CanvasRenderingContext2D, w: number, h: number, reviewed = false): void {
+  c.save();
   c.scale(w / 512, h / 112);
   ink(c, '#222e31', 0, 0, 512, 112);
   ink(c, '#8b723a', 4, 95, 504, 8);
@@ -112,8 +113,15 @@ function plate(c: CanvasRenderingContext2D, w: number, h: number): void {
   c.fillText('PATIO LA DÁRSENA', 91, 53);
   c.font = '600 13px system-ui, sans-serif';
   c.fillStyle = '#c9ba95';
-  c.fillText('ACCESO DE CARGA  /  ALTURA LIBRE 4,70 m', 92, 74);
+  c.fillText('ACCESO DE CARGA  /  ALTURA LIBRE 4,70 m', 92, 74, 294);
+  if (reviewed) {
+    ink(c, '#284840', 391, 55, 103, 26);
+    c.font = '850 15px system-ui, sans-serif';
+    c.fillStyle = '#ceffd7';
+    c.fillText('REVISADO', 399, 73, 87);
+  }
   for (let i = 0; i < 660; i++) ink(c, '#d6cfb050', rand(i + 180) * 512, rand(i + 77) * 112, 1.5, 1);
+  c.restore();
 }
 
 class PortYard implements GameSystem {
@@ -128,6 +136,7 @@ class PortYard implements GameSystem {
   private readonly lamp = new SpotLight('#ffd490', 0, 19, Math.PI * .34, .52, 1.7);
   private emissive?: MeshStandardMaterial;
   private sign?: MeshStandardMaterial;
+  private reviewed = false;
   private present = false;
   private built = false;
   private readyToBuild = false;
@@ -159,6 +168,18 @@ class PortYard implements GameSystem {
     this.lamp.intensity = 175 * dusk;
     if (this.emissive) this.emissive.emissiveIntensity = .08 + dusk * 2.35;
     if (this.sign) this.sign.emissiveIntensity = .10 + dusk * .43;
+    const inspection = g.systems.get<GameSystem & { readonly complete?: boolean }>('tikk-yard-inspection');
+    const reviewed = inspection?.complete === true;
+    const map = this.sign?.map;
+    const canvas = map?.image as HTMLCanvasElement | undefined;
+    if (reviewed !== this.reviewed && map && canvas) {
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        plate(ctx, canvas.width, canvas.height, reviewed);
+        map.needsUpdate = true;
+        this.reviewed = reviewed;
+      }
+    }
   }
 
   private separated(bounds: Rect, pad: number): boolean {
