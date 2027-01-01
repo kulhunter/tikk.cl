@@ -44,6 +44,12 @@ try {
   await wait();
   assert.equal(await prompt(),null,'a wall blocks the nearby prompt');
   assert.equal(await talk.isVisible(),false);
+  const actions=ui.getByRole('button',{name:'Acciones',exact:true});
+  const converse=ui.getByRole('button',{name:'Conversar',exact:true});
+  await actions.tap();
+  await converse.tap();
+  await ui.getByText('Acércate a un vecino para conversar.',{exact:true}).waitFor();
+  assert.equal(await converse.isVisible(),false,'the hint does not leave Actions open');
   await pulse();await wait();
   assert.deepEqual(await inner.evaluate(()=>window.fixture.events),[]);
   assert.equal(await inner.evaluate(()=>window.__game.ui.dialogue.active),false);
@@ -81,7 +87,9 @@ try {
   await wait();
   assert.deepEqual(await inner.evaluate(()=>window.fixture.events),[],'a changing target requires a new touch');
   await inner.evaluate(()=>window.fixture.near.teleport(window.fixture.pt(6)));
-  await ui.locator('.tikk-touch-nearby').getByRole('button',{name:otherName,exact:true}).tap();
+  await ui.locator('.tikk-touch-nearby').getByRole('button',{name:otherName,exact:true}).waitFor();
+  await actions.tap();
+  await converse.tap();
   await inner.waitForFunction(()=>window.__game.ui.dialogue.active&&window.fixture.events.length===1);
   assert.deepEqual(await inner.evaluate(()=>window.fixture.events),[ids[1]],'the farther resident over the low curb remains reachable');
   const save=await inner.evaluate(()=>JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-residents']);

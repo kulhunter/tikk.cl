@@ -70,6 +70,7 @@ class Touch implements GameSystem {
   private suppressVehicleClickUntil = 0;
   private exitPress: { armed: boolean; seenFixed: boolean; attempts: number; gap: number } | null = null;
   private talkButton!: HTMLButtonElement;
+  private lastTalkHintAt = -Infinity;
   private endDialogueButton!: HTMLButtonElement;
   private lightsButton!: HTMLButtonElement;
   private hornButton!: HTMLButtonElement;
@@ -190,7 +191,7 @@ class Touch implements GameSystem {
       this.footCameraCenter.hidden = true;
     }
     this.button(this.actions, 'Interactuar', () => this.action('KeyE'));
-    this.talkButton = this.button(this.actions, 'Conversar', () => this.action('KeyY'));
+    this.talkButton = this.button(this.actions, 'Conversar', () => this.tryTalk());
     this.coastButton = this.button(this.actions, 'Encargo de la Costa', () => this.action('KeyJ'));
     this.leaveCoastButton = this.button(this.actions, 'Salir del encargo', () => this.action('KeyX'));
     this.leaveCoastButton.hidden = true;
@@ -657,6 +658,23 @@ class Touch implements GameSystem {
   private clearExitPress(): void {
     if (this.exitPress?.armed) this.game.input.release('KeyF');
     this.exitPress = null;
+  }
+
+  private tryTalk(): void {
+    this.setActions(false);
+    const g = this.game;
+    if (!this.playing || g.input.isBlocked || !g.player.isAlive) return;
+    const hint = g.player.isMounted ? 'Baja del auto para conversar.'
+      : g.missions?.active ? 'Termina la misión para conversar.'
+        : g.state.prompts.some(p => p.key === 'KeyY') ? '' : 'Acércate a un vecino para conversar.';
+    if (!hint) {
+      this.tap('KeyY');
+      return;
+    }
+    const now = performance.now();
+    if (now - this.lastTalkHintAt < 1500) return;
+    this.lastTalkHintAt = now;
+    g.ui?.notify(hint);
   }
 
   private action(code: string): void {
