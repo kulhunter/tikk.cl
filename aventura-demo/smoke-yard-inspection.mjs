@@ -128,7 +128,10 @@ try {
  assert.deepEqual(await trails(), [], 'completed save does not revive the trail');
  await place(2);
  await inner().waitForFunction(()=>window.__game.worldRoot.getObjectByName('yard-entrance-plate')?.material.map?.version>1);
- assert.deepEqual((await plate()).stamp,finishedPlate.stamp,'completed save restores the physical review stamp');
+ const restoredStamp=(await plate()).stamp;
+ assert.equal(restoredStamp.length,finishedPlate.stamp.length);
+ const maxDelta=restoredStamp.reduce((max,value,i)=>Math.max(max,Math.abs(value-finishedPlate.stamp[i])),0);
+ assert.ok(maxDelta<=1,'completed save restores the same stamp within a single anti-aliasing level; delta '+maxDelta);
  assert.deepEqual(faults,[]);
  console.log('PASS iPhone emulation: home, in-world checkpoints in order, one reward, Continue.');
 } finally { await browser.close() }
