@@ -26,7 +26,7 @@ async function flow(env,path,params){
 export default {async fetch(req,env){
  const u=new URL(req.url),path=u.pathname
  if(!path.startsWith('/api/'))return env.ASSETS.fetch(req)
- if(path==='/api/health')return json({app:'tikk',games:4,checkout:enabled(env),sandbox:env.FLOW_MODE==='sandbox'})
+ if(path==='/api/health')return json({app:'tikk',catalogVersion:2,games:4,checkout:enabled(env),sandbox:env.FLOW_MODE==='sandbox'})
  if(path==='/api/return')return Response.redirect(u.origin+'/#cuenta',303)
  if(path==='/api/confirm'&&req.method==='POST'&&enabled(env)){
   try{

@@ -25,12 +25,18 @@ jobs:
           set -eo pipefail
           npx wrangler deploy | tee /tmp/deploy
           HOST=$(grep -oE 'https://tikk-studio\.[a-zA-Z0-9-]+\.workers\.dev' /tmp/deploy | head -1)
-          curl -fsS --retry 6 --retry-all-errors "$HOST/api/health" | jq -e '.app=="tikk"'
+          for n in {1..12}; do
+            if curl -fsS "$HOST/api/health" | jq -e '.catalogVersion==2'; then break; fi
+            sleep 4
+          done
+          curl -fsS "$HOST/api/health" | jq -e '.catalogVersion==2'
           curl -fsS "$HOST/" | grep -q 'Tikk'
           curl -fsS "$HOST/api/register" -H "Origin: $HOST" -H "Content-Type: application/json" -d '{}' -c /tmp/session | jq -e '.ok'
           curl -fsS "$HOST/api/me" -b /tmp/session | jq -e '.pro==false'
           curl -fsS "$HOST/api/state" -b /tmp/session | jq -e '.status.state=="idle"'
-          test "$(curl -s -o /dev/null -w '%{http_code}' "$HOST/api/download/carrera" -b /tmp/session)" = 403
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$HOST/api/download/carrera" -b /tmp/session)
+          echo "Unlicensed download status $code"
+          test "$code" = 403
           rm /tmp/session
   entry:
     if: github.ref == 'refs/heads/main'
