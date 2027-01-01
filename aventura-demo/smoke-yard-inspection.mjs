@@ -52,6 +52,34 @@ try {
    Object.defineProperty(g.player,'position',{configurable:true,value:marker.position.clone()});
  },{id:ID,i});
  const nearby=frame.locator('.tikk-touch-nearby');
+ const returnFromStand=await inner().evaluate(()=>{
+   const g=window.__game, p=g.player.position, previous={x:p.x,y:p.y,z:p.z};
+   g.player.teleport({x:-613.25,y:.04,z:-504.35},-Math.PI/2);
+   g.camera.setOrbit(Math.PI/2,.15);
+   g.camera.snap();
+   return previous;
+ });
+ await inner().waitForFunction(()=>window.__game.worldRoot.getObjectByName('yard-loading-step:1'));
+ const pathHeights=await inner().evaluate(()=>{
+   const g=window.__game;
+   const height=(x,z)=>g.physics.groundHeightAt(x,z,1,2);
+   return {lower:height(-614.75,-504.35),top:height(-615.8,-504.35),lane:height(-616,-507.2)};
+ });
+ assert.ok(Math.abs(pathHeights.lower-.21)<.02 && Math.abs(pathHeights.top-.42)<.02 && pathHeights.lane<.18,JSON.stringify(pathHeights));
+ await inner().evaluate(()=>window.__game.input.hold('KeyW'));
+ try {
+   await inner().waitForFunction(()=>{
+     const p=window.__game.player.position;
+     return p.x<-615.45&&p.y>.32&&Math.abs(p.z+504.35)<.42;
+   },null,{timeout:7000});
+ } finally {
+   await inner().evaluate(previous=>{
+     const g=window.__game;
+     g.input.release('KeyW');
+     g.player.teleport(previous);
+   },returnFromStand);
+ }
+ assert.deepEqual(await state(),initial,'the loading stand does not advance the inspection');
  await place(1);
  await inner().waitForFunction(()=>window.__game.worldRoot.getObjectByName('yard-entrance-plate')?.material.map);
  const beforePlate=await plate();

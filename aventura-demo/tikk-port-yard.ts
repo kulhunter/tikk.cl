@@ -244,6 +244,7 @@ class PortYard implements GameSystem {
     // The engineered entrance remains open and lies beyond the existing sidewalk.
     if (posts.some((z) => !this.floor(GATE_X, z) || !this.separated({ x: GATE_X, z, halfX: .30, halfZ: .30 }, 4.05))) return;
     const metal = this.mat('#3c4e53', .69, .5);
+    const timber = this.mat('#816447', .96);
     const teal = this.mat('#437177', .63, .4);
     const concrete = this.mat('#787b78', .93);
     const yellow = this.mat('#ae8446', .78, .17);
@@ -312,6 +313,17 @@ class PortYard implements GameSystem {
       const mesh = new LineSegments(this.wireG, this.wireM);
       mesh.name = 'yard-chainlink';
       this.root.add(mesh);
+    }
+
+    // A two-step loading stand off the marked inspection lane.
+    const standZ = -504.35;
+    const treads = [{ x: -614.75, top: .21 }, { x: -615.80, top: .42 }];
+    if (treads.every(({ x }) => this.floor(x, standZ) &&
+      this.separated({ x, z: standZ, halfX: .525, halfZ: .57 }, 4.05))) {
+      for (const [i, { x, top }] of treads.entries()) {
+        this.box('yard-loading-step:' + i, timber, x, top / 2, standZ, 1.05, top, 1.14);
+        this.solid(x, top / 2, standZ, 1.05, top, 1.14);
+      }
     }
 
     const glow = this.emissive = this.mat('#f4d4a1', .36);
