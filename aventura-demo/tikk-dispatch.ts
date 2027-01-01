@@ -7,9 +7,9 @@ const ID = 'tikk-dispatch';
 const PIN = 'tikk-dispatch-pin';
 const ACCEPT_RADIUS = 4.9;
 const JOBS = [
-  { recipient: 'Comedor El Faro', clue: 'Se quedó sin frío para conservar la pesca de la mañana.', cargo: 'Hielo' },
-  { recipient: 'Taller del muelle', clue: 'Necesita limpiar piezas y sacar tornillos gastados.', cargo: 'Herramientas' },
-  { recipient: 'Tripulación de turno', clue: 'Vuelve del mar con sed. Hay que reponer sus bidones.', cargo: 'Agua' },
+  { recipient: 'Comedor El Faro', clue: 'Se quedó sin frío para conservar la pesca de la mañana.', hint: 'Piensa en cómo mantener fría la pesca sin electricidad.', cargo: 'Hielo' },
+  { recipient: 'Taller del muelle', clue: 'Necesita limpiar piezas y sacar tornillos gastados.', hint: 'Busca algo que sirva para aflojar tornillos.', cargo: 'Herramientas' },
+  { recipient: 'Tripulación de turno', clue: 'Vuelve del mar con sed. Hay que reponer sus bidones.', hint: 'El pedido es para beber en cubierta, no para reparar el barco.', cargo: 'Agua' },
 ] as const;
 const CHOICES = [JOBS[1], JOBS[2], JOBS[0]];
 const COLORS = [0xaabfca, 0x8a603b, 0x527b87];
@@ -34,6 +34,7 @@ class Dispatch implements GameSystem {
   private frontage: { door: V3; nx: number; nz: number } | null = null;
   private open = false;
   private sorted = 0;
+  private wrongChoices = 0;
   private completed = false;
 
   constructor(private readonly g: Game) {}
@@ -187,6 +188,7 @@ class Dispatch implements GameSystem {
   }
 
   private close(): void {
+    this.wrongChoices = 0;
     this.open = false;
     this.board.hidden = true;
     this.status.textContent = '';
@@ -219,9 +221,13 @@ class Dispatch implements GameSystem {
   private choose(index: number): void {
     if (!this.open || this.completed || !this.canUse()) return;
     if (CHOICES[index] !== JOBS[this.sorted]) {
-      this.status.textContent = 'Esa caja no coincide con el pedido. Revisa qué le falta.';
+      this.wrongChoices = Math.min(2, this.wrongChoices + 1);
+      this.status.textContent = this.wrongChoices < 2
+        ? 'Esa caja no coincide con el pedido. Revisa qué le falta.'
+        : 'Pista: ' + JOBS[this.sorted].hint;
       return;
     }
+    this.wrongChoices = 0;
     this.sorted++;
     this.completed = this.sorted === JOBS.length;
     this.refreshCrates();

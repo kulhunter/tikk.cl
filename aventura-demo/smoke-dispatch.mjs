@@ -62,14 +62,21 @@ try {
     const nightVoice = /Elena.*Ya oscureció/.test(voice());
     pulse('Digit2');
     const wrongFeedback = board.textContent.includes('no coincide');
+    pulse('Digit2');
+    const coached = board.textContent.includes('Pista: Piensa en cómo mantener fría la pesca sin electricidad.') &&
+      dispatch.serialize().sorted === 0 && g.state.cash === cash;
     const shelfAfterWrong = crates();
     const buttons = [...board.querySelectorAll('button')];
     buttons[3].click();
     const tapClosed = board.hidden;
     pulse('KeyN');
+    pulse('Digit1');
+    const resetOnClose = board.textContent.includes('no coincide') && !board.textContent.includes('Pista:');
     buttons[2].click();
     const partial = JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-dispatch'];
     const shelfAfterFirst = crates();
+    pulse('Digit2');
+    const resetOnNext = board.textContent.includes('no coincide') && !board.textContent.includes('Pista:');
     pulse('Digit1');
     pulse('Digit2');
     const final = dispatch.serialize();
@@ -81,14 +88,14 @@ try {
     const rewarded = g.state.cash === cash + 120;
     pulse('Digit2');
     const rewardOnce = g.state.cash === cash + 120;
-    return { mounted, initialPin, unavailable, facadeBlocked, opened, wrongFeedback, tapClosed, partial, final,
+    return { mounted, initialPin, unavailable, facadeBlocked, opened, wrongFeedback, coached, resetOnClose, resetOnNext, tapClosed, partial, final,
       dayVoice, nightVoice, completedVoice, finished, finalPin, rewarded, rewardOnce,
       shelfInitial, shelfAfterWrong, shelfAfterFirst, shelfAfterFinal };
   });
   const pending={ y:.86, visible:true }, outbound={ y:.26, visible:true };
   assert.deepEqual(proof, {
     mounted: false, initialPin: 'Mesa de despacho · Almacén La Dársena', unavailable: true, facadeBlocked: true, opened: true,
-    wrongFeedback: true, tapClosed: true, partial: { sorted: 1, completed: false }, final: { sorted: 3, completed: true },
+    wrongFeedback: true, coached: true, resetOnClose: true, resetOnNext: true, tapClosed: true, partial: { sorted: 1, completed: false }, final: { sorted: 3, completed: true },
     dayVoice: true, nightVoice: true, completedVoice: true, finished: true, finalPin: 'Mesa de despacho · Completada', rewarded: true, rewardOnce: true,
     shelfInitial: [pending,pending,pending], shelfAfterWrong: [pending,pending,pending],
     shelfAfterFirst: [outbound,pending,pending], shelfAfterFinal: [outbound,outbound,outbound],
@@ -130,7 +137,14 @@ try {
     });
     await mobile.getByRole('button', { name: 'Abrir despacho', exact: true }).tap();
     await board.waitFor();
-    if (viewport.width === 320) await board.getByRole('button', { name: '3 · Hielo' }).tap();
+    if (viewport.width === 320) {
+      const wrong = board.getByRole('button', { name: '2 · Agua' });
+      await wrong.tap();
+      await board.getByText(/no coincide/).waitFor();
+      await wrong.tap();
+      await board.getByText(/Pista: Piensa en cómo mantener fría la pesca/).waitFor();
+      await board.getByRole('button', { name: '3 · Hielo' }).tap();
+    }
     else await board.getByRole('button', { name: '1 · Herramientas' }).tap();
     await board.getByText(viewport.width === 320 ? /Pedido 2 de 3/ : /Pedido 3 de 3/).waitFor();
     const remaining = await mf.evaluate(() => window.__game.worldRoot.getObjectByName('tikk-dispatch')
