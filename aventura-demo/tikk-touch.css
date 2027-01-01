@@ -375,7 +375,16 @@
   font: 16px/1.45 system-ui, sans-serif;
   overflow-wrap: anywhere;
 }
+.dialogue-step { display: none; }
 .tikk-touch-mode .dialogue.tikk-resident-dialogue .dialogue-hint { display: none; }
+.tikk-touch-mode .dialogue.tikk-resident-dialogue .dialogue-step {
+  display: block;
+  margin-top: 5px;
+  text-align: right;
+  color: #f2dba3;
+  font: 650 12px/1.3 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
 
 /* A small, keyboard-accessible port list leaves the map free to pan underneath. */
 .tikk-port-map-progress, .tikk-port-map-visit, .tikk-port-map-staff {

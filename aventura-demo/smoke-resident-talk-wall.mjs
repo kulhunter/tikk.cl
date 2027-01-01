@@ -104,7 +104,9 @@ try {
   const advance=ui.getByRole('button',{name:'Continuar diálogo',exact:true});
   const endChat=ui.getByRole('button',{name:'Terminar charla',exact:true});
   const line=dialogue.locator('.dialogue-text');
+  const step=dialogue.locator('.dialogue-step');
   const original=await line.textContent();
+  assert.equal(await step.textContent(),'1 de 2');
   async function checkLayout(){
     const bubble=await dialogue.boundingBox(),button=await advance.boundingBox(),end=await endChat.boundingBox();
     assert.ok(end&&end.x>=0&&end.x+end.width<=page.viewportSize().width&&end.x+end.width<=button?.x,
@@ -112,14 +114,17 @@ try {
     assert.ok(bubble&&button&&bubble.x>=0&&bubble.y>=0&&bubble.x+bubble.width<=page.viewportSize().width);
     assert.ok(bubble.y+bubble.height<=button.y,'dialogue remains above the touch button');
     assert.equal(await dialogue.locator('.dialogue-hint').isVisible(),false,'no keyboard hint on touch');
+    assert.equal(await step.isVisible(),true,'touch shows conversation progress');
   }
   await checkLayout();
   await inner.evaluate(()=>{for(let i=0;i<120;i++)window.__game.ui.dialogueBox.update(null,.25);});
   assert.equal(await line.textContent(),original,'thirty simulated reading seconds must not skip a local conversation');
   await page.setViewportSize({width:568,height:320});
   await checkLayout();
+  assert.equal(await step.textContent(),'1 de 2','rotation retains the current line');
   await advance.tap();
   await inner.waitForFunction(t=>document.querySelector('.dialogue-text')?.textContent!==t,original);
+  assert.equal(await step.textContent(),'2 de 2');
   await advance.tap();
   await dialogue.waitFor({state:'hidden'});
   const visitPorts=async ids=>inner.evaluate(ids=>{

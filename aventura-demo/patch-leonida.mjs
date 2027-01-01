@@ -381,14 +381,16 @@ const edits = [
     path: 'src/ui/Dialogue.ts',
     replacements: [
       ["  get active(): boolean {", "  get atOwnPace(): boolean {\n    const run = this.run;\n    return run?.lines[run.index]?.seconds === Infinity;\n  }\n\n  get active(): boolean {"],
-      ["  private readonly text: HTMLElement;", "  private readonly text: HTMLElement;\n  private readonly hint: HTMLElement;"],
+      ["  private readonly text: HTMLElement;", "  private readonly text: HTMLElement;\n  private readonly hint: HTMLElement;\n  private readonly step: HTMLElement;"],
       ["    this.el.append(this.speaker, this.text, el('span', 'dialogue-hint', 'Space'));", `    this.hint = el('span', 'dialogue-hint', 'Espacio');
+    this.step = el('span', 'dialogue-step');
     this.el.setAttribute('role', 'status');
     this.el.setAttribute('aria-atomic', 'true');
-    this.el.append(this.speaker, this.text, this.hint);`],
+    this.el.append(this.speaker, this.text, this.hint, this.step);`],
       ["    this.el.classList.remove('show');", "    this.el.classList.remove('show', 'tikk-resident-dialogue');"],
       ["    setText(this.speaker, line.speaker);", `    const atOwnPace = line.seconds === Infinity;
     this.el.classList.toggle('tikk-resident-dialogue', atOwnPace);
+    setText(this.step, atOwnPace ? \`\${run.index + 1} de \${run.lines.length}\` : '');
     setText(this.hint, atOwnPace
       ? \`\${run.index + 1}/\${run.lines.length} · Espacio: \${run.index === run.lines.length - 1 ? 'cerrar' : 'seguir'} · X: terminar\`
       : 'Espacio');
