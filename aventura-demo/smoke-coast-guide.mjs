@@ -140,6 +140,31 @@ try {
   await recoveryActions.tap();
   await recovery.ui.getByRole('button', { name: 'Encargo de la Costa', exact: true }).tap();
   await recovery.guide.getByText(/Acciones: retomar GPS/).waitFor();
+  const handoff = await recovery.frame().evaluate(() => {
+    const g=window.__game, coast=g.systems.get('tikk-coast'), marker=g.worldRoot.getObjectByName('tikk-coast-run');
+    const gem=marker.children[1], base=coast.target, player=g.player;
+    const oldPosition=Object.getOwnPropertyDescriptor(player,'position');
+    const oldMounted=Object.getOwnPropertyDescriptor(player,'isMounted');
+    const read=()=>({tint:gem.material.color.getHex(),shape:gem.scale.toArray(),stop:coast.stop,
+      exit:document.getElementById('tikk-coast-run').textContent.includes('Estaciona y baja del auto')});
+    try {
+      Object.defineProperty(player,'isMounted',{configurable:true,value:true});
+      Object.defineProperty(player,'position',{configurable:true,value:{...base,x:base.x+8}});
+      coast.update();
+      const onWay=read();
+      Object.defineProperty(player,'position',{configurable:true,value:base});
+      coast.update();
+      const reached=read();
+      Object.defineProperty(player,'position',{configurable:true,value:{...base,x:base.x+8}});
+      coast.update();
+      return {onWay,reached,left:read()};
+    } finally {
+      if(oldPosition)Object.defineProperty(player,'position',oldPosition);else delete player.position;
+      if(oldMounted)Object.defineProperty(player,'isMounted',oldMounted);else delete player.isMounted;
+    }
+  });
+  const normalCue={tint:0x7effdb,shape:[1,1,1],stop:0,exit:false};
+  assert.deepEqual(handoff,{onWay:normalCue,reached:{tint:0xffce86,shape:[1.35,.52,1.35],stop:0,exit:true},left:normalCue});
   const courierMotion = () => recovery.frame().evaluate(async () => {
     for (let i=0; i<5; i++) await new Promise(requestAnimationFrame);
     const g=window.__game, marker=g.worldRoot.getObjectByName('tikk-coast-run'), gem=marker.children[1];
