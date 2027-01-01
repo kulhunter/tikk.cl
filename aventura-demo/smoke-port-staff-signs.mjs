@@ -101,7 +101,21 @@ try {
   assert.notDeepEqual(offDuty.chip, staffed.chip, 'staffing legend on the canvas changed');
   assert.deepEqual(offDuty.title, staffed.title, 'venue art and title stay untouched');
   const rendered = await capture();
-  for (const proof of [renderedOnDuty, rendered]) {
+  await frame.evaluate(() => {
+    const g = window.__game;
+    const resident = g.peds.all.find(p => p.brain?.residentId === 'resident-3');
+    const p = resident.brain.work;
+    resident.teleport({ x: p.x + 6, y: p.y, z: p.z });
+    window.__TIKK_WORLD_STATE__.npcs.find(n => n.id === 'resident-3').goal = 'work';
+  });
+  await frame.waitForFunction(name => window.__game.worldRoot.getObjectByName(name)?.userData.staffStatus === 'on-way', sign);
+  const commuting = await paint();
+  assert.ok(commuting.version > offDuty.version);
+  assert.notDeepEqual(commuting.chip, offDuty.chip, 'commute changes the actual painted chip from off duty');
+  assert.notDeepEqual(commuting.chip, staffed.chip, 'commute does not show the at-work legend');
+  assert.deepEqual(commuting.title, staffed.title, 'venue art is stable across all staffing states');
+  const renderedCommute = await capture();
+  for (const proof of [renderedOnDuty, rendered, renderedCommute]) {
     assert.equal(proof.glError, 0);
     assert.ok(proof.calls > 0 && proof.center.slice(0, 3).some(n => n > 4), 'the plaque scene renders on WebGL');
   }

@@ -1,6 +1,6 @@
 import { BoxGeometry, CanvasTexture, Group, Mesh, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import type { Game } from '../../core/Game';
-import { portStaffAtPost } from '../../tikk-world-state';
+import { portStaffStatus } from '../../tikk-world-state';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 
 type Artwork = 'cerro' | 'darsena' | 'marea';
@@ -22,7 +22,8 @@ const INK = '#153b43';
 const PAINT = '#ece1bf';
 
 type Draw = CanvasRenderingContext2D;
-type Entry = { site: Site; panel: Group; material?: MeshStandardMaterial; texture?: CanvasTexture; staffed?: boolean | null; stamp?: { x: number; y: number; background: ImageData } };
+type StaffStatus = ReturnType<typeof portStaffStatus>;
+type Entry = { site: Site; panel: Group; material?: MeshStandardMaterial; texture?: CanvasTexture; staffStatus?: StaffStatus; stamp?: { x: number; y: number; background: ImageData } };
 
 function block(c: Draw, x: number, y: number, w: number, h: number, color: string): void {
   c.fillStyle = color;
@@ -231,8 +232,8 @@ class PortSignage implements GameSystem {
       if (entry.material && panel.visible) {
         entry.material.emissiveIntensity = .07 + .35 * g.world.night01;
         if (poll && d < REVEAL) {
-          const staffed = portStaffAtPost(g, entry.site.marker);
-          if (entry.staffed !== staffed && entry.texture) this.refreshStaff(entry, staffed);
+          const status = portStaffStatus(g, entry.site.marker);
+          if (entry.staffStatus !== status && entry.texture) this.refreshStaff(entry, status);
         }
       }
     }
@@ -252,7 +253,7 @@ class PortSignage implements GameSystem {
     const [x, y] = this.staffPosition(entry);
     const px = Math.floor(x * sx), py = Math.floor(y * sy);
     entry.stamp = { x: px, y: py, background: c.getImageData(px, py, Math.ceil((x + 230) * sx) - px, Math.ceil((y + 30) * sy) - py) };
-    this.paintStaff(c, entry, portStaffAtPost(this.game, site.marker));
+    this.paintStaff(c, entry, portStaffStatus(this.game, site.marker));
     const texture = entry.texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = Math.min(this.game.renderer.capabilities.getMaxAnisotropy(), this.mobile ? 2 : 4);
@@ -278,25 +279,26 @@ class PortSignage implements GameSystem {
     return entry.site.art === 'cerro' ? [510, 24] : [342, 228];
   }
 
-  private paintStaff(c: Draw, entry: Entry, staffed: boolean | null): void {
-    entry.staffed = staffed;
-    entry.panel.userData.staffed = staffed;
-    if (staffed === null) return;
+  private paintStaff(c: Draw, entry: Entry, status: StaffStatus): void {
+    entry.staffStatus = status;
+    entry.panel.userData.staffStatus = status;
+    entry.panel.userData.staffed = status === null ? null : status === 'at-post';
+    if (status === null) return;
     const [x, y] = this.staffPosition(entry);
     block(c, x, y, 230, 30, '#18333a');
-    arch(c, x + 14, y + 15, 4.5, staffed ? '#b9d69e' : '#d6ae77');
+    arch(c, x + 14, y + 15, 4.5, status === 'at-post' ? '#b9d69e' : status === 'on-way' ? '#99d7e6' : '#d6ae77');
     c.font = 'bold 20px system-ui, sans-serif';
     c.fillStyle = PAINT;
-    c.fillText(staffed ? 'EN SU PUESTO' : 'FUERA DEL PUESTO', x + 26, y + 22, 193);
+    c.fillText(status === 'at-post' ? 'EN SU PUESTO' : status === 'on-way' ? 'EN CAMINO AL PUESTO' : 'FUERA DEL PUESTO', x + 26, y + 22, 193);
   }
 
-  private refreshStaff(entry: Entry, staffed: boolean | null): void {
+  private refreshStaff(entry: Entry, status: StaffStatus): void {
     const texture = entry.texture;
     const c = (texture?.image as HTMLCanvasElement | undefined)?.getContext('2d');
     const stamp = entry.stamp;
     if (!c || !texture || !stamp) return;
     c.putImageData(stamp.background, stamp.x, stamp.y);
-    this.paintStaff(c, entry, staffed);
+    this.paintStaff(c, entry, status);
     texture.needsUpdate = true;
   }
 
