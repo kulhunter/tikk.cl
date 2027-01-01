@@ -64,17 +64,23 @@ export function waitForGatePedestrianSignal(game: Game, pos: V3, target: V3): bo
 
 /** Only an on-foot actor inside the painted road band holds this approach. */
 export function gatePedestrianRoadOccupied(game: Game, nodeId: number, edgeId: number): boolean {
-  if (!game.systems.has('peds')) return false;
   const c = gatePedestrianCrossing(game.world.roadGraph);
   if (!c || c.nodeId !== nodeId || c.edgeId !== edgeId) return false;
   const vx = c.b.x - c.a.x, vz = c.b.z - c.a.z, len = Math.hypot(vx, vz);
   if (len < 1) return false;
   const nx = vx / len, nz = vz / len;
-  for (const ped of game.peds?.all ?? []) {
-    if (!ped.isAlive || ped.vehicle || ped.state === 'inVehicle' || Math.abs(ped.position.y - c.a.y) > .65) continue;
-    const dx = ped.position.x - c.a.x, dz = ped.position.z - c.a.z;
+  const isOnPaint = (pos: V3): boolean => {
+    if (Math.abs(pos.y - c.a.y) > .65) return false;
+    const dx = pos.x - c.a.x, dz = pos.z - c.a.z;
     const along = dx * nx + dz * nz;
-    if (along > .10 && along < len - .10 && Math.abs(dx * nz - dz * nx) < 1.18) return true;
+    return along > .10 && along < len - .10 && Math.abs(dx * nz - dz * nx) < 1.18;
+  };
+  if (game.systems.has('player') && game.player.isAlive && !game.player.isMounted &&
+      game.state.interior === null && isOnPaint(game.player.position)) return true;
+  if (!game.systems.has('peds')) return false;
+  for (const ped of game.peds?.all ?? []) {
+    if (!ped.isAlive || ped.vehicle || ped.state === 'inVehicle') continue;
+    if (isOnPaint(ped.position)) return true;
   }
   return false;
 }

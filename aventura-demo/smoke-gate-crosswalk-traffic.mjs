@@ -97,7 +97,19 @@ try {
       await frame.evaluate(()=>{
         const g=window.__game, f=window.__tikkCrosswalk;
         const direction=f.walk.b.clone().sub(f.walk.a).normalize();
-        f.walker.teleport(f.walk.b.clone().addScaledVector(direction,1.2));
+        const curb=f.walk.b.clone().addScaledVector(direction,1.75);
+        f.walker.teleport(curb);
+        f.danCurb=curb;
+        g.player.teleport(f.walk.a.clone().lerp(f.walk.b,.5));
+        f.danStarted=g.time.elapsed;
+      });
+      await frame.waitForFunction(()=>window.__game.time.elapsed-window.__tikkCrosswalk.danStarted>.8);
+      const heldForDan=await sample();
+      assert.ok(heldForDan.light && heldForDan.clear>.18 && Math.abs(heldForDan.z-held.z)<.35,
+        'green-light traffic waits when Dan occupies the painted crossing: '+JSON.stringify(heldForDan));
+      await frame.evaluate(()=>{
+        const g=window.__game,f=window.__tikkCrosswalk;
+        g.player.teleport(f.danCurb);
       });
     }
     await frame.waitForFunction(() => {
