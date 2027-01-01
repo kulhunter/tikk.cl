@@ -92,10 +92,29 @@ try {
   });
   await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await frame.evaluate(()=>window.__game.player.isMounted),true,'clearing the obstruction does not replay the tap');
+  await frame.evaluate(()=>{window.parkedExitCar=window.__game.vehicles.playerVehicle;});
   await button('Bajar').tap();
   await frame.waitForFunction(() => !window.__game.player.isMounted);
   await button('Subir').waitFor();
   await noSpace.waitFor({state:'hidden'});
+  const parked=await frame.evaluate(()=>{
+    const g=window.__game,v=window.parkedExitCar;
+    return { time:g.time.elapsed,x:v.position.x,z:v.position.z,brake:v.controls.brake };
+  });
+  assert.equal(parked.brake,1,'a successful slow exit parks the actual car');
+  await frame.waitForFunction(t=>window.__game.time.elapsed-t>.45,parked.time);
+  assert.ok(await frame.evaluate(({x,z})=>{
+    const v=window.parkedExitCar;
+    return v.controls.brake===1&&Math.hypot(v.position.x-x,v.position.z-z)<.2;
+  },parked),'the parked car remains in place');
+  await button('Subir').tap();
+  await frame.waitForFunction(()=>window.__game.vehicles.playerVehicle===window.parkedExitCar);
+  await press('Acelerar');
+  await frame.waitForFunction(()=>{
+    const v=window.parkedExitCar;
+    return v.controls.brake===0&&v.controls.throttle>0&&v.state.speedMs>.5;
+  });
+  await touch('touchEnd',[]);
   assert.deepEqual(errors, []);
   console.log('Mobile exit: Bajar at speed is refused with a bounded silent hint; braking never auto-exits; fresh tap at rest exits.');
 } finally {
