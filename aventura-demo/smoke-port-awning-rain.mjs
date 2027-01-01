@@ -147,31 +147,48 @@ try {
   assert.ok(vertical.cut[1] > vertical.cutCameraY && vertical.cut[1] < vertical.cutCameraY + 7,
     'a large camera cut re-centers the drizzle envelope');
 
-  // Position the camera by the roof lip and verify its ordinary runoff.
-  const runoff = () => frame.evaluate(() => {
+  // Sample actual runoff vertices throughout a cycle at the real roof lip.
+  const runoff = await frame.evaluate(() => {
     const g = window.__game, system = g.systems.get('tikk-port-atmosphere');
     const rain = g.worldRoot.getObjectByName('tikk-port-drizzle');
     const roof = system.roofs[0], camera = g.viewCamera.position;
-    camera.set(roof.lipX, roof.lipY - 1, roof.lipZ + 3);
-    system.rainOriginX = camera.x;
-    system.rainOriginY = camera.y;
-    system.rainOriginZ = camera.z;
-    system.dropData.fill(.5);
-    system.moveRain(0, .8);
-    const vertices = Array.from(rain.geometry.attributes.position.array.slice(0, rain.geometry.drawRange.count * 3));
-    const nearLip = [];
-    for (let j = 0; j < vertices.length; j += 6) {
-      const [x,y,z,x2,y2,z2] = vertices.slice(j,j+6);
-      if (x !== x2 || z !== z2) continue;
-      nearLip.push({ along: (x-roof.lipX)*roof.ux + (z-roof.lipZ)*roof.uz,
-        outward: (x-roof.x)*roof.vx + (z-roof.z)*roof.vz, low: y-roof.lipY, high: y2-roof.lipY });
+    const saved = camera.clone(), original=Object.getOwnPropertyDescriptor(g.time,'realElapsed');
+    const roofs=system.roofs.splice(0);
+    system.roofs.push(roof);
+    const segments=[];
+    try {
+      camera.set(roof.lipX, roof.lipY - 1, roof.lipZ + 3);
+      system.rainOriginX = camera.x;
+      system.rainOriginY = camera.y;
+      system.rainOriginZ = camera.z;
+      system.dropData.fill(.5);
+      for(let sample=0;sample<40;sample++){
+        Object.defineProperty(g.time,'realElapsed',{configurable:true,value:sample/40});
+        system.moveRain(0, .8);
+        const end=rain.geometry.drawRange.count*3;
+        const array=rain.geometry.attributes.position.array;
+        for(let j=end-42;j<end;j+=6){
+          const [x,y,z,x2,y2,z2] = array.slice(j,j+6);
+          segments.push({ along: (x-roof.lipX)*roof.ux+(z-roof.lipZ)*roof.uz,
+            outward: (x-roof.x)*roof.vx+(z-roof.z)*roof.vz,
+            endOutward: (x2-roof.x)*roof.vx+(z2-roof.z)*roof.vz, low:y, high:y2,
+            splash:Math.hypot(x2-x,z2-z)>.03 });
+        }
+      }
+      return { segments, ground:g.physics.groundHeightAt(roof.lipX,roof.lipZ,roof.lipY-.12,8), lip:roof.lipY };
+    } finally {
+      if(original)Object.defineProperty(g.time,'realElapsed',original);else delete g.time.realElapsed;
+      system.roofs.splice(0,system.roofs.length,...roofs);
+      camera.copy(saved);
     }
-    return nearLip;
   });
-  const lip = await runoff();
-  assert.equal(lip.length, 7);
-  assert.ok(lip.every(p => Math.abs(p.along) < .46 && p.outward > .55 &&
-    p.low >= -1.81 && p.high <= .001 && p.high >= p.low));
+  assert.ok(Number.isFinite(runoff.ground)&&runoff.segments.length===280);
+  assert.ok(runoff.segments.every(p=>Math.abs(p.along)<.46&&p.outward>.55&&
+    p.low>=runoff.ground&&p.high<=runoff.lip+.001&&p.high>=p.low-.001));
+  const splashes=runoff.segments.filter(p=>p.splash);
+  assert.ok(splashes.length>0&&runoff.segments.some(p=>!p.splash&&p.high>runoff.ground+1));
+  assert.ok(splashes.every(p=>p.endOutward>p.outward&&
+    Math.abs(p.low-runoff.ground-.018)<.001&&Math.abs(p.high-p.low)<.001),'small splashes land at ground on the exposed side');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await frame.waitForFunction(() => window.__game.worldRoot.getObjectByName('tikk-port-drizzle')?.visible === false);
   const reduced = await frame.evaluate(() => {

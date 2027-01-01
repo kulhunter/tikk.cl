@@ -19,7 +19,7 @@ const NIGHT_HAZE = new Color('#304a65');
 const SKY_SHEEN = new Color('#8aa2b1');
 const NIGHT_SHEEN = new Color('#304356');
 
-type Roof = { x: number; z: number; y: number; ux: number; uz: number; vx: number; vz: number; lipY: number; lipX: number; lipZ: number; spanX: number; spanZ: number };
+type Roof = { x: number; z: number; y: number; ux: number; uz: number; vx: number; vz: number; lipY: number; lipX: number; lipZ: number; spanX: number; spanZ: number; groundY?: number };
 
 
 function random(i: number): number {
@@ -274,18 +274,25 @@ class PortAtmosphere implements GameSystem {
       const elapsed = this.game.time.realElapsed;
       for (const roof of roofs) {
         if (Math.hypot(roof.lipX - c.x, roof.lipZ - c.z) > 9) continue;
+        const ground = roof.groundY ??= this.game.physics.groundHeightAt(roof.lipX, roof.lipZ, roof.lipY - .12, 8)
+          ?? roof.lipY - 1.8;
+        const impact = Math.min(ground + .018, roof.lipY - .2);
+        const outward = Math.hypot(roof.vx, roof.vz) || 1;
         for (let i = 0; i < DRIPS_PER_ROOF; i++) {
           const u = ((i + .5) / DRIPS_PER_ROOF - .5) * .9;
           const phase = (elapsed * (1.18 + i * .06) + random(i + 201)) % 1;
           const x = roof.lipX + u * roof.spanX, z = roof.lipZ + u * roof.spanZ;
-          const y = roof.lipY - phase * phase * 1.8;
+          const fall = Math.min(1, phase / .92);
+          const y = MathUtils.lerp(roof.lipY, impact, fall * fall);
+          // Reuse this streak's segment for its brief splash; no extra points or draw.
+          const splash = phase >= .92 ? .06 + (phase - .92) * 1.75 : 0;
           const j = count++ * 6;
           this.segments[j] = x;
           this.segments[j + 1] = y;
           this.segments[j + 2] = z;
-          this.segments[j + 3] = x;
-          this.segments[j + 4] = Math.min(roof.lipY, y + .13);
-          this.segments[j + 5] = z;
+          this.segments[j + 3] = x + splash * roof.vx / outward;
+          this.segments[j + 4] = splash ? impact : Math.min(roof.lipY, y + .13);
+          this.segments[j + 5] = z + splash * roof.vz / outward;
         }
       }
     }
