@@ -41,6 +41,8 @@ class Touch implements GameSystem {
   private readonly dialogueTools = document.createElement('div');
   private readonly dispatchTools = document.createElement('div');
   private readonly moveKeys = new Set<string>();
+  private precisionDrag = false;
+  private precisionHeld = false;
   private readonly holds = new Map<number, { code: string; observed: boolean }>();
   private readonly pulses = new Set<string>();
   private readonly coarse = window.matchMedia('(pointer: coarse)');
@@ -390,6 +392,8 @@ class Touch implements GameSystem {
     const car = ready && this.mounted ? this.game.vehicles?.playerVehicle : null;
     const speed = car?.isAlive ? car.state : null;
     this.showPedalFeedback(Boolean(speed));
+    this.setPrecisionWalk(ready && !this.mounted && this.precisionDrag &&
+      !this.game.input.isDown('ShiftLeft') && !this.game.input.isDown('ShiftRight'));
     const hint = this.vehicleHint.textContent;
     if (speed && (hint === BRAKE_TO_EXIT || hint === READY_TO_EXIT)) {
       // Update feedback only; slowing down never dismounts automatically.
@@ -846,6 +850,9 @@ class Touch implements GameSystem {
     // Enter movement at 25%, but keep it until the thumb returns below 17%.
     // This prevents jitter from stuttering at the edge when walking or steering.
     const inside = length < radius * (this.moveKeys.size ? .17 : .25);
+    // Short drags use the engine's existing precise walk; full travel stays unchanged.
+    // Separate thresholds avoid speed flicker as the thumb wavers at their boundary.
+    this.precisionDrag = !this.mounted && !inside && length < radius * (this.precisionDrag ? .67 : .55);
     // Keep the existing eight-way control, but don't toggle a second axis
     // on every tiny heading change between a cardinal and a diagonal.
     const axes = [-dy, -dx, dy, dx];
@@ -860,7 +867,16 @@ class Touch implements GameSystem {
     }
   }
 
+  private setPrecisionWalk(walk: boolean): void {
+    if (this.precisionHeld === walk) return;
+    this.precisionHeld = walk;
+    if (walk) this.game.input.hold('AltLeft');
+    else this.game.input.release('AltLeft');
+  }
+
   private clearMovement(): void {
+    this.precisionDrag = false;
+    this.setPrecisionWalk(false);
     for (const code of this.moveKeys) this.game.input.release(code);
     this.moveKeys.clear();
     this.thumb.style.translate = '';

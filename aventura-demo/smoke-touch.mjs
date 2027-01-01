@@ -38,7 +38,17 @@ try {
   const sy = stick.y + stick.height / 2;
   const initial = await frame.evaluate(() => [window.__game.player.position.x, window.__game.player.position.z, window.__game.camera.yaw]);
   await touch('touchStart', [{ x: sx, y: sy, id: 1 }]);
+  const short = { x: sx, y: sy - Math.max(20, stick.width * .36) * .40, id: 1 };
+  await touch('touchMove', [short]);
+  await frame.waitForFunction(() => {
+    const g=window.__game;
+    return g.input.isDown('KeyW') && g.input.isDown('AltLeft') && g.systems.get('player').moveInput.walk;
+  });
   await touch('touchMove', [{ x: sx, y: sy - 38, id: 1 }]);
+  await frame.waitForFunction(() => {
+    const g=window.__game;
+    return g.input.isDown('KeyW') && !g.input.isDown('AltLeft') && !g.systems.get('player').moveInput.walk;
+  });
   await frame.waitForFunction(([x, z]) => Math.hypot(window.__game.player.position.x - x, window.__game.player.position.z - z) > .35, initial);
 
   const look = await view.locator('.tikk-touch-look').boundingBox();
@@ -47,7 +57,7 @@ try {
   await touch('touchMove', [{ x: sx, y: sy - 38, id: 1 }, { x: lx + 85, y: ly - 16, id: 2 }]);
   await frame.waitForFunction(yaw => Math.abs(window.__game.camera.yaw - yaw) > .05, initial[2]);
   await touch('touchCancel', []);
-  await frame.waitForFunction(() => !window.__game.input.isDown('KeyW'));
+  await frame.waitForFunction(() => !window.__game.input.isDown('KeyW') && !window.__game.input.isDown('AltLeft'));
 
   // Use the real menu after panning: re-center behind Dan without switching view.
   const cameraMenu = view.getByRole('button', { name: 'Acciones', exact: true });
@@ -148,15 +158,15 @@ try {
     'sprint is a full-size target separate from the joystick');
   const runFinger = { x: run.x + run.width / 2, y: run.y + run.height / 2, id: 3 };
   await touch('touchStart', [{ x: sx, y: sy, id: 1 }, runFinger]);
-  await touch('touchMove', [{ x: sx, y: sy - 38, id: 1 }, runFinger]);
+  await touch('touchMove', [short, runFinger]);
   await frame.waitForFunction(() => {
     const g = window.__game;
-    return g.input.isDown('KeyW') && g.input.isDown('ShiftLeft') && g.systems.get('player').moveInput.sprint;
+    return g.input.isDown('KeyW') && g.input.isDown('ShiftLeft') && g.systems.get('player').moveInput.sprint && !g.systems.get('player').moveInput.walk;
   });
   const jump = await view.getByRole('button', { name: 'Saltar', exact: true }).boundingBox();
   assert.ok(jump, 'the jump button is available while sprinting');
   const jumpFinger = { x: jump.x + jump.width / 2, y: jump.y + jump.height / 2, id: 4 };
-  await touch('touchStart', [{ x: sx, y: sy - 38, id: 1 }, runFinger, jumpFinger]);
+  await touch('touchStart', [short, runFinger, jumpFinger]);
   await frame.waitForFunction(() => {
     const g = window.__game, move = g.systems.get('player').moveInput;
     return g.input.isDown('KeyW') && move.sprint && move.jump;
@@ -164,7 +174,7 @@ try {
   await touch('touchCancel', []);
   await frame.waitForFunction(() => {
     const g = window.__game, move = g.systems.get('player').moveInput;
-    return !g.input.isDown('KeyW') && !g.input.isDown('ShiftLeft') && !g.input.isDown('Space') && !move.sprint && !move.jump;
+    return !g.input.isDown('KeyW') && !g.input.isDown('ShiftLeft') && !g.input.isDown('Space') && !move.sprint && !move.jump && !move.walk && !g.input.isDown('AltLeft');
   });
 
   await view.getByRole('button', { name: 'Mapa', exact: true }).tap();
