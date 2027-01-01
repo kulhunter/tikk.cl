@@ -177,8 +177,27 @@ try {
     return !g.input.isDown('KeyW') && !g.input.isDown('ShiftLeft') && !g.input.isDown('Space') && !move.sprint && !move.jump && !move.walk && !g.input.isDown('AltLeft');
   });
 
+  const sprintLock = view.getByRole('button', { name: 'Carrera fija', exact: true });
+  await cameraMenu.tap();
+  assert.equal(await sprintLock.getAttribute('aria-pressed'),'false');
+  await sprintLock.tap();
+  await touch('touchStart', [{ x: sx, y: sy, id: 1 }]);
+  await touch('touchMove', [short]);
+  await frame.waitForFunction(() => {
+    const g=window.__game, move=g.systems.get('player').moveInput;
+    return g.input.isDown('KeyW') && !g.input.isDown('ShiftLeft') && g.input.isDown('ShiftRight') && move.sprint && !move.walk;
+  });
+  await touch('touchEnd', []);
+  await frame.waitForFunction(() => !window.__game.input.isDown('KeyW') && window.__game.input.isDown('ShiftRight'));
+  await cameraMenu.tap();
+  assert.equal(await sprintLock.getAttribute('aria-pressed'),'true');
+  await sprintLock.tap();
+  await frame.waitForFunction(() => !window.__game.input.isDown('ShiftRight'));
+  await cameraMenu.tap();
+  await sprintLock.tap();
   await view.getByRole('button', { name: 'Mapa', exact: true }).tap();
   await view.locator('.fullmap').waitFor();
+  await frame.waitForFunction(() => !window.__game.input.isDown('ShiftRight'));
   const map = await view.locator('.fullmap canvas').boundingBox();
   await page.touchscreen.tap(map.x + map.width * .45, map.y + map.height * .55);
   await frame.waitForFunction(() => Boolean(window.__game.state.waypoint));

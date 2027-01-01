@@ -69,6 +69,8 @@ class Touch implements GameSystem {
   private nearbyButton!: HTMLButtonElement;
   private specialButton!: HTMLButtonElement;
   private sprintButton!: HTMLButtonElement;
+  private sprintLockButton!: HTMLButtonElement;
+  private sprintLocked = false;
   private acceleratorButton!: HTMLButtonElement;
   private reverseButton!: HTMLButtonElement;
   private vehicleTap: { id: number; x: number; y: number; cancelled: boolean } | null = null;
@@ -202,6 +204,13 @@ class Touch implements GameSystem {
       });
       this.footCameraCenter.hidden = true;
     }
+    this.sprintLockButton = this.button(this.actions, 'Carrera fija', () => {
+      if (!this.playing || this.game.input.isBlocked || this.game.player.isMounted || !this.game.player.isAlive) return;
+      this.setSprintLock(!this.sprintLocked);
+      this.setActions(false);
+    });
+    this.sprintLockButton.setAttribute('aria-pressed', 'false');
+    this.sprintLockButton.title = 'Corre con un solo dedo; vuelve a tocar para desactivar';
     this.button(this.actions, 'Interactuar', () => this.action('KeyE'));
     this.talkButton = this.button(this.actions, 'Conversar', () => this.tryTalk());
     this.coastButton = this.button(this.actions, 'Encargo de la Costa', () => this.action('KeyJ'));
@@ -382,6 +391,7 @@ class Touch implements GameSystem {
       this.acceleratorButton.hidden = !this.mounted;
       this.reverseButton.hidden = !this.mounted;
       this.sprintButton.hidden = this.mounted;
+      this.sprintLockButton.hidden = this.mounted;
       this.vehicleButton.textContent = this.mounted ? 'Bajar' : 'Subir';
       if (this.cameraButton) this.cameraButton.textContent = this.mounted ? 'Centrar cámara' : 'Cambiar vista';
       this.specialButton.textContent = this.mounted ? 'Freno de mano' : 'Saltar';
@@ -932,7 +942,17 @@ class Touch implements GameSystem {
     this.specialButton.classList.toggle('is-engaged', active && input.isDown('Space'));
   }
 
+  private setSprintLock(active: boolean): void {
+    if (active === this.sprintLocked) return;
+    this.sprintLocked = active;
+    this.sprintLockButton.setAttribute('aria-pressed', String(active));
+    // Separate this from the existing Correr hold on ShiftLeft.
+    if (active) this.game.input.hold('ShiftRight');
+    else this.game.input.release('ShiftRight');
+  }
+
   private reset(): void {
+    this.setSprintLock(false);
     this.showPedalFeedback(false);
     this.clearExitPress();
     this.clearVehicleHint();
