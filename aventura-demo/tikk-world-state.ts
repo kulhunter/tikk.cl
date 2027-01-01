@@ -225,7 +225,10 @@ class ResidentBrain implements PedBrain {
   }
   if(distance<=stopDistance){
    ped.stop();
-   if((goal==='work'||goal==='socialize')&&ctx.playerDistance<4)ped.face(ctx.playerPosition);
+   // The existing tall-wall / same-level interaction check owns acknowledgement.
+   // Do not turn a clerk towards Dan through a wall or while he sits in a car.
+   if((goal==='work'||goal==='socialize')&&promptedResident===this.resident.id&&ctx.playerDistance<3.1
+    &&!ctx.game.player.isMounted&&!ctx.game.ui?.isModal&&!ctx.game.input.isBlocked)ped.face(ctx.playerPosition);
    else if(distance>.25&&goal==='socialize')ped.face(target);
    this.lastGoal=goal;this.nav.reset();this.replan=false;return;
   }

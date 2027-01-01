@@ -39,10 +39,27 @@ try {
   });
   const wait=()=>inner.waitForFunction(()=>window.__game.time.realElapsed-window.fixture.t>.20);
   const prompt=()=>inner.evaluate(()=>window.__game.state.prompts.find(p=>p.key==='KeyY')?.text??null);
+  const acknowledges=which=>inner.evaluate(which=>{
+    const g=window.__game, ped=window.fixture[which], brain=ped.brain;
+    const saved={resident:brain.resident,work:brain.work,phase:brain.phase,lastGoal:brain.lastGoal,
+      replan:brain.replan,noticeRemaining:brain.noticeRemaining};
+    const player=g.player.position;
+    let looked=false;
+    try{
+      // Keep the real prompt and geometry, isolating a stationary clerk's pose choice.
+      brain.resident={...saved.resident,goal:'work',llmDecision:null};
+      brain.work=ped.position;
+      Object.getPrototypeOf(brain).update.call(brain,
+        {position:ped.position,stop(){},face(p){looked=p===player;}},
+        {game:g,playerPosition:player,playerDistance:ped.position.distanceTo(player)},0);
+      return looked;
+    }finally{Object.assign(brain,saved);}
+  },which);
   const pulse=()=>inner.evaluate(()=>{window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyY',bubbles:true}));
     window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyY',bubbles:true}));window.fixture.t=window.__game.time.realElapsed;});
   await wait();
   assert.equal(await prompt(),null,'a wall blocks the nearby prompt');
+  assert.equal(await acknowledges('near'),false,'the clerk does not swivel toward Dan through a wall');
   assert.equal(await talk.isVisible(),false);
   const actions=ui.getByRole('button',{name:'Acciones',exact:true});
   const converse=ui.getByRole('button',{name:'Conversar',exact:true});
@@ -59,6 +76,7 @@ try {
   });
   await wait();
   assert.equal(await prompt(),null,'a resident at another level is not offered even within nominal range');
+  assert.equal(await acknowledges('other'),false,'the clerk does not swivel across floors');
 
   await inner.evaluate(()=>{
     const g=window.__game,{other,pt,shelf}=window.fixture;
@@ -68,6 +86,7 @@ try {
   await talk.waitFor();
   const otherName=await talk.textContent();
   assert.equal(otherName,await prompt(),'the button names the actual resident');
+  assert.equal(await acknowledges('other'),true,'a clear approach across the low curb still gets a glance');
 
   // A different resident becomes closer while the player's thumb is still down.
   const cdp=await page.context().newCDPSession(page);
