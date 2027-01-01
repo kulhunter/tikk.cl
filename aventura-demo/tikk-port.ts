@@ -10,6 +10,7 @@ import type { Blip } from '../../core/GameState';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
 
 const TOUR_REWARD = 60;
+const READ_SHIFT = 'KeyU';
 const PENNANT_RANGE = 55;
 const SHUTTER_RANGE = 46;
 const SHUTTER_HEIGHT = 1.33;
@@ -273,6 +274,7 @@ class Port implements GameSystem {
     const playing = !g.ui?.isModal && !g.input.isBlocked && !g.state.interior && g.player.isAlive;
     this.visitLeft = Math.max(0, this.visitLeft - g.time.realDt);
     let rearApproach = false;
+    let readable: Spot | null = null, readDistance = 3.5;
     for (const spot of this.spots) {
       // Skip exterior details out of sight instead of adding work for every city block.
       const distance = Math.hypot(p.x - spot.center.x, p.z - spot.center.z);
@@ -340,8 +342,15 @@ class Port implements GameSystem {
           spot.shutter.position.y = 1.945 - height / 2;
         }
       }
-      if (!playing || g.player.isMounted || this.seen.has(spot.data.id)) continue;
+      if (!playing || g.player.isMounted) continue;
       const dx = p.x - spot.door.x, dz = p.z - spot.door.z;
+      const near = Math.hypot(dx, dz), front = dx * spot.outwardX + dz * spot.outwardZ;
+      if (!g.ui?.dialogue.active && !g.missions?.active && near < readDistance &&
+          Math.abs(p.y - spot.door.y) < 1.2 && front >= -.25) {
+        readable = spot;
+        readDistance = near;
+      }
+      if (this.seen.has(spot.data.id)) continue;
       if (Math.hypot(dx, dz) > 7 || Math.abs(p.y - spot.door.y) > 2.5) continue;
       // A visit is an approach to the street-facing entrance, not proximity through the building.
       if (dx * spot.outwardX + dz * spot.outwardZ < -.25) {
@@ -363,6 +372,16 @@ class Port implements GameSystem {
       if (this.discoveryStatus) this.discoveryStatus.textContent = this.visitText;
       g.save.save();
     }
+    if (readable) {
+      g.ui?.prompt(READ_SHIFT, 'Leer turno: ' + readable.data.name);
+      if (g.input.wasPressed(READ_SHIFT)) {
+        g.input.consume(READ_SHIFT);
+        const phase = portStaffStatus(g, readable.data.id);
+        const label = phase === 'at-post' ? 'En su puesto' : phase === 'on-way' ? 'En camino al puesto'
+          : phase === 'away' ? 'Fuera del puesto' : 'Turno sin confirmar';
+        g.ui?.notify(readable.data.name + ' · ' + label);
+      }
+    } else g.ui?.clearPrompt(READ_SHIFT);
     if (this.label) {
       // Explain why a nearby unvisited façade did not count, without making
       // another discovery announcement or displacing a just-earned reward.
@@ -404,6 +423,7 @@ class Port implements GameSystem {
   }
 
   dispose(): void {
+    this.game.ui?.clearPrompt(READ_SHIFT);
     for (const s of this.spots) this.game.navigation?.removeBlip(s.pin.id);
     this.root.removeFromParent();
     this.pennantGeometry.dispose();

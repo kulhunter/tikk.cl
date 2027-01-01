@@ -11,8 +11,8 @@ const NONE = -1;
 const ENTERING_VEHICLE = 'Subiendo al auto…';
 const BRAKE_TO_EXIT = 'Frena para bajar';
 const READY_TO_EXIT = 'Ya puedes bajar · toca Bajar';
-const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyK', 'KeyE', 'KeyB'] as const;
-const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyK: 'Revisar punto', KeyE: 'Interactuar', KeyB: 'Iniciar carrera' } as const;
+const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyK', 'KeyE', 'KeyU', 'KeyB'] as const;
+const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyK: 'Revisar punto', KeyE: 'Interactuar', KeyU: 'Leer turno', KeyB: 'Iniciar carrera' } as const;
 
 function sameMapPoint(a: V3 | null | undefined, b: V3): boolean {
   return !!a && a.x === b.x && a.y === b.y && a.z === b.z;
@@ -535,7 +535,7 @@ class Touch implements GameSystem {
   }
 
   private nearbyLabel(code: (typeof CONTEXT_CODES)[number]): string {
-    if (code === 'KeyY' || code === 'KeyK') {
+    if (code === 'KeyY' || code === 'KeyK' || code === 'KeyU') {
       return this.game.state.prompts.find(p => p.key === code)?.text || CONTEXT_LABELS[code];
     }
     return CONTEXT_LABELS[code];

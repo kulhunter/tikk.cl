@@ -152,12 +152,14 @@ try {
         Object.defineProperty(g.player, 'position', { value: p, configurable: true });
         port.update();
         hint.push(banner.hidden ? null : banner.textContent);
+        if (g.state.prompts.some(p=>p.key==='KeyU')) throw Error('Shift action is not available behind the frontage');
         Object.defineProperty(g.player, 'position', { value: {...p, y:p.y+12}, configurable:true });
         port.update();
         if (!banner.hidden) throw Error('Entrance hint must disappear at a different level');
       }
       return {
         hint,
+        readAvailable: g.state.prompts.some(p => p.key === 'KeyU'),
         status: document.getElementById('tikk-port-discovery-status').textContent,
         visited: port.serialize(),
         blocked: g.input.isBlocked,
@@ -169,7 +171,7 @@ try {
     }
   }, ids);
   assert.deepEqual(behind, {
-    hint: ids.map(() => 'La entrada está del lado de la calle.'), status: '',
+    hint: ids.map(() => 'La entrada está del lado de la calle.'), readAvailable:false, status: '',
     visited: [], blocked: false, playing: true,
   },
     'standing behind a facade does not count as visiting the entrance from the street');
@@ -217,6 +219,11 @@ try {
     await gFrame.waitForFunction((n) => (
       document.querySelector('#tikk-port-discoveries')?.textContent.includes(n + '/3')
     ), index + 1, { timeout: 10000 });
+    if(index===0){
+      await gFrame.waitForFunction(()=>window.__game.state.prompts.some(p=>p.key==='KeyU'&&p.text==='Leer turno: Comedor El Faro'));
+      await frameView.locator('#game').press('u');
+      await frameView.getByText(/^Comedor El Faro · (En su puesto|En camino al puesto|Fuera del puesto|Turno sin confirmar)$/).waitFor();
+    }
     assert.equal(await cash(), initialCash + (index === ids.length - 1 ? 60 : 0),
       'the reward is credited only on the final new entrance');
   }
