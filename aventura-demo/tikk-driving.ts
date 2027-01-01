@@ -61,6 +61,7 @@ class PortDrive implements GameSystem {
   private precisionClaimed = false;
   private previousWaypoint: V3 | null = null;
   private message = '';
+  private lastResult: { time: number; centered: number } | null = null;
   private enabled = false;
 
   constructor(private readonly game: Game) {}
@@ -188,7 +189,9 @@ class PortDrive implements GameSystem {
     } else {
       const record = this.best === null ? '' : ` · Récord ${timer(this.best)}`;
       this.renderFeedback('ahead', 0, false);
-      this.setText(this.message || 'Prueba del Puerto', `${touch ? 'Acciones: Desafío de manejo' : 'B: comenzar prueba de conducción'}${record} · Círculo azul: detención de precisión`);
+      const recent = this.lastResult
+        ? `Último intento ${timer(this.lastResult.time)} · ${this.lastResult.centered}/${this.stops.length} centradas · ` : '';
+      this.setText(this.message || 'Prueba del Puerto', `${recent}${touch ? 'Acciones: Desafío de manejo' : 'B: comenzar prueba de conducción'}${record} · Círculo azul: detención de precisión`);
     }
   }
 
@@ -197,6 +200,7 @@ class PortDrive implements GameSystem {
       ...(this.bestSplit === null ? {} : { bestSplit: this.bestSplit }) };
   }
   deserialize(data: unknown): void {
+    this.lastResult = null;
     if (this.next >= 0) this.clear();
     const saved = typeof data === 'object' && data !== null ? data as { best?: unknown; bestSplit?: unknown; precisionClaimed?: unknown } : null;
     const best = saved ? saved.best : data; // Old saves stored only the number.
@@ -299,6 +303,7 @@ class PortDrive implements GameSystem {
     this.clear();
     this.message = message;
     if (success) {
+      this.lastResult = { time: this.elapsed, centered: this.precision };
       const record = this.best === null || this.elapsed < this.best;
       if (record) {
         this.best = this.elapsed;

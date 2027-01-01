@@ -65,6 +65,7 @@ try {
     g.vehicles.exitCurrent();
   });
   await noTarget();
+  assert.equal(await fv.getByText(/Último intento/).isVisible(),false,'a canceled run does not make a results entry');
   await game.evaluate(() => {
     const g = window.__game;
     const p = g.player.position;
@@ -201,6 +202,7 @@ try {
   await completeStop(); await target('Comedor');
   await completeStop(); await target('Almacén');
   await completeStop(); await noTarget();
+  await panel.getByText(/Último intento \d+:\d{2} · 3\/3 centradas/).waitFor();
   const score = await game.evaluate(() => JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-driving']);
   assert.equal(typeof score.best, 'number');
   assert.ok(score.best > 0 && score.best < 160);
@@ -223,7 +225,7 @@ try {
       g.save.save = () => {};
       drive.deserialize(54);
       const legacy = drive.serialize();
-      let pace = '';
+      let pace = '', lastReadout = '', lastTime = '';
       const play = (offset) => {
         drive.next = 0;
         drive.elapsed = 80; // Do not set a new record, even on the third run.
@@ -242,6 +244,10 @@ try {
             for(let f = 0; f < 6; f++) drive.update();
             if (i === 1) pace = document.querySelector('#tikk-driving-run div').textContent;
           }
+          drive.update();
+          lastReadout = document.querySelector('#tikk-driving-run div').textContent;
+          const seconds = Math.ceil(drive.elapsed);
+          lastTime = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0');
         } finally {
           if (position) Object.defineProperty(g.player, 'position', position);
           else delete g.player.position;
@@ -252,14 +258,16 @@ try {
         return { next: drive.next, ...drive.serialize() };
       };
       const wide = play(5);
+      const showsWide = lastReadout.includes('Último intento '+lastTime+' · 2/3 centradas') && lastReadout.includes('Récord 0:54');
       const perfect = play(0);
+      const showsPerfect = lastReadout.includes('Último intento '+lastTime+' · 3/3 centradas') && lastReadout.includes('Récord 0:54');
       const again = play(0);
       drive.deserialize({ best: 54, bestSplit: 40, precisionClaimed: true });
       const slower = play(0);
       const showsSlower = pace.includes('Parcial 42 s más lento');
       drive.deserialize({ best: 54, bestSplit: 70 });
       const invalid = drive.serialize();
-      return { legacy, wide, perfect, again, slower, showsSlower, invalid, rewards, count: notifications.filter(n => n.includes('Precisión +$75')).length };
+      return { legacy, wide, perfect, showsWide, showsPerfect, again, slower, showsSlower, invalid, rewards, count: notifications.filter(n => n.includes('Precisión +$75')).length };
     } finally {
       g.economy.add = original.add;
       g.ui.notify = original.notify;
@@ -271,7 +279,7 @@ try {
   assert.deepEqual(extra, {
     legacy: { best: 54, precisionClaimed: false },
     wide: { next: -1, best: 54, precisionClaimed: false },
-    perfect: { next: -1, best: 54, precisionClaimed: true },
+    perfect: { next: -1, best: 54, precisionClaimed: true }, showsWide: true, showsPerfect: true,
     again: { next: -1, best: 54, precisionClaimed: true },
     slower: { next: -1, best: 54, bestSplit: 40, precisionClaimed: true }, showsSlower: true,
     invalid: { best: 54, precisionClaimed: false },
