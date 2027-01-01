@@ -98,8 +98,7 @@ function apron(c: CanvasRenderingContext2D, w: number, h: number): void {
   }
 }
 
-function plate(c: CanvasRenderingContext2D, w: number, h: number, reviewed = false): void {
-  c.save();
+function plate(c: CanvasRenderingContext2D, w: number, h: number): void {
   c.scale(w / 512, h / 112);
   ink(c, '#222e31', 0, 0, 512, 112);
   ink(c, '#8b723a', 4, 95, 504, 8);
@@ -114,13 +113,22 @@ function plate(c: CanvasRenderingContext2D, w: number, h: number, reviewed = fal
   c.font = '600 13px system-ui, sans-serif';
   c.fillStyle = '#c9ba95';
   c.fillText('ACCESO DE CARGA  /  ALTURA LIBRE 4,70 m', 92, 74, 294);
-  if (reviewed) {
-    ink(c, '#284840', 391, 55, 103, 26);
-    c.font = '850 15px system-ui, sans-serif';
-    c.fillStyle = '#ceffd7';
-    c.fillText('REVISADO', 399, 73, 87);
-  }
   for (let i = 0; i < 660; i++) ink(c, '#d6cfb050', rand(i + 180) * 512, rand(i + 77) * 112, 1.5, 1);
+}
+
+const REVIEW_STAMP = { x: 391, y: 55, w: 103, h: 26 };
+
+function paintReviewStamp(c: CanvasRenderingContext2D): void {
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  const { x, y, w, h } = REVIEW_STAMP;
+  c.beginPath();
+  c.rect(x, y, w, h);
+  c.clip();
+  ink(c, '#284840', x, y, w, h);
+  c.font = '850 15px system-ui, sans-serif';
+  c.fillStyle = '#ceffd7';
+  c.fillText('REVISADO', x + 8, y + 18, 87);
   c.restore();
 }
 
@@ -137,6 +145,7 @@ class PortYard implements GameSystem {
   private emissive?: MeshStandardMaterial;
   private sign?: MeshStandardMaterial;
   private reviewed = false;
+  private unstamped?: ImageData;
   private present = false;
   private built = false;
   private readyToBuild = false;
@@ -175,7 +184,10 @@ class PortYard implements GameSystem {
     if (reviewed !== this.reviewed && map && canvas) {
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        plate(ctx, canvas.width, canvas.height, reviewed);
+        const { x, y, w, h } = REVIEW_STAMP;
+        this.unstamped ??= ctx.getImageData(x, y, w, h);
+        if (reviewed) paintReviewStamp(ctx);
+        else ctx.putImageData(this.unstamped, x, y);
         map.needsUpdate = true;
         this.reviewed = reviewed;
       }
