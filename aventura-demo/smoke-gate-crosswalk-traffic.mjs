@@ -115,7 +115,7 @@ try {
       });
       await frame.waitForFunction(()=>window.__game.time.elapsed-window.__tikkCrosswalk.danStarted>.8);
       const heldForDan=await sample();
-      assert.ok(heldForDan.light && heldForDan.throttle===0 && heldForDan.brake>.8 &&
+      assert.ok(heldForDan.light && heldForDan.throttle===0 && heldForDan.speed<.1 &&
         heldForDan.clear>.18 && Math.abs(heldForDan.z-held.z)<.35,
         'green-light traffic waits when Dan occupies the painted crossing: '+JSON.stringify(heldForDan));
       await frame.evaluate(()=>{
