@@ -122,6 +122,7 @@ const edits = [
       ["      if (!blocked && input.wasPressed('KeyL')) v.lightsOverride = !v.state.lightsOn;", "      if (!blocked && input.wasPressed('KeyL')) this.toggleLights();"],
       ["    if (this.vehicle) return this.vehicle;\n    if (!this.canInteract || this.game.player.isMounted) return null;", "    if (this.vehicle) return this.vehicle;\n    if (!this.canInteract || this.game.player.isMounted) return null;\n    // A second tap must not reset the door timer, replay audio or pick a new target.\n    if (this.pending) return this.pending.vehicle;"],
       ["  enterNearest(): Vehicle | null {", "  get entryPending(): boolean { return this.pending !== null; }\n\n  enterNearest(): Vehicle | null {"],
+      ["      c.steer = blocked ? 0 : (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0);", "      c.steer = blocked ? 0 : input.touchVehicleSteer ?? ((input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0));"],
       ["  exitCurrent(): void {", "  exitCurrent(requireClear = false): void {"],
       ["  private honk(v: Vehicle): void {", "  toggleLights(): void {\n    const v = this.vehicle;\n    const g = this.game;\n    if (!v || !v.isAlive || v.state.wrecked || !v.playerDriven || g.input.isBlocked ||\n        !g.systems.has('player') || !g.player.isAlive || !g.player.isMounted) return;\n    v.lightsOverride = !v.state.lightsOn;\n  }\n\n  honkPlayerVehicle(): void {\n    const v = this.vehicle;\n    const g = this.game;\n    if (v?.isAlive && !v.state.wrecked && v.playerDriven && !g.input.isBlocked &&\n        g.systems.has('player') && g.player.isAlive && g.player.isMounted) this.honk(v);\n  }\n\n  private honk(v: Vehicle): void {"],
       ["    const door = v.seatDoorPosition(0, this.door);\n    v.exit(g.player.entity);", "    const door = v.seatDoorPosition(0, this.door);\n    const exit = requireClear ? safeVehicleExit(g, v, door) : door;\n    if (!exit) {\n      this.setPrompt(VEHICLE_EXIT_OBSTRUCTED);\n      return;\n    }\n    this.setPrompt(null);\n    v.exit(g.player.entity);\n    // On a validated slow exit, park instead of letting the last car creep away.\n    v.controls.brake = requireClear && speed <= 1.05 ? 1 : 0;"],
@@ -147,6 +148,7 @@ const edits = [
   {
     path: 'src/core/Input.ts',
     replacements: [
+      ["  private readonly scripted = new Map<string, number>();", "  touchVehicleSteer: number | null = null;\n  private readonly scripted = new Map<string, number>();"],
       ["    if (this.pointerLocked) return;", "    if (this.pointerLocked || typeof this.canvas.requestPointerLock !== 'function' || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
     ],
   },

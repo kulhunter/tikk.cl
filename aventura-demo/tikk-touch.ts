@@ -886,6 +886,10 @@ class Touch implements GameSystem {
     // Enter movement at 25%, but keep it until the thumb returns below 17%.
     // This prevents jitter from stuttering at the edge when walking or steering.
     const inside = length < radius * (this.moveKeys.size ? .17 : .25);
+    if (this.mounted) {
+      const travel = Math.min(1, Math.abs(dx) / radius);
+      this.game.input.touchVehicleSteer = inside ? 0 : Math.sign(dx) * Math.max(0, (travel - .17) / .83);
+    }
     // Short drags use the engine's existing precise walk; full travel stays unchanged.
     // Separate thresholds avoid speed flicker as the thumb wavers at their boundary.
     this.precisionDrag = !this.mounted && !inside && length < radius * (this.precisionDrag ? .67 : .55);
@@ -911,6 +915,7 @@ class Touch implements GameSystem {
   }
 
   private clearMovement(): void {
+    this.game.input.touchVehicleSteer = null;
     this.precisionDrag = false;
     this.setPrecisionWalk(false);
     for (const code of this.moveKeys) this.game.input.release(code);

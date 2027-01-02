@@ -329,6 +329,25 @@ try {
     const p = window.__game.vehicles.playerVehicle.position;
     return [p.x, p.z];
   });
+  const wheel = await view.locator('.tikk-touch-stick').boundingBox();
+  assert.ok(wheel);
+  const cx=wheel.x+wheel.width/2, cy=wheel.y+wheel.height/2, turnRadius=Math.max(20,wheel.width*.36);
+  const turn=offset=>({x:cx+offset,y:cy,id:7});
+  await touch('touchStart',[turn(0)]);
+  await touch('touchMove',[turn(turnRadius*.52)]);
+  await frame.waitForFunction(()=>{
+    const g=window.__game, c=g.vehicles.playerVehicle.controls;
+    return g.input.touchVehicleSteer>.3&&g.input.touchVehicleSteer<.6&&c.steer>.3&&c.steer<.6;
+  });
+  await touch('touchMove',[turn(turnRadius+7)]);
+  await frame.waitForFunction(()=>window.__game.vehicles.playerVehicle.controls.steer>.98);
+  await touch('touchMove',[turn(-turnRadius*.52)]);
+  await frame.waitForFunction(()=>window.__game.vehicles.playerVehicle.controls.steer<-.3);
+  await touch('touchEnd',[]);
+  await frame.waitForFunction(()=>{
+    const g=window.__game;
+    return g.input.touchVehicleSteer===null&&g.vehicles.playerVehicle.controls.steer===0;
+  });
   const gasControl = view.getByRole('button', { name: 'Acelerar', exact: true });
   const pedal = await gasControl.boundingBox();
   assert.ok(pedal);
