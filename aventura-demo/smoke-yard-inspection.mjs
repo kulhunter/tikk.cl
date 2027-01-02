@@ -113,6 +113,8 @@ try {
  await activeButton.waitFor({state:'hidden'});
  await useInspectionKey();
  assert.deepEqual(await state(),initial,'the active post cannot be checked from the upper level');
+ const accessHint=frame.locator('#tikk-yard-approach-hint');
+ assert.equal(await accessHint.textContent(),'');
  // Keep Dan and the post in radius but put a real fixed Rapier wall between them.
  await place(0);
  await inner().evaluate(()=>{
@@ -125,6 +127,11 @@ try {
  try {
    await settle();
    await activeButton.waitFor({state:'hidden'});
+   await inner().waitForFunction(()=>document.querySelector('#tikk-yard-approach-hint')?.textContent.includes('Rodea el obstáculo'));
+   assert.equal(await accessHint.getAttribute('role'),'status');
+   const bounds=await accessHint.boundingBox(), viewport=page.viewportSize();
+   assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x+bounds.width <= viewport.width &&
+     bounds.y+bounds.height <= viewport.height,'blocked approach hint is readable in the mobile viewport');
    await useInspectionKey();
    assert.deepEqual(await state(),initial,'a solid wall prevents checking the post');
  } finally {
@@ -135,6 +142,7 @@ try {
    });
  }
  await activeButton.waitFor();
+ assert.equal(await accessHint.textContent(),'','the explanation disappears once the pedestrian line is clear');
  const actions=['1/3 · Revisar portón','2/3 · Revisar carril','3/3 · Confirmar salida despejada'];
  const pins=['Ronda del patio · 2/3 · Carril de carga','Ronda del patio · 3/3 · Salida interior',null];
  for (const [i,label] of actions.entries()) {

@@ -28,6 +28,7 @@ class YardInspection implements GameSystem {
   private readonly reachHit: RaycastHit = { entity: null, point: new Vector3(), normal: new Vector3(), toi: 0,
     collider: null as unknown as RaycastHit['collider'] };
   private readonly reachOptions = { groups: Groups.STATIC };
+  private readonly approachHint = document.createElement('div');
   private next = 0;
   private mounted = false;
 
@@ -39,6 +40,11 @@ class YardInspection implements GameSystem {
         !g.systems.has('world') || !g.systems.has('player') || !g.ui ||
         !g.world.landmarks.byId('store_gellhorn')) return;
     this.mounted = true;
+    this.approachHint.id = 'tikk-yard-approach-hint';
+    this.approachHint.setAttribute('role', 'status');
+    this.approachHint.setAttribute('aria-atomic', 'true');
+    this.approachHint.style.cssText = 'position:absolute;left:50%;top:31%;transform:translateX(-50%);width:max-content;max-width:86vw;color:#fff4dd;background:#17282eeb;border-radius:5px;text-align:center;font:600 12px/1.4 system-ui;pointer-events:none';
+    document.getElementById('ui')?.append(this.approachHint);
     this.group.name = ID;
     for (const [i, station] of STATIONS.entries()) {
       const marker = new Group();
@@ -97,11 +103,16 @@ class YardInspection implements GameSystem {
     const activeMarker = this.markers[this.next];
     if (activeMarker) activeMarker.visible = !busy;
     const s = STATIONS[this.next];
-    const eligible = s && !busy && this.group.visible && Math.hypot(p.x - s.x, p.z - s.z) <= 2.05 &&
+    const nearby = s && !busy && this.group.visible && Math.hypot(p.x - s.x, p.z - s.z) <= 2.05 &&
       Math.abs(p.y - s.y) <= .85 && g.player.isAlive && !g.player.isMounted &&
-      !g.input.isBlocked && !g.ui?.isModal && !g.ui?.dialogue.active &&
-      this.canReachPost(p, s);
-    if (!eligible || !s) {
+      !g.input.isBlocked && !g.ui?.isModal && !g.ui?.dialogue.active;
+    const reachable = Boolean(nearby && s && this.canReachPost(p, s));
+    const explanation = nearby && !reachable ? 'Rodea el obstáculo para llegar al punto por el paso peatonal.' : '';
+    if (this.approachHint.textContent !== explanation) {
+      this.approachHint.textContent = explanation;
+      this.approachHint.style.padding = explanation ? '7px 11px' : '0';
+    }
+    if (!reachable || !s) {
       g.ui?.clearPrompt(KEY);
       return;
     }
@@ -164,6 +175,7 @@ class YardInspection implements GameSystem {
     if (!this.mounted) return;
     this.game.navigation?.removeBlip(ID);
     this.game.ui?.clearPrompt(KEY);
+    this.approachHint.remove();
     this.group.removeFromParent();
     this.trailGroup.removeFromParent();
     for (const trail of this.trails) trail.geometry.dispose();
