@@ -23,6 +23,8 @@ class Dispatch implements GameSystem {
   private readonly voice = document.createElement('p');
   private readonly clue = document.createElement('p');
   private readonly answer = document.createElement('div');
+  private readonly ledger = document.createElement('ol');
+  private readonly slots: HTMLLIElement[] = [];
   private readonly status = document.createElement('p');
   private readonly choices: HTMLButtonElement[] = [];
   private readonly mark = new Group();
@@ -96,6 +98,14 @@ class Dispatch implements GameSystem {
       this.choices.push(btn);
       this.answer.append(btn);
     }
+    this.ledger.setAttribute('aria-label', 'Estado de los pedidos');
+    this.ledger.style.cssText = 'display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:9px 0 0;padding:0;list-style:none';
+    for (let i = 0; i < JOBS.length; i++) {
+      const slot = document.createElement('li');
+      slot.style.cssText = 'min-width:0;padding:3px;text-align:center;border-bottom:2px solid;font-size:11px;white-space:nowrap';
+      this.slots.push(slot);
+      this.ledger.append(slot);
+    }
     this.voice.dataset.dispatchVoice = '';
     this.voice.style.cssText = 'margin:7px 0 0;color:#dbd4bd;font-weight:500';
     this.status.setAttribute('aria-live', 'polite');
@@ -104,7 +114,7 @@ class Dispatch implements GameSystem {
     exit.textContent = 'Cerrar mesa';
     exit.style.cssText = 'padding:8px 10px;border:1px solid #d7c299;border-radius:6px;background:#16252a;color:#f9f2dc;cursor:pointer';
     exit.addEventListener('click', () => this.close());
-    this.board.append(this.title, this.voice, this.clue, this.answer, this.status, exit);
+    this.board.append(this.title, this.voice, this.ledger, this.clue, this.answer, this.status, exit);
     ui.append(this.board);
   }
 
@@ -176,7 +186,12 @@ class Dispatch implements GameSystem {
 
   /** Move each sorted crate onto the outbound shelf using the existing saved count. */
   private refreshCrates(): void {
-    this.crates.forEach((crate, index) => { crate.position.y = index < this.sorted ? SORTED_HEIGHT : PENDING_HEIGHT; });
+    this.crates.forEach((crate, index) => {
+      crate.position.y = index < this.sorted ? SORTED_HEIGHT : PENDING_HEIGHT;
+      // One inbound slot matches the active order. This is not a hint for its cargo.
+      this.materials[index].emissive.setHex(0xf6c879);
+      this.materials[index].emissiveIntensity = !this.completed && index === this.sorted ? .34 : 0;
+    });
   }
 
   private updatePin(): void {
@@ -198,6 +213,14 @@ class Dispatch implements GameSystem {
     this.title.textContent = 'Almacén La Dársena · Mesa de despacho';
     this.drawVoice();
     for (const choice of this.choices) choice.disabled = this.completed;
+    this.slots.forEach((slot, index) => {
+      const active = !this.completed && index === this.sorted;
+      const done = index < this.sorted;
+      slot.textContent = `${index + 1} · ${done ? 'Listo' : active ? 'En mesa' : 'Pendiente'}`;
+      slot.style.borderColor = done ? '#8ab5a2' : active ? '#f6c879' : '#647476';
+      if (active) slot.setAttribute('aria-current', 'step');
+      else slot.removeAttribute('aria-current');
+    });
     if (this.completed) {
       this.clue.textContent = 'Los tres pedidos están listos para salir del almacén.';
       this.status.textContent = 'Turno completado.';

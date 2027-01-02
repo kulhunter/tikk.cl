@@ -47,6 +47,9 @@ try {
     const point = shelf.position;
     const crates = () => shelf.children.filter(m => m.name.startsWith('tikk-dispatch-crate:')).map(m => ({ y:m.position.y, visible:m.visible }));
     const shelfInitial = crates();
+    const activeCrate = () => shelf.children.filter(m => m.name.startsWith('tikk-dispatch-crate:'))
+      .findIndex(m => m.material.emissiveIntensity > .2);
+    const activeSlot = () => board.querySelector('li[aria-current="step"]')?.textContent ?? null;
     const shop = g.world.landmarks.byId('store_gellhorn');
     const nx = Math.sin(shop.doorHeading), nz = Math.cos(shop.doorHeading);
     const behind = { x: point.x - nx * 1.5, y: point.y, z: point.z - nz * 1.5 };
@@ -56,6 +59,7 @@ try {
     Object.defineProperty(g.player, 'position', { configurable: true, value: point });
     pulse('KeyN');
     const opened = !board.hidden;
+    const currentAtStart = [activeSlot(), activeCrate()];
     const dayVoice = /Elena.*Revisa a quién/.test(voice());
     Object.defineProperty(g.world, 'night01', { configurable: true, value: .9 });
     dispatch.update();
@@ -66,6 +70,7 @@ try {
     const coached = board.textContent.includes('Pista: Piensa en cómo mantener fría la pesca sin electricidad.') &&
       dispatch.serialize().sorted === 0 && g.state.cash === cash;
     const shelfAfterWrong = crates();
+    const currentAfterWrong = [activeSlot(), activeCrate()];
     const buttons = [...board.querySelectorAll('button')];
     buttons[3].click();
     const tapClosed = board.hidden;
@@ -75,12 +80,14 @@ try {
     buttons[2].click();
     const partial = JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-dispatch'];
     const shelfAfterFirst = crates();
+    const currentAfterFirst = [activeSlot(), activeCrate()];
     pulse('Digit2');
     const resetOnNext = board.textContent.includes('no coincide') && !board.textContent.includes('Pista:');
     pulse('Digit1');
     pulse('Digit2');
     const final = dispatch.serialize();
     const shelfAfterFinal = crates();
+    const currentAfterFinal = [activeSlot(), activeCrate()];
     const finished = board.textContent.includes('Pedidos listos');
     const completedVoice = /Elena.*Quedó todo listo/.test(voice());
     delete g.world.night01;
@@ -90,7 +97,7 @@ try {
     const rewardOnce = g.state.cash === cash + 120;
     return { mounted, initialPin, unavailable, facadeBlocked, opened, wrongFeedback, coached, resetOnClose, resetOnNext, tapClosed, partial, final,
       dayVoice, nightVoice, completedVoice, finished, finalPin, rewarded, rewardOnce,
-      shelfInitial, shelfAfterWrong, shelfAfterFirst, shelfAfterFinal };
+      shelfInitial, shelfAfterWrong, shelfAfterFirst, shelfAfterFinal, currentAtStart, currentAfterWrong, currentAfterFirst, currentAfterFinal };
   });
   const pending={ y:.86, visible:true }, outbound={ y:.26, visible:true };
   assert.deepEqual(proof, {
@@ -99,6 +106,8 @@ try {
     dayVoice: true, nightVoice: true, completedVoice: true, finished: true, finalPin: 'Mesa de despacho · Completada', rewarded: true, rewardOnce: true,
     shelfInitial: [pending,pending,pending], shelfAfterWrong: [pending,pending,pending],
     shelfAfterFirst: [outbound,pending,pending], shelfAfterFinal: [outbound,outbound,outbound],
+    currentAtStart:['1 · En mesa',0], currentAfterWrong:['1 · En mesa',0],
+    currentAfterFirst:['2 · En mesa',1], currentAfterFinal:[null,-1],
   });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -150,6 +159,12 @@ try {
     const remaining = await mf.evaluate(() => window.__game.worldRoot.getObjectByName('tikk-dispatch')
       .children.filter(m => m.name.startsWith('tikk-dispatch-crate:') && m.visible && m.position.y > .62).length);
     assert.equal(remaining, viewport.width === 320 ? 2 : 1);
+    const activeSlot = board.locator('li[aria-current="step"]');
+    assert.equal(await activeSlot.textContent(), viewport.width === 320 ? '2 · En mesa' : '3 · En mesa');
+    const bounds = await activeSlot.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 &&
+      bounds.x + bounds.width <= viewport.width && bounds.y + bounds.height <= viewport.height,
+      'active inbound slot stays in view in both phone orientations');
     await mobile.getByRole('button', { name: 'Cerrar despacho', exact: true }).tap();
     await board.waitFor({ state: 'hidden' });
   }
