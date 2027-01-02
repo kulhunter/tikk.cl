@@ -54,15 +54,33 @@ try{
  await quickLights.waitFor({state:'hidden'});
  await f.evaluate(()=>Object.defineProperty(window.__game.world,'night01',{configurable:true,value:1}));
  await quickLights.waitFor();
- const boxLights=await quickLights.boundingBox();
- assert.ok(boxLights&&boxLights.width>=44&&boxLights.height>=44&&boxLights.x+boxLights.width<=320);
  const lights=()=>f.evaluate(()=>window.__game.vehicles.playerVehicle.state.lightsOn);
  const beforeLights=await lights();
- await quickLights.tap();
- await f.waitForFunction(before=>window.__game.vehicles.playerVehicle.state.lightsOn!==before,beforeLights);
- assert.equal(await quickLights.getAttribute('aria-pressed'),String(!beforeLights));
- await quickLights.tap();
- await f.waitForFunction(before=>window.__game.vehicles.playerVehicle.state.lightsOn===before,beforeLights);
+ for(const width of [320,568]){
+   await page.setViewportSize({width,height:width===320?568:320});
+   const geometry=await quickLights.evaluate(button=>{
+     const r=button.getBoundingClientRect(),hud=document.querySelector('#ui > .hud');
+     const overlap=el=>{
+       const o=el.getBoundingClientRect();
+       return r.left<o.right&&r.right>o.left&&r.top<o.bottom&&r.bottom>o.top;
+     };
+     const targets=['#ui > .minimap','.tikk-touch-tools','.tikk-touch-stick','.tikk-touch-controls'];
+     const obscuresMeter=Array.from(hud?.children??[]).some(el=>el!==button&&overlap(el));
+     const obscuresControl=targets.some(selector=>Array.from(document.querySelectorAll(selector)).some(overlap));
+     return {mounted:button.parentElement===hud,width:r.width,height:r.height,
+       inView:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,
+       hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===button,
+       obscuresMeter,obscuresControl};
+   });
+   assert.ok(geometry.mounted&&geometry.width>=44&&geometry.height>=44&&geometry.inView&&geometry.hit&&
+     !geometry.obscuresMeter&&!geometry.obscuresControl,JSON.stringify(geometry));
+   const wanted=!(await lights());
+   await quickLights.tap();
+   await f.waitForFunction(on=>window.__game.vehicles.playerVehicle.state.lightsOn===on&&
+     document.querySelector('.tikk-touch-quick-lights')?.getAttribute('aria-pressed')===String(on),wanted);
+ }
+ assert.equal(await lights(),beforeLights);
+ await page.setViewportSize({width:320,height:568});
  await b('Bajar').tap();await b('Subir').waitFor();
  await quickLights.waitFor({state:'hidden'});
  await f.evaluate(()=>delete window.__game.world.night01);

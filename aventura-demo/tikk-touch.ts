@@ -246,7 +246,8 @@ class Touch implements GameSystem {
     this.hornButton.hidden = true;
     this.lightsButton.hidden = true;
     this.lightsButton.setAttribute('aria-pressed', 'false');
-    this.quickLights = this.button(this.play, 'Faros', () => {
+    const lightMount = ui.querySelector<HTMLElement>(':scope > .hud') ?? this.play;
+    this.quickLights = this.button(lightMount, 'Faros', () => {
       const car = this.game.vehicles?.playerVehicle;
       if (!this.playing || !this.game.player.isMounted || this.game.input.isBlocked ||
           !car?.isAlive || car.state.wrecked || (this.game.world?.night01 ?? 0) < .25) return;
@@ -494,6 +495,7 @@ class Touch implements GameSystem {
     this.controller.abort();
     this.coastObserver?.disconnect();
     if (this.coastCopyTarget) delete this.coastCopyTarget.dataset.tikkTouchCopy;
+    this.quickLights?.remove();
     this.root.remove();
     document.documentElement.classList.remove('tikk-touch-mode', 'tikk-touch-nearby-mode');
   }
