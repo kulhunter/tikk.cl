@@ -228,12 +228,18 @@ try {
     const saved = drive.serialize();
     // A restored save can open on foot. Use a real mounted fixture before
     // the deterministic reward calculations exercise the contact gate.
-    if (!g.vehicles.playerVehicle) {
+    let scoringCar = g.vehicles.playerVehicle;
+    if (!scoringCar) {
       const p = g.player.position;
       const v = g.vehicles.spawn('sedan', {x:p.x+2.2,y:p.y,z:p.z}, 0);
       if (v.enter(g.player.entity, 0) !== 0) throw new Error('Could not mount scoring fixture');
       g.player.mount(v, 0);
+      scoringCar = v;
     }
+    const vehicleGetter = Object.getOwnPropertyDescriptor(g.vehicles, 'playerVehicle');
+    // The public slot normally syncs on the next game tick. Pin the real
+    // fixture only for this synchronous deterministic scoring exercise.
+    Object.defineProperty(g.vehicles, 'playerVehicle', {configurable:true, value:scoringCar});
     const notifications = [], rewards = [];
     const original = { add: g.economy.add, notify: g.ui.notify, save: g.save.save, elapsed: g.time.realDt };
     try {
@@ -252,7 +258,7 @@ try {
         const position = Object.getOwnPropertyDescriptor(g.player, 'position');
         const mounted = Object.getOwnPropertyDescriptor(g.player, 'isMounted');
         const vehicle = g.state.vehicle;
-        const currentCar = g.vehicles.playerVehicle;
+        const currentCar = scoringCar;
         const wasGrounded = currentCar.state.grounded;
         try {
           Object.defineProperty(g.player, 'isMounted', { configurable: true, value: true });
@@ -294,6 +300,8 @@ try {
       g.ui.notify = original.notify;
       g.save.save = original.save;
       g.time.realDt = original.elapsed;
+      if (vehicleGetter) Object.defineProperty(g.vehicles, 'playerVehicle', vehicleGetter);
+      else delete g.vehicles.playerVehicle;
       drive.deserialize(saved);
     }
   });
