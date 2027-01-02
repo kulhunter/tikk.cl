@@ -79,13 +79,23 @@ try {
     const resetOnClose = board.textContent.includes('no coincide') && !board.textContent.includes('Pista:');
     buttons[2].click();
     const partial = JSON.parse(localStorage.getItem('leonida.save.main')).systems['tikk-dispatch'];
+    const freshTransfer = crates()[0].y === .86 && shelf.getObjectByName('tikk-dispatch-crate:0').position.z === 0;
+    const oldDt = g.time.realDt;
+    g.time.realDt = .19;
+    dispatch.update();
+    const moving = shelf.getObjectByName('tikk-dispatch-crate:0').position;
+    const clearDuringTransfer = moving.z >= .60 && moving.y >= .26 && moving.y < .86;
+    for (let i=0;i<3;i++) dispatch.update();
     const shelfAfterFirst = crates();
+    const tuckedAfterTransfer = shelf.getObjectByName('tikk-dispatch-crate:0').position.z === 0;
     const currentAfterFirst = [activeSlot(), activeCrate()];
     pulse('Digit2');
     const resetOnNext = board.textContent.includes('no coincide') && !board.textContent.includes('Pista:');
     pulse('Digit1');
     pulse('Digit2');
     const final = dispatch.serialize();
+    for (let i=0;i<3;i++) dispatch.update();
+    g.time.realDt = oldDt;
     const shelfAfterFinal = crates();
     const currentAfterFinal = [activeSlot(), activeCrate()];
     const finished = board.textContent.includes('Pedidos listos');
@@ -97,7 +107,8 @@ try {
     const rewardOnce = g.state.cash === cash + 120;
     return { mounted, initialPin, unavailable, facadeBlocked, opened, wrongFeedback, coached, resetOnClose, resetOnNext, tapClosed, partial, final,
       dayVoice, nightVoice, completedVoice, finished, finalPin, rewarded, rewardOnce,
-      shelfInitial, shelfAfterWrong, shelfAfterFirst, shelfAfterFinal, currentAtStart, currentAfterWrong, currentAfterFirst, currentAfterFinal };
+      shelfInitial, shelfAfterWrong, shelfAfterFirst, shelfAfterFinal, currentAtStart, currentAfterWrong, currentAfterFirst, currentAfterFinal,
+      freshTransfer, clearDuringTransfer, tuckedAfterTransfer };
   });
   const pending={ y:.86, visible:true }, outbound={ y:.26, visible:true };
   assert.deepEqual(proof, {
@@ -108,6 +119,7 @@ try {
     shelfAfterFirst: [outbound,pending,pending], shelfAfterFinal: [outbound,outbound,outbound],
     currentAtStart:['1 · En mesa',0], currentAfterWrong:['1 · En mesa',0],
     currentAfterFirst:['2 · En mesa',1], currentAfterFinal:[null,-1],
+    freshTransfer:true, clearDuringTransfer:true, tuckedAfterTransfer:true,
   });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -154,8 +166,20 @@ try {
       await board.getByText(/Pista: Piensa en cómo mantener fría la pesca/).waitFor();
       await board.getByRole('button', { name: '3 · Hielo' }).tap();
     }
-    else await board.getByRole('button', { name: '1 · Herramientas' }).tap();
+    else {
+      await phone.emulateMedia({reducedMotion:'reduce'});
+      await mf.waitForFunction(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
+      await board.getByRole('button', { name: '1 · Herramientas' }).tap();
+      assert.deepEqual(await mf.evaluate(()=>{
+        const g=window.__game, crate=g.worldRoot.getObjectByName('tikk-dispatch-crate:1');
+        return [crate.position.y,crate.position.z,g.systems.get('tikk-dispatch').transferLeft[1]];
+      }),[.26,0,0],'Reduced Motion settles the crate without a slide');
+    }
     await board.getByText(viewport.width === 320 ? /Pedido 2 de 3/ : /Pedido 3 de 3/).waitFor();
+    await mf.waitForFunction(index=>{
+      const p=window.__game.worldRoot.getObjectByName('tikk-dispatch-crate:'+index).position;
+      return p.y===.26 && p.z===0;
+    },viewport.width === 320 ? 0 : 1);
     const remaining = await mf.evaluate(() => window.__game.worldRoot.getObjectByName('tikk-dispatch')
       .children.filter(m => m.name.startsWith('tikk-dispatch-crate:') && m.visible && m.position.y > .62).length);
     assert.equal(remaining, viewport.width === 320 ? 2 : 1);

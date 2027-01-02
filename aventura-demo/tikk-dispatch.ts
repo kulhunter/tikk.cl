@@ -16,6 +16,8 @@ const COLORS = [0xaabfca, 0x8a603b, 0x527b87];
 const OFFSETS = [-.54, 0, .54];
 const PENDING_HEIGHT = .86;
 const SORTED_HEIGHT = .26;
+const SLIDE_TIME = .44;
+const SHELF_CLEARANCE = .62;
 
 class Dispatch implements GameSystem {
   private readonly board = document.createElement('aside');
@@ -29,6 +31,8 @@ class Dispatch implements GameSystem {
   private readonly choices: HTMLButtonElement[] = [];
   private readonly mark = new Group();
   private readonly crates: Mesh[] = [];
+  private readonly transferLeft = JOBS.map(() => 0);
+  private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly box = new BoxGeometry(1, 1, 1);
   private readonly materials = COLORS.map((color) => new MeshStandardMaterial({ color, roughness: .76 }));
   private readonly trim = new MeshStandardMaterial({ color: new Color('#2d302b'), metalness: .36, roughness: .55 });
@@ -120,6 +124,7 @@ class Dispatch implements GameSystem {
 
   update(): void {
     if (!this.point) return;
+    this.moveCrates();
     const g = this.g;
     const p = g.player.position;
     const d = Math.hypot(p.x - this.point.x, p.z - this.point.z);
@@ -157,6 +162,7 @@ class Dispatch implements GameSystem {
     this.completed = s.completed === true;
     const n = typeof s.sorted === 'number' && Number.isInteger(s.sorted) ? s.sorted : 0;
     this.sorted = this.completed ? JOBS.length : Math.max(0, Math.min(JOBS.length - 1, n));
+    this.transferLeft.fill(0);
     this.refreshCrates();
     this.updatePin();
   }
@@ -184,14 +190,33 @@ class Dispatch implements GameSystem {
       && !g.state.blips.some((b) => b.id === 'tikk-driving-run' || b.id === 'tikk-coast-run');
   }
 
-  /** Move each sorted crate onto the outbound shelf using the existing saved count. */
+  /** Resting positions are derived entirely from the existing saved count. */
   private refreshCrates(): void {
     this.crates.forEach((crate, index) => {
-      crate.position.y = index < this.sorted ? SORTED_HEIGHT : PENDING_HEIGHT;
+      if (this.transferLeft[index] === 0) {
+        crate.position.y = index < this.sorted ? SORTED_HEIGHT : PENDING_HEIGHT;
+        crate.position.z = 0;
+      }
       // One inbound slot matches the active order. This is not a hint for its cargo.
       this.materials[index].emissive.setHex(0xf6c879);
       this.materials[index].emissiveIntensity = !this.completed && index === this.sorted ? .34 : 0;
     });
+  }
+
+  private moveCrates(): void {
+    for (const [i, crate] of this.crates.entries()) {
+      const left = this.transferLeft[i];
+      if (left <= 0) continue;
+      const next = this.reduceMotion.matches ? 0 : Math.max(0, left - this.g.time.realDt);
+      this.transferLeft[i] = next;
+      // Pull the crate clear of the shelf front before lowering it.
+      const progress = 1 - next / SLIDE_TIME;
+      const slideOut = Math.min(1, progress / .30);
+      const lower = Math.max(0, Math.min(1, (progress - .30) / .42));
+      const slideIn = Math.max(0, Math.min(1, (progress - .72) / .28));
+      crate.position.y = next === 0 ? SORTED_HEIGHT : PENDING_HEIGHT + (SORTED_HEIGHT - PENDING_HEIGHT) * lower;
+      crate.position.z = next === 0 ? 0 : SHELF_CLEARANCE * (slideOut - slideIn);
+    }
   }
 
   private updatePin(): void {
@@ -251,6 +276,7 @@ class Dispatch implements GameSystem {
       return;
     }
     this.wrongChoices = 0;
+    if (!this.reduceMotion.matches) this.transferLeft[this.sorted] = SLIDE_TIME;
     this.sorted++;
     this.completed = this.sorted === JOBS.length;
     this.refreshCrates();
