@@ -155,6 +155,7 @@ jobs:
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-port-map-places.mjs
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-port-map-staff.mjs
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-port-staff-signs.mjs
+          TIKK_TEST_URL="$site/" node aventura-demo/smoke-port-staff-windows.mjs
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-port-awning-rain.mjs
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-street-fixtures.mjs
           TIKK_TEST_URL="$site/" node aventura-demo/smoke-shore-water.mjs
