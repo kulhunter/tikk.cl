@@ -84,6 +84,7 @@ class Touch implements GameSystem {
   private lastTalkHintAt = -Infinity;
   private endDialogueButton!: HTMLButtonElement;
   private lightsButton!: HTMLButtonElement;
+  private quickLights!: HTMLButtonElement;
   private hornButton!: HTMLButtonElement;
   private driveButton!: HTMLButtonElement;
   private coastButton!: HTMLButtonElement;
@@ -245,6 +246,15 @@ class Touch implements GameSystem {
     this.hornButton.hidden = true;
     this.lightsButton.hidden = true;
     this.lightsButton.setAttribute('aria-pressed', 'false');
+    this.quickLights = this.button(this.play, 'Faros', () => {
+      const car = this.game.vehicles?.playerVehicle;
+      if (!this.playing || !this.game.player.isMounted || this.game.input.isBlocked ||
+          !car?.isAlive || car.state.wrecked || (this.game.world?.night01 ?? 0) < .25) return;
+      this.game.vehicles?.togglePlayerLights();
+    });
+    this.quickLights.classList.add('tikk-touch-quick-lights');
+    this.quickLights.hidden = true;
+    this.quickLights.setAttribute('aria-pressed', 'false');
     this.driveButton = this.button(this.actions, 'Desafío de manejo', () => this.action('KeyB'));
     this.leaveDriveButton = this.button(this.actions, 'Salir de la prueba', () => this.action('KeyX'));
     this.leaveDriveButton.hidden = true;
@@ -441,8 +451,11 @@ class Touch implements GameSystem {
       }
     }
     const showHeadlights = Boolean(speed && !speed.wrecked && (this.game.world?.night01 ?? 0) >= .25);
+    if (this.quickLights.hidden === showHeadlights) this.quickLights.hidden = !showHeadlights;
     if (this.headlightReadout.hidden === showHeadlights) this.headlightReadout.hidden = !showHeadlights;
     if (showHeadlights && speed) {
+      const pressed = String(speed.lightsOn);
+      if (this.quickLights.getAttribute('aria-pressed') !== pressed) this.quickLights.setAttribute('aria-pressed', pressed);
       const label = speed.lightsOn ? 'Faros sí' : 'Faros no';
       if (this.headlightReadout.textContent !== label) {
         this.headlightReadout.textContent = label;

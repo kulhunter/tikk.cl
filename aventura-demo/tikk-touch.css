@@ -494,3 +494,10 @@
 }
 .tikk-touch-crossing-status:not(:empty) { padding: 5px 8px; border: 1px solid #f8b1a477; }
 .tikk-touch-crossing-status.is-open { color: #d8fff0; background: #123730ed; border-color: #8fe8cc88; }
+
+#tikk-touch .tikk-touch-quick-lights {
+  position: absolute;
+  z-index: 1;
+  left: var(--touch-safe-left);
+  top: var(--touch-safe-top);
+}
