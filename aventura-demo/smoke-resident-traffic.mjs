@@ -93,7 +93,7 @@ try {
  const commute=await inner.evaluate(()=>{
   const g=window.__game, brain=g.peds.all.find(p=>p.brain?.residentId==='resident-6').brain;
   const rain=g.systems.get('tikk-port-atmosphere'), roof=rain.roofs[0];
-  const outside={x:roof.x+roof.ux*4,y:roof.lipY-2.1,z:roof.z+roof.uz*4};
+  const outside={x:roof.x+roof.spanX*.8,y:roof.lipY-2.1,z:roof.z+roof.spanZ*.8};
   const covered={x:roof.x,y:roof.lipY-2.1,z:roof.z};
   const graph=g.world.roadGraph, savedNear=graph.nearestSidewalkPoint, savedQuery=g.vehicles.query;
   const phase=brain.phase, hold=brain.trafficHold, hour=g.time.hour;
@@ -110,19 +110,20 @@ try {
    brain.trafficHold=0;
    brain.phase='walking-to-work';
    g.time.setHour(13);
-   const dry=pace(outside);
+   const dry=pace(outside), exposedDry=rain.exposedToDrizzle(outside);
    g.time.setHour(7);
    const wet=pace(outside), under=pace(covered), onRoad=pace(outside,false);
+   const exposedWet=rain.exposedToDrizzle(outside), exposedUnder=rain.exposedToDrizzle(covered);
    hasTraffic=true;const withTraffic=pace(outside);hasTraffic=false;
    brain.phase='going-home';const homebound=pace(outside);
    brain.phase='working';const atWork=pace(outside);
-   return {dry,wet,under,onRoad,withTraffic,homebound,atWork};
+   return {dry,wet,under,onRoad,withTraffic,homebound,atWork,exposedDry,exposedWet,exposedUnder};
   } finally {
    graph.nearestSidewalkPoint=savedNear;g.vehicles.query=savedQuery;
    brain.phase=phase;brain.trafficHold=hold;g.time.setHour(hour);
   }
  });
- assert.deepEqual(commute,{dry:1.25,wet:1.25*1.16,under:1.25,onRoad:1.25,withTraffic:1.25,homebound:1.25*1.16,atWork:1.25});
+ assert.deepEqual(commute,{dry:1.25,wet:1.25*1.16,under:1.25,onRoad:1.25,withTraffic:1.25,homebound:1.25*1.16,atWork:1.25,exposedDry:false,exposedWet:true,exposedUnder:false});
  assert.deepEqual(faults,[]);
  console.log('PASS real entry and resident runtime: yields, looks, resumes; waits for blocked crossings at low speed, then resumes; yields to head-on traffic and faster cars approaching from behind without stopping for adjacent traffic or cars pulling away; and reacts once to a nearby visible player horn.');
 }finally{await browser.close()}
