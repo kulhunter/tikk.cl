@@ -77,6 +77,7 @@ class Port implements GameSystem {
   private visitText = '';
   private visitLeft = 0;
   private waterCooldown = 0;
+  waterStatus: string | null = null;
   private mapPlaces: HTMLElement | null = null;
   private mapVisibility: MutationObserver | null = null;
   private mapFeedback: HTMLElement | null = null;
@@ -277,6 +278,7 @@ class Port implements GameSystem {
     this.visitLeft = Math.max(0, this.visitLeft - g.time.realDt);
     this.waterCooldown = Math.max(0, this.waterCooldown - g.time.realDt);
     let rearApproach = false, waterAvailable = false;
+    this.waterStatus = null;
     let readable: Spot | null = null, readDistance = 3.5;
     for (const spot of this.spots) {
       // Skip exterior details out of sight instead of adding work for every city block.
@@ -353,11 +355,14 @@ class Port implements GameSystem {
         readable = spot;
         readDistance = near;
       }
-      if (spot.data.id === 'waffle_hut' && spot.staffed === true && near <= 2.8 && front >= .25 &&
-          Math.abs(p.y - spot.door.y) <= .85 && this.waterCooldown === 0 &&
-          g.player.health < Config.player.maxHealth && !g.ui?.dialogue.active && !g.missions?.active &&
+      if (spot.data.id === 'waffle_hut' && near <= 2.8 && front >= .25 &&
+          Math.abs(p.y - spot.door.y) <= .85 && g.player.health < Config.player.maxHealth &&
+          !g.ui?.dialogue.active && !g.missions?.active &&
           !g.state.blips.some(({ id }) => id === 'tikk-coast-run' || id === 'tikk-driving-run')) {
-        waterAvailable = true;
+        if (spot.staffed === false) this.waterStatus = 'El Faro · No hay nadie en el mesón ahora.';
+        else if (spot.staffed !== true) this.waterStatus = 'El Faro · Turno sin confirmar.';
+        else if (this.waterCooldown > 0) this.waterStatus = 'El Faro · Ya te dieron agua. Vuelve en un momento.';
+        else waterAvailable = true;
       }
       if (this.seen.has(spot.data.id)) continue;
       if (Math.hypot(dx, dz) > 7 || Math.abs(p.y - spot.door.y) > 2.5) continue;
@@ -388,6 +393,7 @@ class Port implements GameSystem {
         const recovery = Math.min(20, Config.player.maxHealth - g.player.health);
         g.player.heal(recovery);
         this.waterCooldown = 60;
+        if (g.player.health < Config.player.maxHealth) this.waterStatus = 'El Faro · Ya te dieron agua. Vuelve en un momento.';
         g.ui?.clearPrompt(ASK_WATER);
         g.ui?.notify('El Faro · Agua en el mesón · +' + Math.round(recovery) + ' salud');
       }

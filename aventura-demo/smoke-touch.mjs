@@ -59,6 +59,54 @@ try {
   await touch('touchCancel', []);
   await frame.waitForFunction(() => !window.__game.input.isDown('KeyW') && !window.__game.input.isDown('AltLeft'));
 
+  // El Faro explains two unavailable states without presenting a fake action.
+  const serviceMenu = view.getByRole('button', { name: 'Acciones', exact: true });
+  const serviceStatus = view.locator('.tikk-touch-water-status');
+  const serviceButton = view.getByRole('button', { name: 'Pedir agua en El Faro', exact: true });
+  await frame.evaluate(() => {
+    const g=window.__game, port=g.systems.get('tikk-port');
+    const spot=port.spots.find(({data})=>data.id==='waffle_hut');
+    const prior={staffed:spot.staffed, check:port.staffCheckLeft, health:g.player.health, armor:g.player.armor};
+    const p=g.player.position.clone().set(spot.door.x+1.8*spot.outwardX,spot.door.y,spot.door.z+1.8*spot.outwardZ);
+    Object.defineProperty(g.player,'position',{configurable:true,value:p});
+    g.player.applyDamage({amount:56,type:'fall'});
+    port.staffCheckLeft=30;
+    spot.staffed=false;
+    window.setWaterStaff=staff=>{spot.staffed=staff;};
+    window.restoreWaterFixture=()=>{
+      delete g.player.position;
+      g.player.heal(Math.max(0,prior.health-g.player.health));
+      g.player.addArmor(Math.max(0,prior.armor-g.player.armor));
+      port.staffCheckLeft=prior.check;
+      spot.staffed=prior.staffed;
+      port.waterCooldown=0;
+      delete window.setWaterStaff;
+      delete window.restoreWaterFixture;
+    };
+  });
+  try {
+    await serviceMenu.tap();
+    await serviceStatus.filter({hasText:'No hay nadie en el mesón ahora.'}).waitFor();
+    assert.equal(await serviceButton.isVisible(),false);
+    await frame.evaluate(()=>window.setWaterStaff(null));
+    await serviceStatus.filter({hasText:'Turno sin confirmar.'}).waitFor();
+    assert.equal(await serviceButton.isVisible(),false);
+    await frame.evaluate(()=>window.setWaterStaff(true));
+    await serviceButton.waitFor();
+    assert.equal(await serviceStatus.isVisible(),false);
+    const injured=await frame.evaluate(()=>window.__game.player.health);
+    await serviceButton.tap();
+    await frame.waitForFunction(value=>window.__game.player.health===value,injured+20);
+    // The normal action closes the menu; reopening shows cooldown, not a dead button.
+    await serviceMenu.tap();
+    await serviceStatus.filter({hasText:'Ya te dieron agua. Vuelve en un momento.'}).waitFor();
+    assert.equal(await serviceButton.isVisible(),false);
+  } finally {
+    await frame.evaluate(()=>window.restoreWaterFixture());
+  }
+  await serviceStatus.waitFor({state:'hidden'});
+  if (await serviceMenu.getAttribute('aria-expanded')==='true') await serviceMenu.tap();
+
   // Use the real menu after panning: re-center behind Dan without switching view.
   const cameraMenu = view.getByRole('button', { name: 'Acciones', exact: true });
   const centerDan = view.getByRole('button', { name: 'Centrar detrás de Dan', exact: true });

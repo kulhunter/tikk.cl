@@ -80,6 +80,7 @@ class Touch implements GameSystem {
   private talkButton!: HTMLButtonElement;
   private shiftReadButton!: HTMLButtonElement;
   private waterButton!: HTMLButtonElement;
+  private readonly waterStatus = document.createElement('p');
   private lastTalkHintAt = -Infinity;
   private endDialogueButton!: HTMLButtonElement;
   private lightsButton!: HTMLButtonElement;
@@ -224,6 +225,11 @@ class Touch implements GameSystem {
       if (this.streetServicePrompt('KeyO')) this.action('KeyO');
     });
     this.waterButton.hidden = true;
+    this.waterStatus.hidden = true;
+    this.waterStatus.className = 'tikk-touch-water-status';
+    this.waterStatus.setAttribute('role', 'status');
+    this.waterStatus.style.cssText = 'max-width:15rem;margin:0;padding:5px 8px;color:#fff6e5;font-size:12px;line-height:1.35';
+    this.actions.append(this.waterStatus);
     this.coastButton = this.button(this.actions, 'Encargo de la Costa', () => this.action('KeyJ'));
     this.leaveCoastButton = this.button(this.actions, 'Salir del encargo', () => this.action('KeyX'));
     this.leaveCoastButton.hidden = true;
@@ -757,6 +763,12 @@ class Touch implements GameSystem {
   }
 
   private refreshStreetServices(): void {
+    const port = this.game.systems.has('tikk-port')
+      ? this.game.systems.get('tikk-port') as GameSystem & { waterStatus?: string | null } : null;
+    const status = this.playing && !this.game.input.isBlocked && !this.game.player.isMounted
+      ? port?.waterStatus ?? '' : '';
+    this.waterStatus.hidden = !status;
+    if (this.waterStatus.textContent !== status) this.waterStatus.textContent = status;
     for (const [key, button] of [['KeyU', this.shiftReadButton], ['KeyO', this.waterButton]] as const) {
       const label = this.streetServicePrompt(key);
       button.hidden = !label;
