@@ -105,6 +105,14 @@ try{
   await b('Mapa').tap();
   await mapCanvas.waitFor();
   await focusCar.waitFor();
+  await f.waitForFunction(()=>{
+    const g=window.__game,p=g.player.position;
+    const car=g.state.blips.find(b=>b.kind==='lastRide')?.position;
+    if(!car)return false;
+    const expected=Math.round(Math.hypot(p.x-car.x,p.z-car.z));
+    return expected>20 && document.querySelector('#tikk-last-ride-distance')?.textContent===`${expected} m en línea recta`;
+  });
+  assert.equal(await focusCar.getAttribute('aria-describedby'),'tikk-last-ride-distance');
   const box=await focusCar.boundingBox();
   assert.ok(box&&box.height>=44&&box.x>=0&&box.y>=0&&box.x+box.width<=viewport.width&&box.y+box.height<=viewport.height);
   await b('Acercar').tap();

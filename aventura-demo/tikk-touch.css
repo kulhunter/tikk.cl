@@ -92,6 +92,15 @@
   right: var(--touch-safe-right);
   top: calc(var(--touch-safe-top) + 51px);
 }
+#tikk-last-ride-distance {
+  display: block;
+  margin-top: 2px;
+  color: #a9dee7;
+  font-size: 10px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+#tikk-last-ride-distance:empty { display: none; }
 #tikk-touch .tikk-touch-map-clear:not([hidden]) ~ .tikk-touch-map-last-ride {
   top: calc(var(--touch-safe-top) + 102px);
 }

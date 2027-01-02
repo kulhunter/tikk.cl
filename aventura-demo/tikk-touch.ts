@@ -96,6 +96,8 @@ class Touch implements GameSystem {
   private talkControlShown = true;
   private mounted = false;
   private lastRideMapButton: HTMLButtonElement | null = null;
+  private lastRideDistance: HTMLSpanElement | null = null;
+  private readonly lastRideKm = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 1 });
   private lastRideRouteButton: HTMLButtonElement | null = null;
   private lastRideDetour: { car: V3; previous: V3 } | null = null;
   private clearRouteButton: HTMLButtonElement | null = null;
@@ -292,6 +294,12 @@ class Touch implements GameSystem {
         if (last) this.game.ui?.centerMapAt?.(last.position);
       });
       button.classList.add('tikk-touch-map-last-ride');
+      button.setAttribute('aria-label', 'Ver último auto');
+      const distance = document.createElement('span');
+      distance.id = 'tikk-last-ride-distance';
+      button.setAttribute('aria-describedby', distance.id);
+      button.append(distance);
+      this.lastRideDistance = distance;
       button.hidden = true;
       this.lastRideMapButton = button;
       const route = this.button(this.modalTools, 'GPS al último auto', () => {
@@ -407,6 +415,13 @@ class Touch implements GameSystem {
     }
     if (this.lastRideMapButton && this.lastRideMapButton.hidden !== hideLastRide) {
       this.lastRideMapButton.hidden = hideLastRide;
+    }
+    if (!hideLastRide && lastRide && this.lastRideDistance) {
+      const p = this.game.player.position;
+      const meters = Math.round(Math.hypot(p.x - lastRide.position.x, p.z - lastRide.position.z));
+      const distance = meters < 1000 ? `${meters} m` : `${this.lastRideKm.format(meters / 1000)} km`;
+      const label = Number.isFinite(meters) ? `${distance} en línea recta` : '';
+      if (this.lastRideDistance.textContent !== label) this.lastRideDistance.textContent = label;
     }
     this.dialogueTools.hidden = !dialogue;
     this.endDialogueButton.hidden = !dialogue || !view?.dialogue.atOwnPace;
