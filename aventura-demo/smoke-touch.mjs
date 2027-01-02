@@ -99,7 +99,7 @@ try {
     await frame.waitForFunction(value=>window.__game.player.health===value,injured+20);
     // The normal action closes the menu; reopening shows cooldown, not a dead button.
     await serviceMenu.tap();
-    await serviceStatus.filter({hasText:'Ya te dieron agua. Vuelve en un momento.'}).waitFor();
+    await serviceStatus.filter({hasText:'Vuelve por agua en 60 s o menos.'}).waitFor();
     assert.equal(await serviceButton.isVisible(),false);
   } finally {
     await frame.evaluate(()=>window.restoreWaterFixture());
