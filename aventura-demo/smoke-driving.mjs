@@ -100,10 +100,17 @@ try {
     const cue = () => feedback()[0];
     const originalPosition = Object.getOwnPropertyDescriptor(g.player, 'position');
     const speed = g.state.vehicle.speedKmh;
+    const driverCar = g.vehicles.playerVehicle;
+    const grounded = driverCar.state.grounded;
     const dt = g.time.realDt;
     try {
       Object.defineProperty(g.player, 'position', { configurable: true, value: point });
       g.time.realDt = .25;
+      driverCar.state.grounded = false;
+      g.state.vehicle.speedKmh = 0;
+      for (let n = 0; n < 8; n++) drive.update();
+      const airborne = {cue:cue(), progress:progress.value, step:drive.next, precision:drive.precisionHold};
+      driverCar.state.grounded = true;
       g.state.vehicle.speedKmh = 22;
       drive.update();
       const brake = { phase: panel.dataset.phase, visible: !progress.hidden, color: marker.children[0].material.color.getHex() };
@@ -136,15 +143,17 @@ try {
         const [message, metres] = feedback();
         return { message, metres, phase: panel.dataset.phase, progress: progress.value, stop: drive.next };
       };
-      return { brake, hold, reset, acquiring, acquiringRing, slow, outside, ready, readyRing, resetRing, above: wrongLevel(6), below: wrongLevel(-8) };
+      return { airborne, brake, hold, reset, acquiring, acquiringRing, slow, outside, ready, readyRing, resetRing, above: wrongLevel(6), below: wrongLevel(-8) };
     } finally {
       if (originalPosition) Object.defineProperty(g.player, 'position', originalPosition);
       else delete g.player.position;
       g.state.vehicle.speedKmh = speed;
+      driverCar.state.grounded = grounded;
       g.time.realDt = dt;
     }
   }, OBJECTIVE);
   assert.deepEqual(feedback, {
+    airborne: {cue:'Deja que el auto toque el suelo', progress:0, step:0, precision:0},
     brake: { phase: 'brake', visible: false, color: 0xff8555 },
     hold: { phase: 'holding', visible: true, value: .25, color: 0x75f7c5 },
     reset: 0,
@@ -235,9 +244,12 @@ try {
         const position = Object.getOwnPropertyDescriptor(g.player, 'position');
         const mounted = Object.getOwnPropertyDescriptor(g.player, 'isMounted');
         const vehicle = g.state.vehicle;
+        const currentCar = g.vehicles.playerVehicle;
+        const wasGrounded = currentCar.state.grounded;
         try {
           Object.defineProperty(g.player, 'isMounted', { configurable: true, value: true });
           g.state.vehicle = { speedKmh: 0 };
+          currentCar.state.grounded = true;
           g.time.realDt = .25;
           for (const [i, stop] of drive.stops.entries()) {
             Object.defineProperty(g.player, 'position', { configurable: true, value: { ...stop.position, x: stop.position.x + (i === 0 ? offset : 0) } });
@@ -254,6 +266,7 @@ try {
           if (mounted) Object.defineProperty(g.player, 'isMounted', mounted);
           else delete g.player.isMounted;
           g.state.vehicle = vehicle;
+          currentCar.state.grounded = wasGrounded;
         }
         return { next: drive.next, ...drive.serialize() };
       };

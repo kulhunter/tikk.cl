@@ -151,7 +151,10 @@ class PortDrive implements GameSystem {
       const onLevel = Math.abs(levelDelta) < 3.5;
       const near = metres < STOP_RADIUS && onLevel;
       const wrongLevel = metres < STOP_RADIUS && !onLevel;
-      const phase: DrivePhase = !near ? 'ahead' : kmh > HOLD_SPEED ? 'brake' : 'holding';
+      // The engine already checks support below the car every physics step.
+      // In particular, zero speed at the top of a bounce is not a parked car.
+      const grounded = g.vehicles.playerVehicle?.state.grounded === true;
+      const phase: DrivePhase = !near || !grounded ? 'ahead' : kmh > HOLD_SPEED ? 'brake' : 'holding';
       this.stopped = phase === 'holding' ? this.stopped + g.time.realDt : 0;
       const centered = phase === 'holding' && metres < PRECISION_RADIUS && kmh <= PRECISION_SPEED;
       this.precisionHold = centered ? this.precisionHold + g.time.realDt : 0;
@@ -168,6 +171,7 @@ class PortDrive implements GameSystem {
       // A completed non-final stop resets the HUD rather than displaying the previous stop's speed/colour.
       const advanced = current !== stop;
       const cue = !advanced && wrongLevel ? 'El círculo está a otro nivel'
+        : !advanced && near && !grounded ? 'Deja que el auto toque el suelo'
         : advanced || phase === 'ahead' ? 'Acércate al círculo'
           : phase === 'brake' ? 'Frena dentro del círculo'
           : metres >= PRECISION_RADIUS ? 'Precisión: centra el auto en el círculo azul'
