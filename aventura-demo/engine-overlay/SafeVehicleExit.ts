@@ -17,8 +17,10 @@ const RADIUS = Config.player.capsuleRadius;
 const STEP_UP = 0.42;
 const MAX_DROP = 0.55;
 
+type ValidExit = { position: Vector3; oppositeSide: boolean };
+
 /** Snap to a walkable, clear exit beside the car. Only queried when F is pressed. */
-export function safeVehicleExit(game: Game, vehicle: Vehicle, door: Vector3): Vector3 | null {
+export function safeVehicleExit(game: Game, vehicle: Vehicle, door: Vector3): ValidExit | null {
   const { physics } = game;
   const center = vehicle.position;
   const source = { x: center.x, y: center.y + 0.8, z: center.z };
@@ -56,13 +58,13 @@ export function safeVehicleExit(game: Game, vehicle: Vehicle, door: Vector3): Ve
     const point = new Vector3(sidewalk.point.x, from.y, sidewalk.point.z);
     if (point.distanceTo(from) > 1.35 || (point.clone().sub(center).dot(right) * (i === 0 ? lateral : -lateral)) <= 0) continue;
     const exit = clear(point, from);
-    if (exit) return exit;
+    if (exit) return { position: exit, oppositeSide: i === 1 };
   }
 
-  for (const from of doors) {
+  for (const [i, from] of doors.entries()) {
     for (const back of [0, -0.65, 0.65]) {
       const exit = clear(from.clone().addScaledVector(forward, back), from);
-      if (exit) return exit;
+      if (exit) return { position: exit, oppositeSide: i === 1 };
     }
   }
   return null;

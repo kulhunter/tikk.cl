@@ -75,6 +75,8 @@ try {
     const ground=g.physics.groundHeightAt(x,z);
     if (ground===null) throw Error('Expected a street fixture under the parked car');
     car.teleport({x,y:ground+.05,z},0);
+    const door=car.seatDoorPosition(0,car.position.clone());
+    window.driverExitSide=Math.sign(door.x-x);
     window.exitSideBlocks=[-1,1].map(side=>g.physics.addStaticCuboid(
       {x:x+side*1.57,y:ground+1.1,z}, {x:.21,y:1.1,z:2.9}));
   });
@@ -88,7 +90,7 @@ try {
   assert.equal(await duplicate.isVisible(),false,'the foreground touch status does not repeat the desktop prompt');
   await frame.evaluate(() => {
     const g=window.__game;
-    for (const block of window.exitSideBlocks) g.physics.removeCollider(block);
+    g.physics.removeCollider(window.exitSideBlocks[window.driverExitSide < 0 ? 1 : 0]);
   });
   await frame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert.equal(await frame.evaluate(()=>window.__game.player.isMounted),true,'clearing the obstruction does not replay the tap');
@@ -97,6 +99,12 @@ try {
   await frame.waitForFunction(() => !window.__game.player.isMounted);
   await button('Subir').waitFor();
   await noSpace.waitFor({state:'hidden'});
+  await view.getByText('Bajaste por la puerta del otro lado.', {exact:true}).waitFor();
+  assert.ok(await frame.evaluate(()=>{
+    const g=window.__game, car=window.parkedExitCar;
+    return (g.player.position.x-car.position.x)*window.driverExitSide < -.7;
+  }), 'Dan physically emerges on the opposite side of the car');
+  await frame.evaluate(()=>window.__game.physics.removeCollider(window.exitSideBlocks[window.driverExitSide < 0 ? 0 : 1]));
   const parked=await frame.evaluate(()=>{
     const g=window.__game,v=window.parkedExitCar;
     return { time:g.time.elapsed,x:v.position.x,z:v.position.z,brake:v.controls.brake };
@@ -115,6 +123,44 @@ try {
     return v.controls.brake===0&&v.controls.throttle>0&&v.state.speedMs>.5;
   });
   await touch('touchEnd',[]);
+  const desktop = await browser.newPage({viewport:{width:850,height:580}});
+  desktop.on('pageerror', error => errors.push(error.message));
+  await desktop.addInitScript(() => {
+    Object.defineProperty(window, '__game', { configurable:true, set(g) {
+      Object.defineProperty(window,'__game',{value:g,configurable:true});
+      g.renderer.render=()=>{};
+    } });
+  });
+  await desktop.goto(url.href,{waitUntil:'domcontentloaded'});
+  const desktopView=desktop.frameLocator('#world');
+  await desktopView.getByRole('button',{name:'Jugar como Dan'}).click({timeout:60000});
+  const df=desktop.frames().find(f=>f.url().includes('/aventura-demo/leonida/'));
+  await df.waitForFunction(()=>window.__GAME_READY__===true);
+  await df.evaluate(()=>{
+    const g=window.__game,p=g.player.position;
+    g.traffic?.setDensity(0);
+    g.vehicles.spawn('sedan',{x:p.x+2.4,y:p.y+.12,z:p.z},g.player.heading);
+  });
+  await df.waitForFunction(()=>window.__game.state.prompts.some(p=>p.key==='F'));
+  await desktopView.locator('#game').press('f');
+  await df.waitForFunction(()=>Boolean(window.__game.vehicles.playerVehicle));
+  const ordinary=await df.evaluate(()=>{
+    const g=window.__game,car=g.vehicles.playerVehicle,x=-198.25,z=-773;
+    const ground=g.physics.groundHeightAt(x,z);
+    if(ground===null)throw Error('Expected a street under the desktop exit fixture');
+    car.teleport({x,y:ground+.05,z},0);
+    const door=car.seatDoorPosition(0,car.position.clone());
+    const side=Math.sign(door.x-x);
+    g.physics.addStaticCuboid({x:x-side*1.57,y:ground+1.1,z},{x:.21,y:1.1,z:2.9});
+    return {x,side};
+  });
+  await df.waitForFunction(()=>window.__game.vehicles.playerVehicle.state.speedMs<.12);
+  await df.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await desktopView.locator('#game').press('f');
+  await df.waitForFunction(()=>!window.__game.player.isMounted);
+  assert.ok(await df.evaluate(({x,side})=>(window.__game.player.position.x-x)*side>.7,ordinary));
+  assert.equal(await desktopView.getByText('Bajaste por la puerta del otro lado.',{exact:true}).count(),0,
+    'an ordinary driver-side exit does not show the alternate-side notice');
   assert.deepEqual(errors, []);
   console.log('Mobile exit: Bajar at speed is refused with a bounded silent hint; braking never auto-exits; fresh tap at rest exits.');
 } finally {
