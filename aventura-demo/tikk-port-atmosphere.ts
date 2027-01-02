@@ -142,13 +142,31 @@ class PortAtmosphere implements GameSystem {
     this.initialized = true;
   }
 
+  private coastCoverage(p: { x: number; z: number }): number {
+    let distance = Infinity;
+    for (const spot of this.centers) distance = Math.min(distance, Math.hypot(p.x - spot.x, p.z - spot.z));
+    return 1 - MathUtils.smoothstep(distance, SPREAD * .58, SPREAD);
+  }
+
+  private underAwning(p: { x: number; y: number; z: number }): boolean {
+    return this.roofs.some(roof => {
+      const dx = p.x - roof.x, dz = p.z - roof.z;
+      return p.y >= roof.lipY - 3.2 && p.y + 1.6 < roof.lipY &&
+        Math.abs(dx * roof.ux + dz * roof.uz) < .5 && Math.abs(dx * roof.vx + dz * roof.vz) < .5;
+    });
+  }
+
+  exposedToDrizzle(p: { x: number; y: number; z: number }): boolean {
+    if (!this.initialized || this.game.ui?.isModal || this.game.state.interior) return false;
+    const drizzle = this.game.params.get('weather') === 'wet' ? 1 : coastalWeather(this.game.time.hour).drizzle;
+    return drizzle > .25 && this.coastCoverage(p) * drizzle > .25 && !this.underAwning(p);
+  }
+
   update(dt: number): void {
     if (!this.initialized) return;
     const g = this.game, world = g.world, day = world.dayNight;
     const p = g.player.position;
-    let distance = Infinity;
-    for (const spot of this.centers) distance = Math.min(distance, Math.hypot(p.x - spot.x, p.z - spot.z));
-    const nearby = 1 - MathUtils.smoothstep(distance, SPREAD * .58, SPREAD);
+    const nearby = this.coastCoverage(p);
     const outside = !g.ui?.isModal && !g.state.interior && world.dayNight.fog != null && g.worldRoot.visible;
     const target = outside ? nearby : 0;
     this.local = outside ? MathUtils.damp(this.local, target, 2.8, Math.min(dt, .1)) : 0;
@@ -157,11 +175,7 @@ class PortAtmosphere implements GameSystem {
     const drops = this.local * drizzle;
     if (this.shelterStatus) {
       const sheltered = outside && amount > .015 && drops > .08 && g.player.isAlive && !g.player.isMounted &&
-        this.roofs.some(roof => {
-          const dx = p.x - roof.x, dz = p.z - roof.z;
-          return p.y >= roof.lipY - 3.2 && p.y + 1.6 < roof.lipY &&
-            Math.abs(dx * roof.ux + dz * roof.uz) < .5 && Math.abs(dx * roof.vx + dz * roof.vz) < .5;
-        });
+        this.underAwning(p);
       const label = sheltered ? 'Bajo techo · A salvo de la llovizna' : '';
       if (this.shelterStatus.textContent !== label) this.shelterStatus.textContent = label;
     }

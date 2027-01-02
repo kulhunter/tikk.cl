@@ -300,6 +300,18 @@ class ResidentBrain implements PedBrain {
   if(closest){this.trafficHold=.25;ped.stop();ped.face(closest.position);return;}
   this.trafficHold=Math.max(0,this.trafficHold-dt);
   if(this.trafficHold>0){ped.stop();return;}
+  // Brisk walking is cosmetic pacing for commuters on an empty sidewalk.
+  // Use the normal pace whenever a car is in the local traffic query, so
+  // crossing predictions and vehicle clearance keep their existing values.
+  if(!cars.length&&PORT_POSTS.has(this.resident.id)&&
+    (this.phase==='walking-to-work'||this.phase==='going-home')){
+   const weather=ctx.game.systems.get<GameSystem & { exposedToDrizzle(point:V3):boolean }>('tikk-port-atmosphere');
+   if(weather?.exposedToDrizzle(pos)){
+    const sidewalk=ctx.game.world.roadGraph.nearestSidewalkPoint(pos);
+    if(sidewalk&&Math.hypot(sidewalk.point.x-pos.x,sidewalk.point.z-pos.z)<.9&&
+      Math.abs(sidewalk.point.y-pos.y)<.55)speed*=1.16;
+   }
+  }
   ped.moveToward(target,speed);
  }
 
