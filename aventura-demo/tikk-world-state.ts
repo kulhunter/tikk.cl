@@ -161,6 +161,8 @@ class ResidentBrain implements PedBrain {
  private replan=true;
  private readonly nearbyTraffic:IVehicle[]=[];
  private trafficHold=0;
+ private yieldingToDan=false;
+ get needsDanToMove():boolean{return this.yieldingToDan;}
  private noticeRemaining=0;
  private noticeReadyAt=0;
  private hornUntil=0;
@@ -188,6 +190,7 @@ class ResidentBrain implements PedBrain {
   if(changed)this.replan=true;
  }
  update(ped:IPed,ctx:PedContext,_dt:number):void {
+  this.yieldingToDan=false;
   const minute=activeState?.minute||0;
   const noticing=this.noticeRemaining>0;
   this.noticeRemaining=Math.max(0,this.noticeRemaining-_dt);
@@ -267,6 +270,7 @@ class ResidentBrain implements PedBrain {
    const ahead=rx*nx+rz*nz, lateral=Math.abs(rx*nz-rz*nx);
    // Let the walker continue when Dan steps aside; no waypoint or shift changes.
    if(Math.abs(p.y-pos.y)<.65&&ahead>0&&ahead<Math.min(1.18,distance+.24)&&lateral<.48){
+    this.yieldingToDan=true;
     ped.stop();ped.face(p);return;
    }
   }
@@ -458,7 +462,8 @@ class PortNames{
    if(plate.blocked){plate.element.hidden=true;continue;}
    const tag=metResidents.has(id)?'Vecino conocido':'Vecino del puerto';
    const title=record.resident.name;
-   const status=statusForPort(record.brain.shiftPhase,currentGoal(record.resident,activeState?.minute??0))+' · '+tag;
+   const status=record.brain.needsDanToMove?'Necesita pasar · Hazte a un lado'
+    :statusForPort(record.brain.shiftPhase,currentGoal(record.resident,activeState?.minute??0))+' · '+tag;
    if(plate.title.textContent!==title)plate.title.textContent=title;
    if(plate.status.textContent!==status)plate.status.textContent=status;
    plate.element.style.transform=`translate3d(${((this.point.x*.5+.5)*w).toFixed(1)}px,${((.5-this.point.y*.5)*h).toFixed(1)}px,0) translate(-50%,-100%)`;

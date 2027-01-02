@@ -72,6 +72,12 @@ try {
   const path = await frame.evaluate(() => {
     const f = window.fixture, p = f.resident.position;
     f.g.player.teleport({ x: p.x + .85 * Math.sin(f.heading), y: p.y, z: p.z + .85 * Math.cos(f.heading) });
+    // Frame the live nameplate without changing pedestrian movement, input, or occlusion.
+    const camera = f.g.viewCamera.clone();
+    camera.position.set(p.x - 3 * Math.sin(f.heading), p.y + 2.2, p.z - 3 * Math.cos(f.heading));
+    camera.lookAt(p.x, p.y + 1.96, p.z);
+    camera.updateMatrixWorld(true);
+    Object.defineProperty(f.g, 'viewCamera', { configurable: true, value: camera });
     return { faces: f.faces, work: { ...f.resident.brain.work } };
   });
   await frame.waitForFunction(faces => window.fixture.faces > faces + 2, path.faces, { timeout: 6500 });
@@ -82,12 +88,16 @@ try {
   });
   assert.deepEqual(yielded, { steps: 0, phase: 'walking-to-work', work: path.work },
     'the live walker yields to Dan without changing their shift or work target');
+  const clearanceCue = ui.getByText('Necesita pasar · Hazte a un lado', { exact: true });
+  await clearanceCue.waitFor({ state: 'visible', timeout: 6500 });
   const movesBeforeSideStep = await frame.evaluate(() => {
     const f = window.fixture, p = f.resident.position;
     f.g.player.teleport({ x: p.x + 1.9 * Math.cos(f.heading), y: p.y, z: p.z - 1.9 * Math.sin(f.heading) });
     return f.moves;
   });
   await frame.waitForFunction(n => window.fixture.moves > n + 2, movesBeforeSideStep, { timeout: 6500 });
+  await clearanceCue.waitFor({ state: 'hidden', timeout: 6500 });
+  await ui.getByText('Camino al trabajo · Vecino del puerto', { exact: true }).waitFor({ state: 'visible', timeout: 6500 });
   assert.deepEqual(faults, []);
   console.log('Actual mobile homepage: resident turns toward Dan, resumes the same walk and does not pause again during cooldown; yields for a blocked sidewalk and resumes when Dan steps aside.');
 } finally {
