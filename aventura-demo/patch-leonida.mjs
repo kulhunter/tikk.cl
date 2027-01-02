@@ -89,10 +89,14 @@ const edits = [
   {
     path: 'src/systems/vehicles/handling.ts',
     replacements: [
+      ["  yawRate: number;", "  yawRate: number;\n  reverseDwell?: number;"],
+      ["  let vf = s.vf;", "  let vf = s.vf;\n  // A continuing pedal from forward braking needs a short neutral dwell.\n  // A fresh reverse request from rest remains immediate.\n  if (!playerDriven || c.brake <= 0 || c.throttle > 0) s.reverseDwell = 0;\n  else if (grounded && vf > 0) s.reverseDwell = .20;\n  else if (grounded) s.reverseDwell = Math.max(0, (s.reverseDwell ?? 0) - dt);"],
       ["    if (c.throttle > 0 && vf > -H.brakeToReverseSpeed) {", "    if (playerDriven && c.throttle > 0 && c.brake > 0) {\n      vf = approachZero(vf, Math.max(c.throttle, c.brake) * a.brake * dt);\n    } else if (playerDriven && c.throttle > 0 && vf < 0) {\n      // W while rolling backward brakes immediately; the next step can drive forward.\n      vf = approachZero(vf, c.throttle * a.brake * dt);\n    } else if (c.throttle > 0 && (playerDriven || vf > -H.brakeToReverseSpeed)) {"],
       ["    if (c.brake > 0) {\n      if (vf > H.brakeToReverseSpeed) {", "    if (c.brake > 0 && (!playerDriven || c.throttle <= 0)) {\n      if (vf > (playerDriven ? 0 : H.brakeToReverseSpeed)) {"],
       ["grounded: boolean): void {", "grounded: boolean, playerDriven = false): void {"],
-      ["        vf = Math.max(-a.reverseSpeed, vf - c.brake * a.engineAccel * 0.6 * (1 - ratio) * dt);", "        const reverseDrive = playerDriven ? 1.35 : 0.6;\n        vf = Math.max(-a.reverseSpeed, vf - c.brake * a.engineAccel * reverseDrive * (1 - ratio) * dt);\n        // Overcome rigid-body static friction on takeoff, without making reverse faster at speed.\n        if (playerDriven && speed < 0.2) vf = Math.min(vf, -0.3 * c.brake);"],
+      ["        const ratio = Math.min(1, speed / a.reverseSpeed);", "        if (playerDriven && (s.reverseDwell ?? 0) > 0) {\n          vf = approachZero(vf, c.brake * a.brake * dt);\n        } else {\n          const ratio = Math.min(1, speed / a.reverseSpeed);"],
+
+      ["        vf = Math.max(-a.reverseSpeed, vf - c.brake * a.engineAccel * 0.6 * (1 - ratio) * dt);", "          const reverseDrive = playerDriven ? 1.35 : 0.6;\n          vf = Math.max(-a.reverseSpeed, vf - c.brake * a.engineAccel * reverseDrive * (1 - ratio) * dt);\n          // Overcome rigid-body static friction on takeoff, without making reverse faster at speed.\n          if (playerDriven && speed < 0.2) vf = Math.min(vf, -0.3 * c.brake);\n        }"],
     ],
   },
   {

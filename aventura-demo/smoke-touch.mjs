@@ -426,6 +426,21 @@ try {
   await touch('touchStart', [gasFinger]);
   await frame.waitForFunction(() => window.__game.input.isDown('KeyW'));
   await waitPedals(['Acelerar']);
+  // Seed a small forward roll at the real touch event, then monitor the mounted
+  // sedan's real fixed-step handling through brake → stopped dwell → reverse.
+  await view.getByRole('button', { name: 'Freno / Reversa', exact: true }).evaluate(control => {
+    control.addEventListener('pointerdown', event => {
+      if (!event.isTrusted) throw new Error('Expected native brake touch');
+      const g=window.__game, car=g.vehicles.playerVehicle, y=car.body.linvel().y;
+      car.body.setLinvel({x:1.6*Math.sin(car.heading),y,z:1.6*Math.cos(car.heading)},true);
+      const fixed=car.fixedUpdate, samples=[];
+      car.fixedUpdate=function(dt) {
+        fixed.call(this,dt);
+        if (this.controls.brake > 0) samples.push({speed:this.hs.vf, dwell:this.hs.reverseDwell??0});
+      };
+      window.tikkBrakeSamples=()=>{car.fixedUpdate=fixed;return samples};
+    },{capture:true,once:true});
+  });
   // The brake must take over even while the accelerator finger remains down.
   await touch('touchStart', [gasFinger, center(brake, 2)]);
   await frame.waitForFunction(() => {
@@ -453,6 +468,11 @@ try {
     keyboardClick: true, gasDuringBrake: false, brakeStillDown: true,
   }, 'keyboard acceleration cannot override a held touch brake');
   await frame.waitForFunction(() => window.__game.vehicles.playerVehicle.state.forwardSpeed < -.35);
+  const transition=await frame.evaluate(()=>window.tikkBrakeSamples());
+  const neutral=transition.filter(s=>Math.abs(s.speed)<.025&&s.dwell>0);
+  const firstReverse=transition.findIndex(s=>s.speed<-.06);
+  assert.ok(transition.some(s=>s.speed>.25) && neutral.length>=6 && firstReverse>transition.indexOf(neutral[0]) &&
+    transition[firstReverse].dwell===0,JSON.stringify(transition.slice(0,45)));
   await touch('touchEnd', []);
   await waitPedals([]);
   await frame.waitForFunction(() => {
