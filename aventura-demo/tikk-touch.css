@@ -516,3 +516,13 @@
   border-color: #82dfea;
 }
 #ui .tikk-touch-quick-lights[hidden] { display: none !important; }
+
+/* On short displays, keep the switch beside the meters and above the minimap. */
+@media (orientation: landscape) and (max-height: 450px) {
+  .tikk-touch-mode #ui > .hud > .tikk-touch-quick-lights {
+    position: absolute;
+    left: calc(100% + 6px);
+    top: 0;
+    margin-top: 0;
+  }
+}

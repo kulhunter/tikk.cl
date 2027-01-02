@@ -66,14 +66,14 @@ try{
      };
      const targets=['#ui > .minimap','.tikk-touch-tools','.tikk-touch-stick','.tikk-touch-controls'];
      const obscuresMeter=Array.from(hud?.children??[]).some(el=>el!==button&&overlap(el));
-     const obscuresControl=targets.some(selector=>Array.from(document.querySelectorAll(selector)).some(overlap));
+     const blocked=targets.filter(selector=>Array.from(document.querySelectorAll(selector)).some(overlap));
      return {mounted:button.parentElement===hud,width:r.width,height:r.height,
        inView:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,
        hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===button,
-       obscuresMeter,obscuresControl};
+       obscuresMeter,blocked,viewport:[innerWidth,innerHeight]};
    });
    assert.ok(geometry.mounted&&geometry.width>=44&&geometry.height>=44&&geometry.inView&&geometry.hit&&
-     !geometry.obscuresMeter&&!geometry.obscuresControl,JSON.stringify(geometry));
+     !geometry.obscuresMeter&&geometry.blocked.length===0,JSON.stringify(geometry));
    const wanted=!(await lights());
    await quickLights.tap();
    await f.waitForFunction(on=>window.__game.vehicles.playerVehicle.state.lightsOn===on&&
