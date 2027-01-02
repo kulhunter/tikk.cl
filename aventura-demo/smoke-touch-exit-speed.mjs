@@ -137,13 +137,29 @@ try {
   const df=desktop.frames().find(f=>f.url().includes('/aventura-demo/leonida/'));
   await df.waitForFunction(()=>window.__GAME_READY__===true);
   await df.evaluate(()=>{
-    const g=window.__game,p=g.player.position;
+    const g=window.__game,x=-198.25,z=-773;
+    const ground=g.physics.groundHeightAt(x,z);
+    if(ground===null)throw Error('Expected a street under the desktop mount fixture');
     g.traffic?.setDensity(0);
-    g.vehicles.spawn('sedan',{x:p.x+2.4,y:p.y+.12,z:p.z},g.player.heading);
+    g.player.teleport({x:x-2.4,y:ground+.10,z},undefined,false);
+    const sedan=g.vehicles.spawn('sedan',{x,y:ground+.12,z},0);
+    if(!sedan)throw Error('Desktop exit fixture sedan unavailable');
+    window.desktopExitSedan=sedan;
+    // This test exercises native F on exit, not on setup. Select the exact
+    // car through the normal timed entry API instead of a second key race.
+    const selected=g.vehicles.enterNearest();
+    if(selected!==sedan)throw Error('Desktop mount fixture selected the wrong car: '+JSON.stringify({
+      selected:selected?.archetype.name, blocked:g.input.isBlocked, interior:g.state.interior,
+      playerAlive:g.player.isAlive, focus:document.hasFocus(), x:g.player.position.x,z:g.player.position.z,
+    }));
   });
-  await df.waitForFunction(()=>window.__game.state.prompts.some(p=>p.key==='F'));
-  await desktopView.locator('#game').press('f');
-  await df.waitForFunction(()=>Boolean(window.__game.vehicles.playerVehicle));
+  await df.waitForFunction(()=>window.__game.vehicles.playerVehicle===window.desktopExitSedan,null,{timeout:5000})
+    .catch(async err=>{throw Error('Desktop exit fixture did not mount: '+JSON.stringify(await df.evaluate(()=>{
+      const g=window.__game, car=window.desktopExitSedan;
+      return {pending:g.vehicles.entryPending,blocked:g.input.isBlocked,focus:document.hasFocus(),
+        carAlive:car?.isAlive,carDriven:car?.playerDriven,groundHeight:g.physics.groundHeightAt(car.position.x,car.position.z),
+        car:[car.position.x,car.position.y,car.position.z],player:[g.player.position.x,g.player.position.y,g.player.position.z]};
+    })),{cause:err});});
   const ordinary=await df.evaluate(()=>{
     const g=window.__game,car=g.vehicles.playerVehicle,x=-198.25,z=-773;
     const ground=g.physics.groundHeightAt(x,z);
