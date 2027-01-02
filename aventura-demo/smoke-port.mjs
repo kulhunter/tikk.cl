@@ -393,18 +393,16 @@ try {
     const spot=port.spots.find(({data})=>data.id==='waffle_hut');
     port.staffCheckLeft=20;
     spot.staffed=staffed;
-    g.player.teleport({x:spot.door.x + side*spot.outwardX,y:spot.door.y,z:spot.door.z + side*spot.outwardZ});
-    g.player.health=fullHealth-(injured ? 28 : 0);
+    g.player.teleport({x:spot.door.x + side*spot.outwardX,y:spot.door.y,z:spot.door.z + side*spot.outwardZ},undefined,false);
+    g.player.heal(fullHealth);
+    if (injured) g.player.applyDamage({amount:28,type:'fall'});
     port.update();
+    return g.state.prompts.find(p=>p.key==='KeyO')?.text ?? null;
   },{staffed,side,injured,fullHealth});
-  await refreshService({staffed:true,side:1.8,injured:false});
-  assert.equal((await water()).offer,null,'no water shortcut at full health');
-  await refreshService({staffed:false,side:1.8,injured:true});
-  assert.equal((await water()).offer,null,'closed service is unavailable');
-  await refreshService({staffed:true,side:-1.05,injured:true});
-  assert.equal((await water()).offer,null,'service is unavailable from behind the counter');
-  await refreshService({staffed:true,side:1.8,injured:true});
-  assert.equal((await water()).offer,'Pedir agua en El Faro');
+  assert.equal(await refreshService({staffed:true,side:1.8,injured:false}),null,'no water shortcut at full health');
+  assert.equal(await refreshService({staffed:false,side:1.8,injured:true}),null,'closed service is unavailable');
+  assert.equal(await refreshService({staffed:true,side:-1.05,injured:true}),null,'service is unavailable from behind the counter');
+  assert.equal(await refreshService({staffed:true,side:1.8,injured:true}),'Pedir agua en El Faro');
   await frameView.locator('#game').press('o');
   await frame().waitForFunction(value=>window.__game.player.health===value,fullHealth-8);
   const recovered=await water();
@@ -413,7 +411,7 @@ try {
   assert.equal((await water()).health,fullHealth-8,'repeated requests during cooldown do not heal again');
   await frame().evaluate(value=>{
     const g=window.__game, port=g.systems.get('tikk-port');
-    g.player.health=value;
+    g.player.heal(value);
     port.staffCheckLeft=0;
   },fullHealth);
   await frame().evaluate(p => window.__game.player.teleport({...p,x:p.x + 84}), door);

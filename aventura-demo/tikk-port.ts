@@ -386,7 +386,7 @@ class Port implements GameSystem {
       if (g.input.wasPressed(ASK_WATER)) {
         g.input.consume(ASK_WATER);
         const recovery = Math.min(20, Config.player.maxHealth - g.player.health);
-        g.player.health += recovery;
+        g.player.heal(recovery);
         this.waterCooldown = 60;
         g.ui?.clearPrompt(ASK_WATER);
         g.ui?.notify('El Faro · Agua en el mesón · +' + Math.round(recovery) + ' salud');
