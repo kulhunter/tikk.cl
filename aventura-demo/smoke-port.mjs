@@ -175,6 +175,49 @@ try {
     visited: [], blocked: false, playing: true,
   },
     'standing behind a facade does not count as visiting the entrance from the street');
+  const parked = await gFrame.evaluate(() => {
+    const g = window.__game, port = g.systems.get('tikk-port'), player = g.player;
+    const original = player.position.clone();
+    const existingVehicle = g.state.vehicle;
+    const own = Object.getOwnPropertyDescriptor(player, 'position');
+    const root = document.documentElement;
+    const touch = root.classList.contains('tikk-touch-mode');
+    const {door, doorHeading} = g.world.landmarks.byId('waffle_hut');
+    const banner = document.getElementById('tikk-port-discoveries');
+    const car = g.vehicles.spawn('sedan', {x:original.x + 4, y:original.y + .1, z:original.z}, 0);
+    if (!car) throw Error('Missing mounted hint fixture');
+    const check = (offset, speed, elevation=0) => {
+      const position = {x:door.x + offset * Math.sin(doorHeading), y:door.y + elevation,
+        z:door.z + offset * Math.cos(doorHeading)};
+      Object.defineProperty(player, 'position', {value:position, configurable:true});
+      g.state.vehicle = {speedKmh:speed};
+      port.update();
+      return banner.hidden ? null : banner.textContent;
+    };
+    try {
+      player.mount(car, 0);
+      if (!player.isMounted) throw Error('Mount required to test the visit hint');
+      root.classList.remove('tikk-touch-mode');
+      const desktop = check(3, 0);
+      root.classList.add('tikk-touch-mode');
+      const phone = check(3, 0);
+      return {desktop, phone, reverse:check(3, -8), moving:check(3, 8),
+        behind:check(-3, 0), above:check(3, 0, 8), visited:port.serialize(),
+        announcement:document.getElementById('tikk-port-discovery-status').textContent};
+    } finally {
+      root.classList.toggle('tikk-touch-mode', touch);
+      if (own) Object.defineProperty(player, 'position', own);
+      else delete player.position;
+      player.dismount(original);
+      g.vehicles.despawn(car);
+      g.state.vehicle = existingVehicle;
+    }
+  });
+  assert.deepEqual(parked, {
+    desktop:'Pulsa F para bajar y acércate a la entrada para registrar la visita.',
+    phone:'Pulsa Bajar y acércate a la entrada para registrar la visita.',
+    reverse:null, moving:null, behind:null, above:null, visited:[], announcement:'',
+  }, 'only a stationary approach on the storefront side gives the exit hint, not a visit');
   const portList = frameView.locator('.tikk-port-map-places');
   const nextPlace = portList.getByRole('button', {name:'Marcar próximo lugar', exact:true});
   const currentPin = () => gFrame.evaluate(() => ({...window.__game.navigation.waypoint}));

@@ -277,7 +277,11 @@ class Port implements GameSystem {
     const playing = !g.ui?.isModal && !g.input.isBlocked && !g.state.interior && g.player.isAlive;
     this.visitLeft = Math.max(0, this.visitLeft - g.time.realDt);
     this.waterCooldown = Math.max(0, this.waterCooldown - g.time.realDt);
-    let rearApproach = false, waterAvailable = false;
+    let rearApproach = false, streetParkingHint = false, waterAvailable = false;
+    const mounted = g.player.isMounted;
+    const canSuggestExit = mounted && Math.abs(g.state.vehicle?.speedKmh ?? Infinity) < 2 &&
+      !g.ui?.dialogue.active && !g.missions?.active &&
+      !g.state.blips.some(({ id }) => id === 'tikk-coast-run' || id === 'tikk-driving-run');
     this.waterStatus = null;
     let readable: Spot | null = null, readDistance = 3.5;
     for (const spot of this.spots) {
@@ -347,9 +351,14 @@ class Port implements GameSystem {
           spot.shutter.position.y = 1.945 - height / 2;
         }
       }
-      if (!playing || g.player.isMounted) continue;
+      if (!playing || (mounted && !canSuggestExit)) continue;
       const dx = p.x - spot.door.x, dz = p.z - spot.door.z;
       const near = Math.hypot(dx, dz), front = dx * spot.outwardX + dz * spot.outwardZ;
+      if (mounted) {
+        if (!this.seen.has(spot.data.id) && near < 9 && front >= .25 &&
+            Math.abs(p.y - spot.door.y) <= 2.5) streetParkingHint = true;
+        continue;
+      }
       if (!g.ui?.dialogue.active && !g.missions?.active && near < readDistance &&
           Math.abs(p.y - spot.door.y) < 1.2 && front >= -.25) {
         readable = spot;
@@ -412,7 +421,12 @@ class Port implements GameSystem {
       // Explain why a nearby unvisited façade did not count, without making
       // another discovery announcement or displacing a just-earned reward.
       const text = this.visitLeft > 0 ? this.visitText
-        : rearApproach ? 'La entrada está del lado de la calle.' : '';
+        : rearApproach ? 'La entrada está del lado de la calle.'
+        : streetParkingHint
+          ? document.documentElement.classList.contains('tikk-touch-mode')
+            ? 'Pulsa Bajar y acércate a la entrada para registrar la visita.'
+            : 'Pulsa F para bajar y acércate a la entrada para registrar la visita.'
+          : '';
       this.label.hidden = !playing || !text;
       if (this.label.textContent !== text) this.label.textContent = text;
     }
