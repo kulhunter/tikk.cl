@@ -67,7 +67,7 @@ try {
   await pulse('KeyJ');
   await desk.frame().waitForFunction(() => window.__game.state.blips.some(b => b.id === 'tikk-coast-run'));
   await desk.guide.getByText(/J: mostrar ruta · X: salir/).waitFor();
-  const handoff = await desk.frame().evaluate(() => {
+  const stagedHandoff = await desk.frame().evaluate(() => {
     const g = window.__game, coast = g.systems.get('tikk-coast');
     const p = { ...coast.target };
     const bar = document.querySelector('#tikk-coast-run progress');
@@ -90,7 +90,7 @@ try {
       g.time.realDt = dt;
     }
   });
-  assert.deepEqual(handoff, {
+  assert.deepEqual(stagedHandoff, {
     hit: { stop: 0, value: .25, hidden: false },
     left: { stop: 0, value: 0, hidden: true },
     confirmed: { stop: 1, value: 0, hidden: true },
