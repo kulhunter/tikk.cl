@@ -403,12 +403,31 @@ try {
   assert.equal(await refreshService({staffed:false,side:1.8,injured:true}),null,'closed service is unavailable');
   assert.equal(await refreshService({staffed:true,side:-1.05,injured:true}),null,'service is unavailable from behind the counter');
   assert.equal(await refreshService({staffed:true,side:1.8,injured:true}),'Pedir agua en El Faro');
-  await frameView.locator('#game').press('o');
-  await frame().waitForFunction(value=>window.__game.player.health===value,fullHealth-8);
-  const recovered=await water();
-  assert.ok(recovered.cooldown>55 && recovered.offer===null,JSON.stringify(recovered));
-  await frameView.locator('#game').press('o');
-  assert.equal((await water()).health,fullHealth-8,'repeated requests during cooldown do not heal again');
+  // Keep the player at the eligible sampled stance. An unrelated solid curb,
+  // resident, or door collider must not shove the fixture out before the key arrives.
+  await frame().evaluate(()=>{
+    const g=window.__game, player=g.player, stance=player.position.clone();
+    Object.defineProperty(player,'position',{configurable:true,value:stance});
+    window.addEventListener('keydown',e=>{
+      window.portWaterKey={code:e.code,trusted:e.isTrusted,edge:g.input.wasPressed('KeyO')};
+    },{once:true});
+  });
+  try {
+    const injured=(await water()).health;
+    assert.ok(fullHealth-injured>=20,'fixture has room for the full recovery');
+    await frameView.locator('#game').press('o');
+    assert.deepEqual(await frame().evaluate(()=>window.portWaterKey),{code:'KeyO',trusted:true,edge:true});
+    await frame().waitForFunction(()=>window.__game.systems.get('tikk-port').waterCooldown>0,null,{timeout:3500})
+      .catch(async err=>{throw new Error('El Faro rejected native water request: '+JSON.stringify(await water()),{cause:err});});
+    const recovered=await water();
+    assert.equal(recovered.health,injured+20,'the accepted request recovers exactly 20 health');
+    assert.ok(recovered.cooldown>55 && recovered.offer===null,JSON.stringify(recovered));
+    await frameView.locator('#game').press('o');
+    await frame().evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal((await water()).health,recovered.health,'repeated requests during cooldown do not heal again');
+  } finally {
+    await frame().evaluate(()=>{delete window.__game.player.position;delete window.portWaterKey;});
+  }
   await frame().evaluate(value=>{
     const g=window.__game, port=g.systems.get('tikk-port');
     g.player.heal(value);
