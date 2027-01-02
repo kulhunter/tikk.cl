@@ -385,7 +385,7 @@ class Port implements GameSystem {
           !g.state.blips.some(({ id }) => id === 'tikk-coast-run' || id === 'tikk-driving-run')) {
         if (spot.staffed === false) this.waterStatus = 'El Faro · No hay nadie en el mesón ahora.';
         else if (spot.staffed !== true) this.waterStatus = 'El Faro · Turno sin confirmar.';
-        else if (this.waterCooldown > 0) this.waterStatus = 'El Faro · Ya te dieron agua. Vuelve en un momento.';
+        else if (this.waterCooldown > 0) this.waterStatus = this.waterWaitMessage();
         else waterAvailable = true;
       }
       if (this.seen.has(spot.data.id)) continue;
@@ -419,7 +419,7 @@ class Port implements GameSystem {
         const recovery = Math.min(20, Config.player.maxHealth - g.player.health);
         g.player.heal(recovery);
         this.waterCooldown = 60;
-        if (g.player.health < Config.player.maxHealth) this.waterStatus = 'El Faro · Ya te dieron agua. Vuelve en un momento.';
+        if (g.player.health < Config.player.maxHealth) this.waterStatus = this.waterWaitMessage();
         g.ui?.clearPrompt(ASK_WATER);
         g.ui?.notify('El Faro · Agua en el mesón · +' + Math.round(recovery) + ' salud');
       }
@@ -447,6 +447,12 @@ class Port implements GameSystem {
       this.label.hidden = !playing || !text;
       if (this.label.textContent !== text) this.label.textContent = text;
     }
+  }
+
+  private waterWaitMessage(): string {
+    // This also feeds the mobile live status: coarse steps avoid announcing every second.
+    const maxSeconds = Math.ceil(this.waterCooldown / 15) * 15;
+    return `El Faro · Vuelve por agua en ${maxSeconds} s o menos.`;
   }
 
   get nextTourVenue(): string | null {

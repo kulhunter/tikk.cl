@@ -514,6 +514,22 @@ try {
     await frameView.locator('#game').press('o');
     await frame().evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.equal((await water()).health,recovered.health,'repeated requests during cooldown do not heal again');
+    const retry = await frame().evaluate(() => {
+      const g=window.__game, port=g.systems.get('tikk-port');
+      const read = () => ({ status:port.waterStatus, offer:g.state.prompts.find(p=>p.key==='KeyO')?.text ?? null });
+      const initial = read();
+      port.waterCooldown = 28;
+      port.update();
+      const waiting = read();
+      port.waterCooldown = 0;
+      port.update();
+      return { initial, waiting, ready:read() };
+    });
+    assert.deepEqual(retry, {
+      initial:{status:'El Faro · Vuelve por agua en 60 s o menos.',offer:null},
+      waiting:{status:'El Faro · Vuelve por agua en 30 s o menos.',offer:null},
+      ready:{status:null,offer:'Pedir agua en El Faro'},
+    });
   } finally {
     await frame().evaluate(()=>{delete window.__game.player.position;delete window.portWaterKey;});
   }
