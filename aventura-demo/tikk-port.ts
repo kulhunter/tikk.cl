@@ -143,6 +143,9 @@ class Port implements GameSystem {
       lamp.emissive.set(place.light);
       const glass = this.makeMat('#536672', .23, .33);
       glass.emissive.set(place.light);
+      // One low-resolution print on the existing glass: visible shop interiors without extra meshes.
+      const silhouettes = this.windowPrint(place.finish);
+      glass.map = glass.emissiveMap = silhouettes;
       const frontTexture = this.coating(place);
       const front = this.makeMat('#ffffff', place.finish === 'metal' ? .58 : .91, place.finish === 'metal' ? .31 : 0);
       front.map = frontTexture;
@@ -693,6 +696,54 @@ class Port implements GameSystem {
     mesh.scale.set(w, h, d);
     group.add(mesh);
     return mesh;
+  }
+
+  private windowPrint(finish: Place['finish']): CanvasTexture {
+    const texture = this.makeTexture(128, 64, c => {
+      const lit = c.createLinearGradient(0, 0, 0, 64);
+      lit.addColorStop(0, '#d2dce2');
+      lit.addColorStop(.42, '#f8f8f4');
+      lit.addColorStop(1, '#c4ccd0');
+      c.fillStyle = lit;
+      c.fillRect(0, 0, 128, 64);
+      c.fillStyle = '#768188';
+      c.fillRect(0, 48, 128, 16);
+      c.fillStyle = '#acb5b9';
+      c.fillRect(0, 45, 128, 3);
+      c.fillStyle = '#79838a';
+      if (finish === 'tile') {
+        // Pendant shades and mugs at the diner.
+        for (const x of [27, 100]) {
+          c.fillRect(x - 1, 0, 2, 12);
+          c.beginPath(); c.moveTo(x - 4, 12); c.lineTo(x + 4, 12);
+          c.lineTo(x + 10, 20); c.lineTo(x - 10, 20); c.closePath(); c.fill();
+        }
+        for (const x of [18, 42, 89]) {
+          c.fillRect(x, 38, 10, 8);
+          c.strokeStyle = '#79838a'; c.lineWidth = 2; c.strokeRect(x + 9, 39, 4, 4);
+        }
+      } else if (finish === 'brick') {
+        // Stacked produce boxes and bottles in the grocer's display.
+        for (const [x, y, w] of [[9, 36, 26], [19, 29, 18], [44, 36, 28], [93, 36, 26], [101, 28, 18]]) {
+          c.fillStyle = '#79838a'; c.fillRect(x, y, w, 9);
+          c.fillStyle = '#a3adb1'; c.fillRect(x + 2, y + 3, w - 4, 2);
+        }
+        for (const x of [46, 52, 58, 64]) {
+          c.fillStyle = '#727d84'; c.fillRect(x, 30, 4, 6); c.fillRect(x + 1, 27, 2, 4);
+        }
+      } else {
+        // Pegboard tools and a pump dial at the service station.
+        c.fillStyle = '#a9b2b8'; c.fillRect(8, 14, 46, 26);
+        c.fillStyle = '#77838b';
+        c.fillRect(15, 20, 24, 3); c.fillRect(29, 24, 3, 12); c.fillRect(42, 21, 4, 15);
+        c.beginPath(); c.arc(101, 31, 12, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#dbe0e0'; c.beginPath(); c.arc(101, 31, 8, Math.PI, 0); c.fill();
+        c.strokeStyle = '#77838b'; c.lineWidth = 1.5;
+        c.beginPath(); c.moveTo(101, 31); c.lineTo(105, 27); c.stroke();
+      }
+    });
+    texture.name = 'tikk-port-display:' + finish;
+    return texture;
   }
 
   private coating(place: Place): CanvasTexture {
