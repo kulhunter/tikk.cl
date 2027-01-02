@@ -249,7 +249,7 @@ class Touch implements GameSystem {
     const lightMount = ui.querySelector<HTMLElement>(':scope > .hud') ?? this.play;
     this.quickLights = this.button(lightMount, 'Faros', () => {
       const car = this.game.vehicles?.playerVehicle;
-      if (!this.playing || !this.game.player.isMounted || this.game.input.isBlocked ||
+      if (!this.enabled || !this.playing || !this.game.player.isMounted || this.game.input.isBlocked ||
           !car?.isAlive || car.state.wrecked || (this.game.world?.night01 ?? 0) < .25) return;
       this.game.vehicles?.togglePlayerLights();
     });
@@ -505,6 +505,7 @@ class Touch implements GameSystem {
     this.enabled = flag === '1' || (flag !== '0' && this.coarse.matches);
     if (!this.enabled) {
       this.reset();
+      this.quickLights.hidden = true;
       this.refreshNearby(false);
     }
     this.root.hidden = !this.enabled;

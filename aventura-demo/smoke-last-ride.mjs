@@ -81,6 +81,11 @@ try{
  }
  assert.equal(await lights(),beforeLights);
  await page.setViewportSize({width:320,height:568});
+ await b('Mapa').tap();
+ await quickLights.waitFor({state:'hidden'});
+ await b('Cerrar mapa').tap();
+ await quickLights.waitFor();
+ assert.equal(await lights(),beforeLights);
  await b('Bajar').tap();await b('Subir').waitFor();
  await quickLights.waitFor({state:'hidden'});
  await f.evaluate(()=>delete window.__game.world.night01);
