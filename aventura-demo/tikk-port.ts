@@ -55,6 +55,7 @@ type Spot = {
   fan: Mesh | null;
   fanSpeed: number;
   shutter: Mesh | null; shutterAmount: number; staffed: boolean | null;
+  workLens: MeshStandardMaterial | null;
 };
 
 class Port implements GameSystem {
@@ -185,9 +186,14 @@ class Port implements GameSystem {
       const awningX = Math.max(left + awningWidth / 2, Math.min(right - awningWidth / 2, doorX));
       this.box(facade, shade, awningX, 2.78, .77, awningWidth + .12, .13, 1.47).name = `tikk-port-awning:${place.id}`;
       this.box(facade, frame, awningX, 2.83, 1.46, awningWidth, .27, .12);
+      const workLens = place.id === 'gas_station' ? this.makeMat('#719187', .46, .15) : null;
+      workLens?.emissive.set('#b7fff3');
       for (const px of [-1.1, 1.1]) {
-        this.box(facade, shade, awningX + px, 2.65, .94, .46, .12, .31);
-        this.box(facade, lamp, awningX + px, 2.576, .94, .35, .035, .21);
+        const service = px > 0 ? workLens : null;
+        this.box(facade, shade, awningX + px, 2.65, .94, service ? .61 : .46, .12, .31);
+        const lens = this.box(facade, service ?? lamp, awningX + px, 2.576, .94,
+          service ? .54 : .35, service ? .067 : .035, .21);
+        if (service) lens.name = 'tikk-marea-work-lens';
       }
       const glow = new MeshBasicMaterial({
         color: new Color(place.light), map: glowMap, transparent: true, opacity: 0,
@@ -228,7 +234,7 @@ class Port implements GameSystem {
       this.batchFacadeTrim(facade);
       this.spots.push({
         pennant, pennantPhase: PLACES.indexOf(place) * 1.9,
-        fan, fanSpeed: 0, shutter, shutterAmount: 0, staffed: null,
+        fan, fanSpeed: 0, shutter, shutterAmount: 0, staffed: null, workLens,
         data: place, center: { x, y: ground, z }, door: l.door, outwardX: nx, outwardZ: nz, root: facade, lamp, sign, glass, glow, staffLight: 0,
         pin: { id: 'tikk-port:' + l.id, kind: 'contact', position: { x: l.door.x + nx * 5, y: l.door.y, z: l.door.z + nz * 5 } },
       });
@@ -318,6 +324,12 @@ class Port implements GameSystem {
         this.staffedPlaces.delete(spot.data.id);
         spot.staffLight = 0;
         spot.staffed = null;
+      }
+      // The cool work lens is separate from ordinary exterior lighting.
+      // Do not suggest an attendant is present when the simulation has no answer.
+      if (spot.workLens) {
+        spot.workLens.emissiveIntensity = spot.root.visible && spot.staffed === true && !g.state.interior
+          ? 2.8 * MathUtils.smoothstep(night, .25, .76) : 0;
       }
       if (spot.fan) {
         // The housing remains at a distance; skip blade draw/motion there.

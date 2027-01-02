@@ -439,6 +439,33 @@ try {
   assert.ok(Math.abs(shutter.closed.height-1.33)<1e-5 && Math.abs(shutter.closed.top-1.945)<1e-5);
   assert.equal(shutter.open.visible, false, 'staffed service window is uncovered');
   assert.equal(shutter.unknown.visible, false, 'unavailable staffing data does not close a window');
+  const mareaWorkLens = await frame().evaluate(() => {
+    const g = window.__game, port = g.systems.get('tikk-port');
+    const spot = port.spots.find(s=>s.data.id === 'gas_station');
+    const lens = spot.root.getObjectByName('tikk-marea-work-lens');
+    const shell = Object.getOwnPropertyDescriptor(g.player, 'position');
+    const night = Object.getOwnPropertyDescriptor(g.world, 'night01');
+    const original = {staffed:spot.staffed, check:port.staffCheckLeft};
+    const check = (staffed, darkness, distant=false) => {
+      spot.staffed = staffed;
+      port.staffCheckLeft = 20;
+      Object.defineProperty(g.world, 'night01', {configurable:true,value:darkness});
+      const p = {x:spot.door.x+(distant?400:11),y:spot.door.y,z:spot.door.z};
+      Object.defineProperty(g.player, 'position', {configurable:true,value:p});
+      port.update();
+      return lens.material.emissiveIntensity;
+    };
+    try {
+      return [check(true,.9),check(false,.9),check(null,.9),check(true,.1),check(true,.9,true)];
+    } finally {
+      if (shell) Object.defineProperty(g.player,'position',shell); else delete g.player.position;
+      if (night) Object.defineProperty(g.world,'night01',night); else delete g.world.night01;
+      spot.staffed = original.staffed;
+      port.staffCheckLeft = original.check;
+      port.update();
+    }
+  });
+  assert.deepEqual(mareaWorkLens, [2.8,0,0,0,0], 'Marea work lens needs a known attendant and darkness nearby');
   const water = () => frame().evaluate(() => {
     const g=window.__game, port=g.systems.get('tikk-port');
     return { health:g.player.health, cooldown:port.waterCooldown, offer:g.state.prompts.find(p=>p.key==='KeyO')?.text ?? null };
