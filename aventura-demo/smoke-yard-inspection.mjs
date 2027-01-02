@@ -92,6 +92,49 @@ try {
    return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  });
  assert.deepEqual(await state(),initial,'out-of-order checkpoint does not advance');
+ // The active post is horizontally close from the upper level but out of reach there.
+ const activeName='1/3 · Revisar portón';
+ const activeButton=nearby.getByRole('button',{name:activeName,exact:true});
+ const settle=()=>inner().evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ const useInspectionKey=async()=>{
+   await inner().evaluate(()=>{
+     window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyK',bubbles:true}));
+     window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyK',bubbles:true}));
+   });
+   await settle();
+ };
+ await place(0);
+ await activeButton.waitFor();
+ await inner().evaluate(()=>{
+   const g=window.__game, p=g.player.position.clone();
+   p.y+=1.65;
+   Object.defineProperty(g.player,'position',{configurable:true,value:p});
+ });
+ await activeButton.waitFor({state:'hidden'});
+ await useInspectionKey();
+ assert.deepEqual(await state(),initial,'the active post cannot be checked from the upper level');
+ // Keep Dan and the post in radius but put a real fixed Rapier wall between them.
+ await place(0);
+ await inner().evaluate(()=>{
+   const g=window.__game, p=g.player.position.clone();
+   p.x+=1.6;
+   Object.defineProperty(g.player,'position',{configurable:true,value:p});
+   window.__yardTestWall=g.physics.addStaticCuboid(
+     {x:p.x-.8,y:1,z:p.z},{x:.09,y:1,z:.34});
+ });
+ try {
+   await settle();
+   await activeButton.waitFor({state:'hidden'});
+   await useInspectionKey();
+   assert.deepEqual(await state(),initial,'a solid wall prevents checking the post');
+ } finally {
+   await inner().evaluate(()=>{
+     const g=window.__game;
+     g.physics.removeCollider(window.__yardTestWall);
+     delete window.__yardTestWall;
+   });
+ }
+ await activeButton.waitFor();
  const actions=['1/3 · Revisar portón','2/3 · Revisar carril','3/3 · Confirmar salida despejada'];
  const pins=['Ronda del patio · 2/3 · Carril de carga','Ronda del patio · 3/3 · Salida interior',null];
  for (const [i,label] of actions.entries()) {

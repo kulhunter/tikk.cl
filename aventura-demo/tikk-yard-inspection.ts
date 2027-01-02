@@ -1,6 +1,8 @@
-import { BoxGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, ShapeGeometry } from 'three';
+import { BoxGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Shape, ShapeGeometry, Vector3 } from 'three';
 import type { Game } from '../../core/Game';
 import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System';
+
+import { Groups, type RaycastHit } from '../../physics/Physics';
 
 const ID = 'tikk-yard-inspection';
 const KEY = 'KeyK';
@@ -21,6 +23,11 @@ class YardInspection implements GameSystem {
     transparent: true, opacity: .76, depthWrite: false });
   private readonly trailGroup = new Group();
   private readonly trails: Mesh<ShapeGeometry, MeshBasicMaterial>[] = [];
+  private readonly reachOrigin = new Vector3();
+  private readonly reachDirection = new Vector3();
+  private readonly reachHit: RaycastHit = { entity: null, point: new Vector3(), normal: new Vector3(), toi: 0,
+    collider: null as unknown as RaycastHit['collider'] };
+  private readonly reachOptions = { groups: Groups.STATIC };
   private next = 0;
   private mounted = false;
 
@@ -91,8 +98,9 @@ class YardInspection implements GameSystem {
     if (activeMarker) activeMarker.visible = !busy;
     const s = STATIONS[this.next];
     const eligible = s && !busy && this.group.visible && Math.hypot(p.x - s.x, p.z - s.z) <= 2.05 &&
-      Math.abs(p.y - s.y) < 2.7 && g.player.isAlive && !g.player.isMounted &&
-      !g.input.isBlocked && !g.ui?.isModal && !g.ui?.dialogue.active;
+      Math.abs(p.y - s.y) <= .85 && g.player.isAlive && !g.player.isMounted &&
+      !g.input.isBlocked && !g.ui?.isModal && !g.ui?.dialogue.active &&
+      this.canReachPost(p, s);
     if (!eligible || !s) {
       g.ui?.clearPrompt(KEY);
       return;
@@ -109,6 +117,15 @@ class YardInspection implements GameSystem {
       g.ui?.notify(`${this.next}/3 · Sigue al punto: ${STATIONS[this.next].name}.`);
     }
     g.save.save();
+  }
+
+  private canReachPost(p: { x: number; y: number; z: number }, s: (typeof STATIONS)[number]): boolean {
+    // A torso-height line ignores curbs/low steps while separating walls and fences.
+    this.reachOrigin.set(p.x, p.y + .80, p.z);
+    this.reachDirection.set(s.x - p.x, 0, s.z - p.z);
+    const length = this.reachDirection.length();
+    return length < .01 || !this.game.physics.raycastInto(this.reachHit, this.reachOrigin,
+      this.reachDirection.multiplyScalar(1 / length), length, this.reachOptions);
   }
 
   get complete(): boolean { return this.next === STATIONS.length; }
