@@ -11,6 +11,7 @@ import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System'
 
 const TOUR_REWARD = 60;
 const READ_SHIFT = 'KeyU';
+const ASK_WATER = 'KeyO';
 const PENNANT_RANGE = 55;
 const SHUTTER_RANGE = 46;
 const SHUTTER_HEIGHT = 1.33;
@@ -75,6 +76,7 @@ class Port implements GameSystem {
   private discoveryStatus: HTMLDivElement | null = null;
   private visitText = '';
   private visitLeft = 0;
+  private waterCooldown = 0;
   private mapPlaces: HTMLElement | null = null;
   private mapVisibility: MutationObserver | null = null;
   private mapFeedback: HTMLElement | null = null;
@@ -273,7 +275,8 @@ class Port implements GameSystem {
     }
     const playing = !g.ui?.isModal && !g.input.isBlocked && !g.state.interior && g.player.isAlive;
     this.visitLeft = Math.max(0, this.visitLeft - g.time.realDt);
-    let rearApproach = false;
+    this.waterCooldown = Math.max(0, this.waterCooldown - g.time.realDt);
+    let rearApproach = false, waterAvailable = false;
     let readable: Spot | null = null, readDistance = 3.5;
     for (const spot of this.spots) {
       // Skip exterior details out of sight instead of adding work for every city block.
@@ -350,6 +353,12 @@ class Port implements GameSystem {
         readable = spot;
         readDistance = near;
       }
+      if (spot.data.id === 'waffle_hut' && spot.staffed === true && near <= 2.8 && front >= .25 &&
+          Math.abs(p.y - spot.door.y) <= .85 && this.waterCooldown === 0 &&
+          g.player.health < Config.player.maxHealth && !g.ui?.dialogue.active && !g.missions?.active &&
+          !g.state.blips.some(({ id }) => id === 'tikk-coast-run' || id === 'tikk-driving-run')) {
+        waterAvailable = true;
+      }
       if (this.seen.has(spot.data.id)) continue;
       if (Math.hypot(dx, dz) > 7 || Math.abs(p.y - spot.door.y) > 2.5) continue;
       // A visit is an approach to the street-facing entrance, not proximity through the building.
@@ -372,6 +381,17 @@ class Port implements GameSystem {
       if (this.discoveryStatus) this.discoveryStatus.textContent = this.visitText;
       g.save.save();
     }
+    if (waterAvailable) {
+      g.ui?.prompt(ASK_WATER, 'Pedir agua en El Faro');
+      if (g.input.wasPressed(ASK_WATER)) {
+        g.input.consume(ASK_WATER);
+        const recovery = Math.min(20, Config.player.maxHealth - g.player.health);
+        g.player.health += recovery;
+        this.waterCooldown = 60;
+        g.ui?.clearPrompt(ASK_WATER);
+        g.ui?.notify('El Faro · Agua en el mesón · +' + Math.round(recovery) + ' salud');
+      }
+    } else g.ui?.clearPrompt(ASK_WATER);
     if (readable) {
       g.ui?.prompt(READ_SHIFT, 'Leer turno: ' + readable.data.name);
       if (g.input.wasPressed(READ_SHIFT)) {
@@ -424,6 +444,7 @@ class Port implements GameSystem {
 
   dispose(): void {
     this.game.ui?.clearPrompt(READ_SHIFT);
+    this.game.ui?.clearPrompt(ASK_WATER);
     for (const s of this.spots) this.game.navigation?.removeBlip(s.pin.id);
     this.root.removeFromParent();
     this.pennantGeometry.dispose();

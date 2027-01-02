@@ -383,6 +383,39 @@ try {
   assert.ok(Math.abs(shutter.closed.height-1.33)<1e-5 && Math.abs(shutter.closed.top-1.945)<1e-5);
   assert.equal(shutter.open.visible, false, 'staffed service window is uncovered');
   assert.equal(shutter.unknown.visible, false, 'unavailable staffing data does not close a window');
+  const water = () => frame().evaluate(() => {
+    const g=window.__game, port=g.systems.get('tikk-port');
+    return { health:g.player.health, cooldown:port.waterCooldown, offer:g.state.prompts.find(p=>p.key==='KeyO')?.text ?? null };
+  });
+  const fullHealth=(await water()).health;
+  const refreshService=({staffed, side, injured})=>frame().evaluate(({staffed, side, injured, fullHealth})=>{
+    const g=window.__game, port=g.systems.get('tikk-port');
+    const spot=port.spots.find(({data})=>data.id==='waffle_hut');
+    port.staffCheckLeft=20;
+    spot.staffed=staffed;
+    g.player.teleport({x:spot.door.x + side*spot.outwardX,y:spot.door.y,z:spot.door.z + side*spot.outwardZ});
+    g.player.health=fullHealth-(injured ? 28 : 0);
+    port.update();
+  },{staffed,side,injured,fullHealth});
+  await refreshService({staffed:true,side:1.8,injured:false});
+  assert.equal((await water()).offer,null,'no water shortcut at full health');
+  await refreshService({staffed:false,side:1.8,injured:true});
+  assert.equal((await water()).offer,null,'closed service is unavailable');
+  await refreshService({staffed:true,side:-1.05,injured:true});
+  assert.equal((await water()).offer,null,'service is unavailable from behind the counter');
+  await refreshService({staffed:true,side:1.8,injured:true});
+  assert.equal((await water()).offer,'Pedir agua en El Faro');
+  await frameView.locator('#game').press('o');
+  await frame().waitForFunction(value=>window.__game.player.health===value,fullHealth-8);
+  const recovered=await water();
+  assert.ok(recovered.cooldown>55 && recovered.offer===null,JSON.stringify(recovered));
+  await frameView.locator('#game').press('o');
+  assert.equal((await water()).health,fullHealth-8,'repeated requests during cooldown do not heal again');
+  await frame().evaluate(value=>{
+    const g=window.__game, port=g.systems.get('tikk-port');
+    g.player.health=value;
+    port.staffCheckLeft=0;
+  },fullHealth);
   await frame().evaluate(p => window.__game.player.teleport({...p,x:p.x + 84}), door);
   await frame().waitForFunction(() => !window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').visible);
   assert.equal((await fan()).visible, false, 'extractor blades are culled at a distance');

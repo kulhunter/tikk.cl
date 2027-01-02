@@ -12,8 +12,8 @@ const NONE = -1;
 const ENTERING_VEHICLE = 'Subiendo al auto…';
 const BRAKE_TO_EXIT = 'Frena para bajar';
 const READY_TO_EXIT = 'Ya puedes bajar · toca Bajar';
-const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyK', 'KeyE', 'KeyU', 'KeyB'] as const;
-const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyK: 'Revisar punto', KeyE: 'Interactuar', KeyU: 'Leer turno', KeyB: 'Iniciar carrera' } as const;
+const CONTEXT_CODES = ['KeyY', 'KeyN', 'KeyK', 'KeyO', 'KeyE', 'KeyU', 'KeyB'] as const;
+const CONTEXT_LABELS = { KeyY: 'Hablar', KeyN: 'Abrir despacho', KeyK: 'Revisar punto', KeyO: 'Pedir agua', KeyE: 'Interactuar', KeyU: 'Leer turno', KeyB: 'Iniciar carrera' } as const;
 
 function sameMapPoint(a: V3 | null | undefined, b: V3): boolean {
   return !!a && a.x === b.x && a.y === b.y && a.z === b.z;
@@ -79,6 +79,7 @@ class Touch implements GameSystem {
   private exitPress: { armed: boolean; seenFixed: boolean; attempts: number; gap: number } | null = null;
   private talkButton!: HTMLButtonElement;
   private shiftReadButton!: HTMLButtonElement;
+  private waterButton!: HTMLButtonElement;
   private lastTalkHintAt = -Infinity;
   private endDialogueButton!: HTMLButtonElement;
   private lightsButton!: HTMLButtonElement;
@@ -216,9 +217,13 @@ class Touch implements GameSystem {
     this.button(this.actions, 'Interactuar', () => this.action('KeyE'));
     this.talkButton = this.button(this.actions, 'Conversar', () => this.tryTalk());
     this.shiftReadButton = this.button(this.actions, 'Leer turno', () => {
-      if (this.shiftPrompt()) this.action('KeyU');
+      if (this.streetServicePrompt('KeyU')) this.action('KeyU');
     });
     this.shiftReadButton.hidden = true;
+    this.waterButton = this.button(this.actions, 'Pedir agua en El Faro', () => {
+      if (this.streetServicePrompt('KeyO')) this.action('KeyO');
+    });
+    this.waterButton.hidden = true;
     this.coastButton = this.button(this.actions, 'Encargo de la Costa', () => this.action('KeyJ'));
     this.leaveCoastButton = this.button(this.actions, 'Salir del encargo', () => this.action('KeyX'));
     this.leaveCoastButton.hidden = true;
@@ -406,7 +411,7 @@ class Touch implements GameSystem {
     }
     if (!this.actions.hidden) {
       this.refreshVehicleActions();
-      this.refreshShiftAction();
+      this.refreshStreetServices();
     }
     const car = ready && this.mounted ? this.game.vehicles?.playerVehicle : null;
     const speed = car?.isAlive ? car.state : null;
@@ -544,7 +549,7 @@ class Touch implements GameSystem {
   }
 
   private nearbyLabel(code: (typeof CONTEXT_CODES)[number]): string {
-    if (code === 'KeyY' || code === 'KeyK' || code === 'KeyU') {
+    if (code === 'KeyY' || code === 'KeyK' || code === 'KeyU' || code === 'KeyO') {
       return this.game.state.prompts.find(p => p.key === code)?.text || CONTEXT_LABELS[code];
     }
     return CONTEXT_LABELS[code];
@@ -740,21 +745,23 @@ class Touch implements GameSystem {
     this.modeButton?.setAttribute('aria-expanded', String(open));
     if (open) {
       this.refreshVehicleActions();
-      this.refreshShiftAction();
+      this.refreshStreetServices();
       this.refreshNearby(false);
     }
   }
 
-  private shiftPrompt(): string | null {
+  private streetServicePrompt(key: 'KeyU' | 'KeyO'): string | null {
     const g = this.game;
     return this.playing && !g.input.isBlocked && !g.player.isMounted && g.player.isAlive
-      ? g.state.prompts.find(p => p.key === 'KeyU')?.text ?? null : null;
+      ? g.state.prompts.find(p => p.key === key)?.text ?? null : null;
   }
 
-  private refreshShiftAction(): void {
-    const label = this.shiftPrompt();
-    this.shiftReadButton.hidden = !label;
-    if (label && this.shiftReadButton.textContent !== label) this.shiftReadButton.textContent = label;
+  private refreshStreetServices(): void {
+    for (const [key, button] of [['KeyU', this.shiftReadButton], ['KeyO', this.waterButton]] as const) {
+      const label = this.streetServicePrompt(key);
+      button.hidden = !label;
+      if (label && button.textContent !== label) button.textContent = label;
+    }
   }
 
   private refreshVehicleActions(): void {
