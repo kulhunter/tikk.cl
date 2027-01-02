@@ -391,7 +391,9 @@ class Port implements GameSystem {
           this.visitText += ` · Bono del puerto +$${TOUR_REWARD}`;
         }
       }
-      this.visitLeft = 4.8;
+      const next = this.closestUnvisited();
+      if (next) this.visitText += ` · Siguiente sugerido: ${next.data.name}. Márcalo en el mapa.`;
+      this.visitLeft = next ? 6.5 : 4.8;
       if (this.discoveryStatus) this.discoveryStatus.textContent = this.visitText;
       g.save.save();
     }

@@ -251,17 +251,30 @@ try {
     assert.equal(await summary.getAttribute('aria-expanded'), 'false');
     await frameView.locator('#game').press('m');
     await frameView.locator('.fullmap').waitFor({state:'hidden'});
-    await gFrame.evaluate((id) => {
+    const arrival = await gFrame.evaluate(({id, remaining}) => {
       const g = window.__game;
-      const point = g.world.landmarks.byId(id).door;
-      const x = point.x + Math.sin(g.world.landmarks.byId(id).doorHeading) * 2;
-      const z = point.z + Math.cos(g.world.landmarks.byId(id).doorHeading) * 2;
-      g.player.teleport({ x, y: point.y, z });
+      const {door, doorHeading} = g.world.landmarks.byId(id);
+      const x = door.x + Math.sin(doorHeading) * 2;
+      const z = door.z + Math.cos(doorHeading) * 2;
+      // The previous marker can expire on arrival; this deliberately different one cannot.
+      const manualPin = {x:x+60, y:door.y, z:z+43};
+      g.navigation.setWaypoint(manualPin);
+      g.player.teleport({x, y:door.y, z});
       g.time.setHour(id === 'waffle_hut' ? 13 : 22);
-    }, id);
+      const distances = remaining.map(next => {
+        const d = g.world.landmarks.byId(next).door;
+        return Math.hypot(x-d.x, z-d.z);
+      });
+      return {manualPin, nearest:remaining[distances.indexOf(Math.min(...distances))] ?? null};
+    }, {id, remaining:ids.slice(index+1)});
     await gFrame.waitForFunction((n) => (
       document.querySelector('#tikk-port-discoveries')?.textContent.includes(n + '/3')
     ), index + 1, { timeout: 10000 });
+    const names = {waffle_hut:'Comedor El Faro', store_gellhorn:'Almacén La Dársena', gas_station:'Estación Marea'};
+    const notice = await liveStatus.textContent();
+    assert.deepEqual(await currentPin(), arrival.manualPin, 'discovering an entrance must not reroute a manual destination');
+    if (arrival.nearest) assert.ok(notice.endsWith('Siguiente sugerido: ' + names[arrival.nearest] + '. Márcalo en el mapa.'));
+    else assert.ok(!notice.includes('Siguiente sugerido:'), 'no next entrance is suggested after the third visit');
     if(index===0){
       await gFrame.waitForFunction(()=>window.__game.state.prompts.some(p=>p.key==='KeyU'&&p.text==='Leer turno: Comedor El Faro'));
       await frameView.locator('#game').press('u');
