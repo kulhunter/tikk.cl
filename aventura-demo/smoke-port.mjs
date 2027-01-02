@@ -387,7 +387,11 @@ try {
     const g=window.__game, port=g.systems.get('tikk-port');
     return { health:g.player.health, cooldown:port.waterCooldown, offer:g.state.prompts.find(p=>p.key==='KeyO')?.text ?? null };
   });
-  const fullHealth=(await water()).health;
+  const { fullHealth, startingArmor }=await frame().evaluate(()=>{
+    const player=window.__game.player;
+    player.heal(1000);
+    return {fullHealth:player.health,startingArmor:player.armor};
+  });
   const refreshService=({staffed, side, injured})=>frame().evaluate(({staffed, side, injured, fullHealth})=>{
     const g=window.__game, port=g.systems.get('tikk-port');
     const spot=port.spots.find(({data})=>data.id==='waffle_hut');
@@ -395,7 +399,9 @@ try {
     spot.staffed=staffed;
     g.player.teleport({x:spot.door.x + side*spot.outwardX,y:spot.door.y,z:spot.door.z + side*spot.outwardZ},undefined,false);
     g.player.heal(fullHealth);
-    if (injured) g.player.applyDamage({amount:28,type:'fall'});
+    // Stock Dan starts with full armor and absorbs half of every hit, even fall
+    // damage. A 56-point hit leaves at least 28 missing health at any armor level.
+    if (injured) g.player.applyDamage({amount:56,type:'fall'});
     port.update();
     return g.state.prompts.find(p=>p.key==='KeyO')?.text ?? null;
   },{staffed,side,injured,fullHealth});
@@ -414,7 +420,7 @@ try {
   });
   try {
     const injured=(await water()).health;
-    assert.ok(fullHealth-injured>=20,'fixture has room for the full recovery');
+    assert.ok(fullHealth-injured>=20,JSON.stringify({fullHealth,injured,startingArmor}));
     await frameView.locator('#game').press('o');
     assert.deepEqual(await frame().evaluate(()=>window.portWaterKey),{code:'KeyO',trusted:true,edge:true});
     await frame().waitForFunction(()=>window.__game.systems.get('tikk-port').waterCooldown>0,null,{timeout:3500})
@@ -428,11 +434,12 @@ try {
   } finally {
     await frame().evaluate(()=>{delete window.__game.player.position;delete window.portWaterKey;});
   }
-  await frame().evaluate(value=>{
+  await frame().evaluate(({fullHealth,startingArmor})=>{
     const g=window.__game, port=g.systems.get('tikk-port');
-    g.player.heal(value);
+    g.player.heal(fullHealth);
+    g.player.addArmor(Math.max(0,startingArmor-g.player.armor));
     port.staffCheckLeft=0;
-  },fullHealth);
+  },{fullHealth,startingArmor});
   await frame().evaluate(p => window.__game.player.teleport({...p,x:p.x + 84}), door);
   await frame().waitForFunction(() => !window.__game.worldRoot.getObjectByName('tikk-port-pennant:waffle_hut').visible);
   assert.equal((await fan()).visible, false, 'extractor blades are culled at a distance');
