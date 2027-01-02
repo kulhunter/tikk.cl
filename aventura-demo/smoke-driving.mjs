@@ -226,6 +226,14 @@ try {
     const g = window.__game;
     const drive = g.systems.get('tikk-driving');
     const saved = drive.serialize();
+    // A restored save can open on foot. Use a real mounted fixture before
+    // the deterministic reward calculations exercise the contact gate.
+    if (!g.vehicles.playerVehicle) {
+      const p = g.player.position;
+      const v = g.vehicles.spawn('sedan', {x:p.x+2.2,y:p.y,z:p.z}, 0);
+      if (v.enter(g.player.entity, 0) !== 0) throw new Error('Could not mount scoring fixture');
+      g.player.mount(v, 0);
+    }
     const notifications = [], rewards = [];
     const original = { add: g.economy.add, notify: g.ui.notify, save: g.save.save, elapsed: g.time.realDt };
     try {

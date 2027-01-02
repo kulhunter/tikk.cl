@@ -153,7 +153,7 @@ class PortDrive implements GameSystem {
       const wrongLevel = metres < STOP_RADIUS && !onLevel;
       // The engine already checks support below the car every physics step.
       // In particular, zero speed at the top of a bounce is not a parked car.
-      const grounded = g.vehicles.playerVehicle?.state.grounded === true;
+      const grounded = g.vehicles?.playerVehicle?.state.grounded === true;
       const phase: DrivePhase = !near || !grounded ? 'ahead' : kmh > HOLD_SPEED ? 'brake' : 'holding';
       this.stopped = phase === 'holding' ? this.stopped + g.time.realDt : 0;
       const centered = phase === 'holding' && metres < PRECISION_RADIUS && kmh <= PRECISION_SPEED;
