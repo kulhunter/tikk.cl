@@ -67,6 +67,34 @@ try {
   await pulse('KeyJ');
   await desk.frame().waitForFunction(() => window.__game.state.blips.some(b => b.id === 'tikk-coast-run'));
   await desk.guide.getByText(/J: mostrar ruta · X: salir/).waitFor();
+  const handoff = await desk.frame().evaluate(() => {
+    const g = window.__game, coast = g.systems.get('tikk-coast');
+    const p = { ...coast.target };
+    const bar = document.querySelector('#tikk-coast-run progress');
+    const position = Object.getOwnPropertyDescriptor(g.player, 'position');
+    const dt = g.time.realDt;
+    const set = (x) => Object.defineProperty(g.player, 'position', { configurable: true, value: { ...p, x: p.x + x } });
+    const read = () => ({ stop: coast.stop, value: bar.value, hidden: bar.hidden });
+    try {
+      g.time.realDt = .25;
+      set(0); coast.update();
+      const hit = read();
+      set(7); coast.update();
+      const left = read();
+      set(0);
+      for (let i = 0; i < 4; i++) coast.update();
+      return { hit, left, confirmed: read() };
+    } finally {
+      if (position) Object.defineProperty(g.player, 'position', position);
+      else delete g.player.position;
+      g.time.realDt = dt;
+    }
+  });
+  assert.deepEqual(handoff, {
+    hit: { stop: 0, value: .25, hidden: false },
+    left: { stop: 0, value: 0, hidden: true },
+    confirmed: { stop: 1, value: 0, hidden: true },
+  });
   const deskCash = await desk.frame().evaluate(() => window.__game.economy.cash);
   await pulse('KeyX');
   await desk.guide.getByText(/Saliste del encargo/).waitFor();

@@ -5,6 +5,7 @@ import { PRIORITY, type GameSystem, type SystemModule } from '../../core/System'
 
 const ID = 'tikk-coast-run';
 const LIMIT = 240;
+const HANDOFF_SECONDS = .8;
 const GUIDE_RADIUS = 32;
 type Guide = 'new' | 'marked' | 'seen';
 const STOPS = [
@@ -22,6 +23,7 @@ class CoastRun implements GameSystem {
   private readonly gem = new Mesh(this.beacon, this.material);
   private readonly panel = document.createElement('aside');
   private readonly label = document.createElement('div');
+  private readonly handoffBar = document.createElement('progress');
   private readonly guideActions = document.createElement('div');
   private readonly mapButton = document.createElement('button');
   private readonly skipButton = document.createElement('button');
@@ -30,6 +32,7 @@ class CoastRun implements GameSystem {
   private previousWaypoint: V3 | null = null;
   private stop = -1;
   private time = 0;
+  private handoff = 0;
   private record: number | null = null;
   private message = 'J · Empezar Encargo de la Costa';
   private enabled = false;
@@ -50,7 +53,11 @@ class CoastRun implements GameSystem {
     g.worldRoot.add(this.marker);
     this.panel.id = 'tikk-coast-run';
     this.panel.setAttribute('aria-label', 'Encargo de la Costa');
-    this.panel.append(this.label, this.guideActions);
+    this.handoffBar.max = HANDOFF_SECONDS;
+    this.handoffBar.hidden = true;
+    this.handoffBar.setAttribute('aria-label', 'Progreso de la entrega');
+    this.handoffBar.style.cssText = 'width:100%;height:8px;margin-top:6px;accent-color:#7effdb';
+    this.panel.append(this.label, this.guideActions, this.handoffBar);
     this.guideActions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:9px';
     this.guideActions.append(this.mapButton, this.skipButton);
     for (const button of [this.mapButton, this.skipButton]) {
@@ -98,6 +105,8 @@ class CoastRun implements GameSystem {
       && Math.hypot(player.position.x - target.x, player.position.z - target.z) < 3.1
       && Math.abs(player.position.y - target.y) < 2.5;
     const parkingAtTarget = player.isMounted && Boolean(inDeliveryZone);
+    const handingOff = !player.isMounted && Boolean(inDeliveryZone) && !g.ui?.dialogue.active;
+    this.handoff = handingOff ? this.handoff + g.time.realDt : 0;
     if (target) {
       // Change shape as well as color: a driver reached the ring, but has to walk the handoff.
       const color = parkingAtTarget ? 0xffce86 : 0x7effdb;
@@ -110,14 +119,16 @@ class CoastRun implements GameSystem {
       }
       this.marker.visible = !g.state.interior;
       if (this.time > LIMIT) this.finish(false, 'Se acabó el tiempo.');
-      else if (!player.isMounted && inDeliveryZone) {
+      else if (handingOff && this.handoff >= HANDOFF_SECONDS) {
         if (this.stop === STOPS.length - 1) this.finish(true, '¡Entrega completa!');
         else this.goTo(this.stop + 1);
       }
     }
+    this.handoffBar.hidden = !this.target || this.handoff <= 0;
+    this.handoffBar.value = Math.min(HANDOFF_SECONDS, this.handoff);
     const routeHint = document.documentElement.classList.contains('tikk-touch-mode') ? 'Acciones: retomar GPS o salir' : 'J: mostrar ruta · X: salir';
     const text = this.target
-      ? `${this.stop + 1}/${STOPS.length} · ${parkingAtTarget ? 'Estaciona y baja del auto' : STOPS[this.stop].task} · ${format(LIMIT - this.time)} · ${routeHint}`
+      ? `${this.stop + 1}/${STOPS.length} · ${parkingAtTarget ? 'Estaciona y baja del auto' : this.handoff > 0 ? 'Quédate en el círculo para confirmar' : STOPS[this.stop].task} · ${format(LIMIT - this.time)} · ${routeHint}`
       : this.message + (this.record === null ? '' : ' · Récord ' + format(this.record));
     if (!this.target && this.canAct() && this.guide === 'new') {
       if (g.input.pointerLocked) this.draw('idle', 'Primer encargo: recoge las fotos en el Comedor El Faro. J para iniciar.');
@@ -221,6 +232,7 @@ class CoastRun implements GameSystem {
     this.target = this.spot(index);
     const { x, y, z } = this.target;
     this.stop = index;
+    this.handoff = 0;
     this.marker.position.set(x, y + .06, z);
     this.marker.visible = true;
     g.navigation?.addBlip({ id: ID, kind: 'objective', position: this.target, label: stop.name });
@@ -236,6 +248,7 @@ class CoastRun implements GameSystem {
     this.previousWaypoint = null;
     this.target = null;
     this.stop = -1;
+    this.handoff = 0;
     this.marker.visible = false;
     g.navigation?.removeBlip(ID);
     this.message = result + ' · J para repetir';
