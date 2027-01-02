@@ -58,9 +58,9 @@ class Touch implements GameSystem {
   private contextLabel = '';
   private contextTouch: { id: number; x: number; y: number; code: (typeof CONTEXT_CODES)[number]; label: string; cancelled: boolean } | null = null;
   private suppressContextClickUntil = 0;
-  private mapId = NONE;
-  private mapX = 0;
-  private mapY = 0;
+  private readonly mapPointers = new Map<number, { x: number; y: number }>();
+  private mapPinching = false;
+  private mapSpan = 0;
   private enabled = false;
   private playing = false;
   private modeButton!: HTMLButtonElement;
@@ -979,30 +979,49 @@ class Touch implements GameSystem {
     const dispatch = (target: EventTarget, type: string, x: number, y: number): void => {
       target.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }));
     };
+    const span = (): { x: number; y: number; distance: number } => {
+      const [a, b] = this.mapPointers.values();
+      if (!a || !b) return { x: 0, y: 0, distance: 0 };
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
+    };
     canvas.addEventListener('pointerdown', e => {
-      if (!this.enabled || e.pointerType === 'mouse' || this.mapId !== NONE) return;
+      if (!this.enabled || e.pointerType === 'mouse') return;
       e.preventDefault();
-      this.mapId = e.pointerId;
-      this.mapX = e.clientX;
-      this.mapY = e.clientY;
+      if (this.mapPointers.has(e.pointerId) || this.mapPointers.size >= 2) return;
+      this.mapPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       canvas.setPointerCapture(e.pointerId);
-      dispatch(canvas, 'mousedown', this.mapX, this.mapY);
+      if (this.mapPointers.size === 2) {
+        // A pinch is never a click, even when one finger lifts before the other.
+        this.mapPinching = true;
+        this.mapSpan = span().distance;
+        this.game.ui?.cancelTouchMapDrag?.();
+      } else if (!this.mapPinching) dispatch(canvas, 'mousedown', e.clientX, e.clientY);
     }, { signal });
     canvas.addEventListener('pointermove', e => {
-      if (e.pointerId !== this.mapId) return;
-      this.mapX = e.clientX;
-      this.mapY = e.clientY;
-      dispatch(window, 'mousemove', this.mapX, this.mapY);
+      const point = this.mapPointers.get(e.pointerId);
+      if (!point) return;
+      point.x = e.clientX;
+      point.y = e.clientY;
+      if (!this.mapPinching) {
+        dispatch(window, 'mousemove', point.x, point.y);
+      } else if (this.mapPointers.size === 2) {
+        const { x, y, distance } = span();
+        if (distance >= 8 && this.mapSpan >= 8) this.game.ui?.pinchTouchMap?.(x, y, distance / this.mapSpan);
+        this.mapSpan = distance;
+      }
     }, { signal });
     const end = (e: PointerEvent): void => {
-      if (e.pointerId !== this.mapId) return;
-      this.mapId = NONE;
-      // Cancelled touches must not place a waypoint.
-      if (e.type !== 'pointerup') {
-        dispatch(window, 'mousemove', this.mapX + 20, this.mapY);
-        dispatch(window, 'mousemove', this.mapX, this.mapY);
+      const point = this.mapPointers.get(e.pointerId);
+      if (!point) return;
+      this.mapPointers.delete(e.pointerId);
+      if (!this.mapPinching) {
+        if (e.type === 'pointerup') dispatch(window, 'mouseup', point.x, point.y);
+        else this.game.ui?.cancelTouchMapDrag?.();
       }
-      dispatch(window, 'mouseup', this.mapX, this.mapY);
+      if (!this.mapPointers.size) {
+        this.mapPinching = false;
+        this.mapSpan = 0;
+      }
     };
     for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(event, end, { signal });
   }
@@ -1047,11 +1066,11 @@ class Touch implements GameSystem {
     this.stickId = NONE;
     this.lookId = NONE;
     this.look.classList.remove('is-active');
-    if (this.mapId !== NONE) {
-      window.dispatchEvent(new MouseEvent('mousemove', { clientX: this.mapX + 20, clientY: this.mapY }));
-      window.dispatchEvent(new MouseEvent('mousemove', { clientX: this.mapX, clientY: this.mapY }));
-      window.dispatchEvent(new MouseEvent('mouseup', { clientX: this.mapX, clientY: this.mapY, button: 0 }));
-      this.mapId = NONE;
+    if (this.mapPointers.size) {
+      this.game.ui?.cancelTouchMapDrag?.();
+      this.mapPointers.clear();
+      this.mapPinching = false;
+      this.mapSpan = 0;
     }
     this.setActions(false);
   }

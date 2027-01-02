@@ -43,6 +43,25 @@ try{
   });
   await b('Mapa').tap();
   const canvas=ui.locator('.fullmap canvas');
+  const cdp=await page.context().newCDPSession(page);
+  const testPinch=async()=>{
+   const box=await canvas.boundingBox();
+   assert.ok(box&&box.width>=120&&box.height>=100);
+   const x=Math.round(box.x+box.width/2),y=Math.round(box.y+box.height*.47);
+   const fingers=half=>[{id:1,x:x-half,y},{id:2,x:x+half,y}];
+   const zoom=()=>f.evaluate(()=>window.__game.ui.fullMap.view.zoom);
+   const original=(await read()).pin;
+   const before=await zoom();
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:fingers(18)});
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:fingers(40)});
+   const enlarged=await zoom();
+   assert.ok(enlarged>before*1.15,JSON.stringify({before,enlarged}));
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:fingers(24)});
+   assert.ok((await zoom())<enlarged*.9);
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   assert.deepEqual((await read()).pin,original,'pinch must not place or clear a GPS pin');
+  };
+  await testPinch();
   await canvas.tap({position:{x:90,y:155}});
   const closeButton=b('Cerrar mapa');
   // Reproduce a rotation interrupt before the next game frame, after the real click handler.
@@ -74,6 +93,7 @@ try{
   await b('Mapa').tap();
   await canvas.waitFor();
   assert.ok(await f.evaluate(()=>window.__game.input.isBlocked));
+  await testPinch();
   await closeButton.tap();
   await canvas.waitFor({state:'hidden',timeout:5000});
   await f.waitForFunction(()=>!window.__game.input.isBlocked);

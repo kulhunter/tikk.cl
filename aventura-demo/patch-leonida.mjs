@@ -111,7 +111,7 @@ const edits = [
       ["  exitCurrent(): void;", "  exitCurrent(): void;\n  requestExit(): void;"],
       ["  readonly playerVehicle: IVehicle | null;", "  readonly playerVehicle: IVehicle | null;\n  readonly entryPending: boolean;\n  togglePlayerLights(): void;\n  honkPlayerVehicle(): void;"],
       ["    show(lines: DialogueLine[]): Promise<void>;", "    readonly atOwnPace?: boolean;\n    show(lines: DialogueLine[]): Promise<void>;"],
-      ["  readonly isPaused: boolean;", "  setTouchMapOpen?(open: boolean): void;\n  recenterMap?(): void;\n  centerMapAt?(position: { x: number; z: number }): void;\n  readonly isPaused: boolean;"],
+      ["  readonly isPaused: boolean;", "  setTouchMapOpen?(open: boolean): void;\n  cancelTouchMapDrag?(): void;\n  pinchTouchMap?(x: number, y: number, factor: number): void;\n  recenterMap?(): void;\n  centerMapAt?(position: { x: number; z: number }): void;\n  readonly isPaused: boolean;"],
     ],
   },
   {
@@ -161,7 +161,7 @@ const edits = [
     replacements: [
       ["    if (this.dialogueBox.active && input.wasPressed('Space')) this.dialogueBox.advance();", "    // Before the usual Space advance, let players leave untimed conversations.\n    if (!input.isBlocked && this.dialogueBox.atOwnPace && input.wasPressed('KeyX')) {\n      this.dialogueBox.hide();\n      return;\n    }\n    if (this.dialogueBox.active && input.wasPressed('Space')) this.dialogueBox.advance();"],
       ["      get active(): boolean {\n        return self.dialogueBox?.active ?? false;", "      get atOwnPace(): boolean { return self.dialogueBox?.atOwnPace ?? false; },\n      get active(): boolean {\n        return self.dialogueBox?.active ?? false;"],
-      ["  pause(): void {", "  setTouchMapOpen(open: boolean): void {\n    if (!open) { this.fullMap?.close(); return; }\n    if (!this.isModal && !this.game.input.isBlocked && !this.dialogue.active) this.openMap();\n  }\n\n  recenterMap(): void { this.fullMap?.centerOnPlayer(); }\n  centerMapAt(position: { x: number; z: number }): void { this.fullMap?.centerAt(position); }\n\n  pause(): void {"],
+      ["  pause(): void {", "  setTouchMapOpen(open: boolean): void {\n    if (!open) { this.fullMap?.close(); return; }\n    if (!this.isModal && !this.game.input.isBlocked && !this.dialogue.active) this.openMap();\n  }\n\n  cancelTouchMapDrag(): void { this.fullMap?.cancelTouchDrag(); }\n  pinchTouchMap(x: number, y: number, factor: number): void { this.fullMap?.pinchTouch(x, y, factor); }\n\n  recenterMap(): void { this.fullMap?.centerOnPlayer(); }\n  centerMapAt(position: { x: number; z: number }): void { this.fullMap?.centerAt(position); }\n\n  pause(): void {"],
       ["    if (this.game.input.pointerLocked || this.isModal) return;", "    if (this.game.input.pointerLocked || this.isModal || document.documentElement.classList.contains('tikk-touch-mode')) return;"],
     ],
   },
@@ -309,7 +309,7 @@ const edits = [
        "    this.centerOnPlayer();\n    this.view.zoom = F.startZoom * this.dpr;"],
       ["    for (const kind of LEGEND_KINDS) {", "    for (const kind of LEGEND_KINDS) {\n      if (kind === 'lastRide' && !present.has(kind)) continue;"],
       ["  private zoomAt(clientX: number, clientY: number, factor: number): void {",
-       "  centerOnPlayer(): void { this.centerAt(this.game.state.playerPos); }\n\n  centerAt(p: { x: number; z: number }): void {\n    if (!this.visible) return;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.showCoords(p);\n  }\n\n  private zoomAt(clientX: number, clientY: number, factor: number): void {"],
+       "  centerOnPlayer(): void { this.centerAt(this.game.state.playerPos); }\n\n  centerAt(p: { x: number; z: number }): void {\n    if (!this.visible) return;\n    this.view.wx = p.x;\n    this.view.wz = p.z;\n    this.showCoords(p);\n  }\n\n  cancelTouchDrag(): void {\n    this.dragging = false;\n    this.dragMoved = 0;\n    toggleClass(this.el, \'dragging\', false);\n  }\n\n  pinchTouch(x: number, y: number, factor: number): void {\n    if (this.visible && Number.isFinite(factor) && factor > 0) this.zoomAt(x, y, factor);\n  }\n\n  private zoomAt(clientX: number, clientY: number, factor: number): void {"],
       ["    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;",
        "    this.showCoords(w);\n  }\n\n  private showCoords(w: { x: number; z: number }): void {\n    const district = this.game.systems.has('world') ? this.game.world.districtAt({ x: w.x, y: 0, z: w.z }) : null;"],
     ],
